@@ -177,3 +177,8 @@ session after v0.9.225).
   `threading.Thread.join` in `measure_peak_pool` (regression since
   v0.9.230, tool added; test not updated). Fixed: whitelist entry
   `cadw/core/memory_guard.py:measure_peak_pool`.
+
+- **BACKLOG-CARDS-1**: scalers (StandardScaler/MinMaxScaler/MaxAbsScaler/
+  RobustScaler) missing ModelCard entries → `df.estimate_memory("...")`
+  raises KeyError. Need `docs/ml_tools/S_scalers.yaml` with
+  `implementation_status.verified_in_cadw: true` and `ram_formula`.

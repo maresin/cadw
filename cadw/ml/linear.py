@@ -683,10 +683,15 @@ class LinearRegressor(Model):
         self._kwargs = dict(kwargs)
         self._model = None
 
+    def _formula_extras(self):
+        return {"d": len(self._X_cols), "alpha": float(self._kwargs.get("alpha", 0.0))}
+
     def fit(self, df, target=None):
         y = self._y_col if self._y_col is not None else target
         if y is None:
             raise ValueError("LinearRegressor.fit: target required")
+        # YAML formula -> plan_op (preflight; falls back to derive_batch_size in fit_linear)
+        _params = self._plan_batch(df)
         self._model = fit_linear(
             df, self._X_cols, y,
             memory_guard=df._memory_guard, **self._kwargs)
