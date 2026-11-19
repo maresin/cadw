@@ -26,6 +26,7 @@ import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
 from cadw.ops.reduce import ReduceOp, reduce
+from cadw.steps.base import Model
 
 
 class XTXOp(ReduceOp):
@@ -660,3 +661,64 @@ def fit_elasticnet(
         memory_guard=memory_guard,
         batch_size=batch_size,
     )
+
+
+class LinearRegressor(Model):
+    """Barrier OLS/Ridge/Lasso predictor step.
+
+    Standalone:
+        m = LinearRegressor(["x1", "x2"]); m.fit(df, target="y"); m.predict(df)
+    Pipeline:
+        p.add_step("model", LinearRegressor(["x1", "x2"])); p.fit(train, target="y")
+
+    Flat to_dict/from_dict format preserved for JSON compat (v0.9.x).
+    """
+    is_barrier = True
+    cadw_function = "fit_linear"
+
+    def __init__(self, X_cols, y_col=None, **kwargs):
+        self._X_cols = ([X_cols] if isinstance(X_cols, str)
+                        else list(X_cols))
+        self._y_col = y_col
+        self._kwargs = dict(kwargs)
+        self._model = None
+
+    def fit(self, df, target=None):
+        y = self._y_col if self._y_col is not None else target
+        if y is None:
+            raise ValueError("LinearRegressor.fit: target required")
+        self._model = fit_linear(
+            df, self._X_cols, y,
+            memory_guard=df._memory_guard, **self._kwargs)
+        return self
+
+    def predict(self, df):
+        return self._model.predict(df)
+
+    def estimate_state_bytes(self, dc):
+        return len(self._X_cols) * 8 + 8 + 256
+
+    def state_bytes(self):
+        if self._model is None:
+            return 0
+        return len(self._model.coef_) * 8 + 8 + 256
+
+    def to_dict(self):
+        out = {"X_cols": list(self._X_cols),
+               "y_col": self._y_col,
+               "kwargs": dict(self._kwargs)}
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d):
+        step = cls(d["X_cols"], d["y_col"], **d.get("kwargs", {}))
+        st = d.get("state")
+        if st is not None:
+            step._model = LinearModel.from_dict(
+                st,
+                feature_names=step._X_cols,
+                target_col=step._y_col,
+            )
+        return step

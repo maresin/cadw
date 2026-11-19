@@ -13,6 +13,17 @@ ColumnTransformer.__serialization_name__ = "ColumnTransformer"
 _STEP_REGISTRY["FrameMethod"] = FrameMethod
 FrameMethod.__serialization_name__ = "FrameMethod"
 
+# v1.1: predictors/transformers defined in cadw.ml — single registration
+# point for from_json. Import here (not in cadw.ml) to avoid cycle:
+# cadw.pipeline -> cadw.steps -> cadw.ml -> cadw.steps.base (submodule).
+from cadw.ml.linear import LinearRegressor  # noqa: E402
+from cadw.ml.pca import PCAProjector  # noqa: E402
+
+_STEP_REGISTRY["LinearRegressor"] = LinearRegressor
+LinearRegressor.__serialization_name__ = "LinearRegressor"
+_STEP_REGISTRY["PCAProjector"] = PCAProjector
+PCAProjector.__serialization_name__ = "PCAProjector"
+
 __all__ = [
     "Step", "Transformer", "Model",
     "FrameMethod", "CompositeStep", "ColumnTransformer",

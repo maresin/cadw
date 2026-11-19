@@ -1,8 +1,9 @@
 """CADW ML layer (v0.7.6)."""
 from .linear import (
     XTXOp, LinearModel, fit_linear,
-    fit_lasso, fit_elasticnet,
+    fit_lasso, fit_elasticnet, LinearRegressor,
 )
+from .pca import PCAProjector
 from .quantile_linear import (
     QuantileLinearModel, fit_linear_quantile,
 )
@@ -77,7 +78,7 @@ from cadw.ml.bandits import (
 )
 
 __all__ = [
-    "XTXOp", "LinearModel", "fit_linear",
+    "XTXOp", "LinearModel", "fit_linear", "LinearRegressor",
     "fit_lasso", "fit_elasticnet",
     "QuantileLinearModel", "fit_linear_quantile",
     "MLkNNModel", "fit_knn_multilabel",

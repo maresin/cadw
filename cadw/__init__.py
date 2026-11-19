@@ -54,11 +54,11 @@ from .scalers import (
 )
 
 from .ml import (
-    XTXOp, LinearModel, fit_linear,
+    XTXOp, LinearModel, fit_linear, LinearRegressor,
     fit_lasso, fit_elasticnet,
     LogisticGradOp, LogisticModel, fit_logistic,
     KMeansStepOp, KMeansModel, fit_kmeans,
-    PCA, fit_pca,
+    PCA, PCAProjector, fit_pca,
     GBDTRegressor, fit_gbdt_regressor,
     GBDTClassifier, fit_gbdt_classifier,
     GBDTMulticlassClassifier, fit_gbdt_multiclass,
@@ -78,11 +78,11 @@ from .viz import (
 __all__ = [
     "viz_hist", "viz_hist2d", "viz_box_stats",
     "viz_line_agg", "viz_sample",
-    "XTXOp", "LinearModel", "fit_linear",
+    "XTXOp", "LinearModel", "fit_linear", "LinearRegressor",
     "fit_lasso", "fit_elasticnet",
     "LogisticGradOp", "LogisticModel", "fit_logistic",
     "KMeansStepOp", "KMeansModel", "fit_kmeans",
-    "PCA", "fit_pca",
+    "PCA", "PCAProjector", "fit_pca",
     "GBDTRegressor", "fit_gbdt_regressor",
     "GBDTClassifier", "fit_gbdt_classifier",
     "GBDTMulticlassClassifier", "fit_gbdt_multiclass",

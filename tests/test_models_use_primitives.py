@@ -8,7 +8,7 @@ Whitelist:
   - StatelessTransformer subclasses (no data pass)
   - functions with <=3 statements (thin wrappers over helpers)
   - explicit per-function skip in _SKIP
-  - _mvp/* excluded for now (removed separately)
+  - _test_steps/* excluded for now (test-only composite)
 
 Rationale: naive reimplementation (np.mean over batches, manual Welford
 in Python loops) bypasses OOC guarantees; primitives are the ONLY correct

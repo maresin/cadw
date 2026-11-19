@@ -17,7 +17,8 @@ import pytest
 from cadw import CadwDataFrame, MemoryGuard
 from cadw.pipeline import Pipeline
 from cadw.steps import FrameMethod, Step, Transformer, Model
-from cadw.steps._mvp import LinearRegressor, PCAProjector
+from cadw.ml.linear import LinearRegressor
+from cadw.ml.pca import PCAProjector
 from cadw.scalers import StandardScaler
 from tests._helpers._report import report, pipeline_trace
 
@@ -433,7 +434,7 @@ def test_multi_phase_model(caplog):
     import logging
     caplog.set_level(logging.INFO, logger="cadw.pipeline")
 
-    from cadw.steps._mvp.multi_phase import MultiPhaseModel
+    from cadw.steps._test_steps.multi_phase import MultiPhaseModel
 
     df = _make_df(n=500)
     N1, N2 = 300, 280
