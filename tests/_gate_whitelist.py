@@ -36,6 +36,9 @@ def load_whitelist() -> dict[str, set[str]]:
             continue
         gate, _, loc = line.partition(":")
         gate = gate.strip()
+        # strip inline comment: "path::func  # BACKLOG-X" -> "path::func"
+        if "#" in loc:
+            loc = loc.split("#", 1)[0]
         loc = loc.strip()
         if gate in result and loc:
             result[gate].add(loc)

@@ -101,6 +101,12 @@ When the block is empty, refactor is complete; gates become pure
 regression guards.
 
 <!-- gate-whitelist
+
+G1: cadw/ml/knn_multilabel.py::predict_proba
+G1: cadw/ml/knn_multilabel.py::predict
+G1: cadw/ml/ordered_probit.py::fit_ordered_probit
+G1: cadw/ml/ordered_probit.py::predict_proba
+
 -->
 
 

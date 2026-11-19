@@ -55,6 +55,11 @@ HIGH_RISK_ATTRS = {
 # helpers have no dots. Never a bare method name (K1.1, §13.4/170).
 # Value: rationale string (shown in violation message).
 WHITELISTED_FUNCS = {
+    # --- calibration / diagnostic helpers (v0.9.230) ---
+    "cadw/core/memory_guard.py:measure_peak_pool":
+        "threading.Thread.join for sampler sync; not Arrow Table.join; "
+        "fn memory measured, not allocated here (v0.9.230 tool)",
+
     # --- ops/: helpers with their own guard or bounded by design ---
     "cadw/ops/dedup.py:_estimate_k_sample":
         "first batch only; v0.9.6c1 Arrow-native "
@@ -669,3 +674,14 @@ def test_dwt_mlead_guard_now_passes():
     violations = _collect_violations(files)
     assert not violations, (
         "dwt_mlead.py still flagged: " + "\n".join(violations))
+
+
+def test_measure_peak_pool_join_whitelisted():
+    """measure_peak_pool uses threading.Thread.join (sampler sync),
+    not Arrow Table.join. Whitelist must catch it explicitly
+    (§13.4/170: no bare-name whitelists)."""
+    key = "cadw/core/memory_guard.py:measure_peak_pool"
+    assert key in WHITELISTED_FUNCS, key
+    assert "threading" in WHITELISTED_FUNCS[key].lower(), (
+        "rationale must mention threading vs Arrow join")
+

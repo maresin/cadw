@@ -162,3 +162,18 @@ full `test_lambdamart.py` to confirm green.
 **Target:** v0.9.226+ (framework + model follow-up, requires fresh
 session after v0.9.225).
 
+
+## Primitive-reuse baseline (gate G2, v1.1)
+
+- **BACKLOG-BVAR-1**: `cadw/ts/bvar.py::fit` — ручная XTX-аккумуляция → `ReduceOp`
+- **BACKLOG-VECM-1**: `cadw/ts/vecm.py::fit` — ручные M00..M22 → `ReduceOp`
+- **BACKLOG-THF-1**: `cadw/ts/thf.py::fit` — `to_pylist()` unique → `ReduceOp(SET)`
+- **BACKLOG-NYS-1**: `cadw/ml/nystroem.py::fit_transform` — `np.vstack(parts)` n-sized, нужен `SpillDir` или chunked API (leaf-layer ok для sklearn-parity, но не для OOC-fit)
+
+- **BACKLOG-KNNML-1**: `cadw/ml/knn_multilabel.py::predict*` — n-sized output (leaf-layer); нужен chunked API или SpillDir
+- **BACKLOG-OPROBIT-1**: `cadw/ml/ordered_probit.py::fit/predict_proba` — n-sized state; нужен SpillDir
+
+- **BACKLOG-ARROW-1**: `test_arrow_call_memory_guard` false-positive on
+  `threading.Thread.join` in `measure_peak_pool` (regression since
+  v0.9.230, tool added; test not updated). Fixed: whitelist entry
+  `cadw/core/memory_guard.py:measure_peak_pool`.

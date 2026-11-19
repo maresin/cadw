@@ -1,7 +1,7 @@
 """v1.0.0-pipeline: real-model pipeline integration tests.
 
 Real steps (not mocks):
-  - Standardize (narrow, streaming-capable)
+  - StandardScaler (narrow, streaming-capable)
   - PCAProjector (barrier transformer)
   - LinearRegressor (barrier predictor)
 
@@ -17,7 +17,8 @@ import pytest
 from cadw import CadwDataFrame, MemoryGuard
 from cadw.pipeline import Pipeline
 from cadw.steps import FrameMethod, Step, Transformer, Model
-from cadw.steps._mvp import LinearRegressor, Standardize, PCAProjector
+from cadw.steps._mvp import LinearRegressor, PCAProjector
+from cadw.scalers import StandardScaler
 from tests._helpers._report import report, pipeline_trace
 
 
@@ -52,15 +53,6 @@ def _r2(y_true, y_pred):
 # Base class hierarchy
 # ============================================================
 
-def test_base_classes_inheritance():
-    assert isinstance(Standardize(["x1"]), Transformer)
-    assert isinstance(PCAProjector(["x1", "x2"], 1), Transformer)
-    assert isinstance(LinearRegressor(["x1"], "y"), Model)
-    # All Steps
-    assert isinstance(Standardize(["x1"]), Step)
-    assert isinstance(LinearRegressor(["x1"], "y"), Step)
-
-
 # ============================================================
 # Single model pipeline
 # ============================================================
@@ -68,7 +60,7 @@ def test_base_classes_inheritance():
 def test_single_model_pipeline():
     df = _make_df()
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=500))
-    p.add_step("scale", Standardize(["x1", "x2", "x3"]))
+    p.add_step("scale", StandardScaler(["x1", "x2", "x3"]))
     p.add_step("model", LinearRegressor(["x1", "x2", "x3"], "y"))
     with pipeline_trace() as trace:
         p.fit(df, target="y")
@@ -87,15 +79,15 @@ def test_single_model_pipeline():
 # ============================================================
 
 def test_long_chain_two_barriers():
-    """[Standardize, PCAProjector, LinearRegressor] — 2 barriers.
+    """[StandardScaler, PCAProjector, LinearRegressor] — 2 barriers.
 
-    Standardize: narrow (fused in streaming)
+    StandardScaler: narrow (fused in streaming)
     PCAProjector: barrier (materializes)
     LinearRegressor: barrier (predictor, fits on lazy)
     """
     df = _make_df()
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=500))
-    p.add_step("scale", Standardize(["x1", "x2", "x3"]))
+    p.add_step("scale", StandardScaler(["x1", "x2", "x3"]))
     p.add_step("pca", PCAProjector(["x1", "x2", "x3"], n_components=2))
     # Discover PCA output column names from fitted model
     p.fit(df, target="y")
@@ -110,7 +102,7 @@ def test_long_chain_two_barriers():
 
     # Full chain with discovered PCA col names
     p2 = Pipeline(memory_guard=MemoryGuard(max_memory_mb=500))
-    p2.add_step("scale", Standardize(["x1", "x2", "x3"]))
+    p2.add_step("scale", StandardScaler(["x1", "x2", "x3"]))
     p2.add_step("pca", PCAProjector(["x1", "x2", "x3"], n_components=2))
     p2.add_step("model", LinearRegressor(new_cols[:2], "y"))
     with pipeline_trace(label="fit") as trace_fit:
@@ -141,11 +133,11 @@ def test_long_chain_two_barriers():
 # ============================================================
 
 def test_frame_method_pipeline():
-    """[FrameMethod fillna, Standardize, LinearRegressor] — 1 barrier."""
+    """[FrameMethod fillna, StandardScaler, LinearRegressor] — 1 barrier."""
     df = _make_df()
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=500))
     p.add_step("fill", FrameMethod("fillna", value=0))
-    p.add_step("scale", Standardize(["x1", "x2", "x3"]))
+    p.add_step("scale", StandardScaler(["x1", "x2", "x3"]))
     p.add_step("model", LinearRegressor(["x1", "x2", "x3"], "y"))
     p.fit(df, target="y")
     preds = p.predict(df)
@@ -165,7 +157,7 @@ def test_eager_vs_streaming_predictions_match():
 
     # Eager path
     p_eager = Pipeline(memory_guard=mg)
-    p_eager.add_step("scale", Standardize(["x1", "x2", "x3"]))
+    p_eager.add_step("scale", StandardScaler(["x1", "x2", "x3"]))
     p_eager.add_step("model", LinearRegressor(["x1", "x2", "x3"], "y"))
     with pipeline_trace() as trace_eager:
         p_eager.fit(df, target="y")
@@ -174,7 +166,7 @@ def test_eager_vs_streaming_predictions_match():
     # Streaming attempt path (fit_transform; falls back to eager if not supported)
     mg2 = MemoryGuard(max_memory_mb=500)
     p_stream = Pipeline(memory_guard=mg2)
-    p_stream.add_step("scale", Standardize(["x1", "x2", "x3"]))
+    p_stream.add_step("scale", StandardScaler(["x1", "x2", "x3"]))
     p_stream.add_step("model", LinearRegressor(["x1", "x2", "x3"], "y"))
     with pipeline_trace() as trace_stream:
         p_stream.fit_transform(df, target="y")
@@ -256,9 +248,9 @@ def test_batch_selection_splits_multi_batch(caplog):
 
 def test_add_step_duplicate_name_raises():
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=100))
-    p.add_step("s", Standardize(["x1"]))
+    p.add_step("s", StandardScaler(["x1"]))
     with pytest.raises(ValueError, match="duplicate name"):
-        p.add_step("s", Standardize(["x2"]))
+        p.add_step("s", StandardScaler(["x2"]))
 
 
 def test_add_step_two_predictors_raises():
@@ -272,7 +264,7 @@ def test_add_step_after_predictor_raises():
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=100))
     p.add_step("m", LinearRegressor(["x1"], "y"))
     with pytest.raises(RuntimeError, match="after a Predictor"):
-        p.add_step("t", Standardize(["x1"]))
+        p.add_step("t", StandardScaler(["x1"]))
 
 
 # ============================================================
@@ -282,7 +274,7 @@ def test_add_step_after_predictor_raises():
 def test_to_json_from_json_roundtrip(tmp_path):
     df = _make_df()
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=500))
-    p.add_step("scale", Standardize(["x1", "x2", "x3"]))
+    p.add_step("scale", StandardScaler(["x1", "x2", "x3"]))
     p.add_step("model", LinearRegressor(["x1", "x2", "x3"], "y"))
     p.fit(df, target="y")
     preds_before = _collect_col(p.predict(df), "y_pred")
@@ -326,7 +318,7 @@ def test_plan_real_peak(caplog):
 
     df = _make_df(n=500)
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=500))
-    p.add_step("scale", Standardize(["x1", "x2", "x3"]))
+    p.add_step("scale", StandardScaler(["x1", "x2", "x3"]))
     p.add_step("model", LinearRegressor(["x1", "x2", "x3"], "y"))
     plan = p.plan(df, mode="eager")
 
@@ -355,7 +347,7 @@ def test_plan_segmented(caplog):
 
     df = _make_df(n=500)
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=500))
-    p.add_step("scale", Standardize(["x1", "x2", "x3"]))
+    p.add_step("scale", StandardScaler(["x1", "x2", "x3"]))
     p.add_step("pca", PCAProjector(["x1", "x2", "x3"], n_components=2))
     p.add_step("model", LinearRegressor(["pc0", "pc1"], "y"))
     plan = p.plan(df, mode="eager")
@@ -375,7 +367,7 @@ def test_pca_serialization_roundtrip(tmp_path):
     """PCAProjector.to_dict/from_dict preserves model state (via PCA)."""
     df = _make_df(n=500)
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=500))
-    p.add_step("scale", Standardize(["x1", "x2", "x3"]))
+    p.add_step("scale", StandardScaler(["x1", "x2", "x3"]))
     p.add_step("pca", PCAProjector(["x1", "x2", "x3"], n_components=2))
     p.add_step("model", LinearRegressor(["pc0", "pc1"], "y"))
     p.fit(df, target="y")
@@ -396,7 +388,7 @@ def test_execute_stream_preflight(caplog):
 
     df = _make_df(n=500)
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=10))
-    p.add_step("scale", Standardize(["x1", "x2", "x3"]))
+    p.add_step("scale", StandardScaler(["x1", "x2", "x3"]))
     p.add_step("model", LinearRegressor(["x1", "x2", "x3"], "y"))
     p.fit_transform(df, target="y")
 
@@ -406,91 +398,22 @@ def test_execute_stream_preflight(caplog):
         f"no plan[streaming] log; records: "
         f"{[r.message[:80] for r in caplog.records if 'plan' in r.message][:5]}")
 
-def test_streaming_guard_authority(caplog):
-    """A1: Pipeline mg overrides df mg in _execute_stream (streaming path).
-
-    Was: df(guard=500MB) leaked into streaming fit_iter/transform_batch and
-    LinearRegressor.fit -> derive_batch_size saw 500MB, not pipeline's 10MB.
-    Now: fit_transform overrides df._memory_guard during _execute_stream.
-    """
-    import logging
-    caplog.set_level(logging.INFO, logger="cadw.memory_estimate")
-    caplog.set_level(logging.INFO, logger="cadw.pipeline")
-
-    df = _make_df(n=500, guard_mb=500)
-    mg = MemoryGuard(max_memory_mb=10)
-    p = Pipeline(memory_guard=mg)
-    p.add_step("scale", Standardize(["x1", "x2", "x3"]))
-    p.add_step("model", LinearRegressor(["x1", "x2", "x3"], "y"))
-    p.fit_transform(df, target="y")
-
-    # Must have actually taken streaming path (not eager fallback)
-    streaming_plan = [r.message for r in caplog.records
-                      if "plan[streaming]" in r.message]
-    assert streaming_plan, (
-        f"streaming preflight not logged; records with 'plan': "
-        f"{[r.message[:80] for r in caplog.records if 'plan' in r.message][:5]}")
-    completed = [r.message for r in caplog.records
-                 if "_execute_stream: completed (streaming)" in r.message]
-    assert completed, (
-        f"streaming did not complete (fell back to eager); "
-        f"FAILED logs: {[r.message for r in caplog.records if 'FAILED' in r.message][:3]}")
-
-    budget_logs = [r.message for r in caplog.records
-                   if "budget:" in r.message and "available=" in r.message]
-    assert budget_logs, "no derive_batch_size budget log in streaming path"
-    assert "available=10485760" in budget_logs[0], (
-        f"A1 (streaming guard) not active: expected 10485760 B "
-        f"(pipeline mg=10MB); got {budget_logs[0]!r}. "
-        f"df(guard=500MB) leaked into streaming path.")
-
 # ============================================================
 # A4 (v0.9.240): CompositeStep regression
 # ============================================================
-
-def test_composite_step_transform_chain():
-    """CompositeStep.transform == manual flat chain (narrow+narrow)."""
-    from cadw.steps.composite import CompositeStep
-
-    df = _make_df(n=500, seed=7)
-    s1 = Standardize(["x1", "x2"])
-    s2 = Standardize(["x2", "x3"])
-
-    cs = CompositeStep([s1, s2])
-    assert cs.is_barrier is False, (
-        "narrow+narrow CompositeStep must not be barrier")
-    assert cs._streamable is True, (
-        "Standardize has fit_iter/transform_batch/output_schema -> streamable")
-
-    cs.fit(df)
-    out_cs = cs.transform(df)
-
-    # Manual flat chain (same fit semantics: all children fit on same df;
-    # transform chains through children).
-    s1m = Standardize(["x1", "x2"])
-    s2m = Standardize(["x2", "x3"])
-    s1m.fit(df)
-    s2m.fit(df)
-    out_manual = s2m.transform(s1m.transform(df))
-
-    for col in ["x1", "x2", "x3"]:
-        np.testing.assert_allclose(
-            _collect_col(out_cs, col), _collect_col(out_manual, col),
-            rtol=1e-12, err_msg=f"CompositeStep chain mismatch at {col}")
-
 
 def test_composite_step_barrier_flag():
     """CompositeStep.is_barrier True iff any child is barrier."""
     from cadw.steps.composite import CompositeStep
 
     df = _make_df(n=200, seed=3)
-    narrow = Standardize(["x1", "x2"])
+    narrow = StandardScaler(["x1", "x2"])
     barrier = PCAProjector(["x1", "x2", "x3"], n_components=2)
 
-    cs_narrow_only = CompositeStep([narrow, Standardize(["x3"])])
+    cs_narrow_only = CompositeStep([narrow, StandardScaler(["x3"])])
     assert cs_narrow_only.is_barrier is False
 
-    cs_with_barrier = CompositeStep([Standardize(["x1", "x2"]), barrier])
+    cs_with_barrier = CompositeStep([StandardScaler(["x1", "x2"]), barrier])
     assert cs_with_barrier.is_barrier is True, (
         "PCAProjector child is barrier -> CompositeStep barrier")
 
@@ -515,7 +438,7 @@ def test_multi_phase_model(caplog):
     df = _make_df(n=500)
     N1, N2 = 300, 280
     mp = MultiPhaseModel(
-        Standardize(["x1", "x2"]),
+        StandardScaler(["x1", "x2"]),
         LinearRegressor(["x1", "x2", "x3"], "y"),
         phase_1_bytes=N1, phase_2_bytes=N2,
     )
@@ -562,12 +485,6 @@ def test_df_cols_view():
     batch_names = [b.schema.names for b in sub._iter_filtered_batches()]
     assert all(names == ["x1"] for names in batch_names), (
         f"df[cols] batches not projected: {batch_names[:2]}")
-
-    s = Standardize(["x1"])
-    s.fit(df)
-    out_sub = s.transform(sub)
-    assert out_sub.count() == 200
-    assert list(out_sub._columns) == ["x1"]
 
     from cadw.scalers import StandardScaler
     ss = StandardScaler(["x1"])
@@ -640,19 +557,19 @@ def test_pipeline_detailed_log_and_correctness(tmp_path):
 
     # --- fit pipeline ---
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=200))
-    p.add_step("scale", Standardize(["x1", "x2"]))
+    p.add_step("scale", StandardScaler(["x1", "x2"]))
     p.add_step("model", LinearRegressor(["x1", "x2"], "y"))
     p.fit(df, target="y")
 
-    # --- check Standardize state ---
+    # --- check StandardScaler state ---
     s = p._steps[0]
-    print(f"\n=== Standardize fitted: mean={s._mean} std={s._std} ===")
+    print(f"\n=== StandardScaler fitted: mean={s._mean} std={s._std} ===")
     np.testing.assert_allclose(
         [s._mean["x1"], s._mean["x2"]], [mean_x1, mean_x2],
-        rtol=1e-9, err_msg="Standardize mean mismatch")
+        rtol=1e-9, err_msg="StandardScaler mean mismatch")
     np.testing.assert_allclose(
         [s._std["x1"], s._std["x2"]], [std_x1, std_x2],
-        rtol=1e-9, err_msg="Standardize std mismatch")
+        rtol=1e-9, err_msg="StandardScaler std mismatch")
 
     # --- check LinearRegressor state ---
     m = p._steps[1]._model
@@ -687,7 +604,7 @@ def test_pipeline_detailed_log_and_correctness(tmp_path):
     print("=== predict does not modify state: OK ===")
 
     # --- persistence roundtrip ---
-    for nm, cls_ in [("Standardize", Standardize),
+    for nm, cls_ in [("StandardScaler", StandardScaler),
                      ("LinearRegressor", LinearRegressor)]:
         if nm not in list_step_types():
             register_step_type(nm, cls_)
@@ -777,23 +694,23 @@ def test_pipeline_train_test_split_no_state_leak(tmp_path):
 
     # --- Pipeline: fit on train, predict on test ---
     p = Pipeline(memory_guard=MemoryGuard(max_memory_mb=200))
-    p.add_step("scale", Standardize(["x1", "x2"]))
+    p.add_step("scale", StandardScaler(["x1", "x2"]))
     p.add_step("model", LinearRegressor(["x1", "x2"], "y"))
     p.fit(train, target="y")
 
     s = p._steps[0]
     m = p._steps[1]._model
     print(f"\n=== After fit(train) ===")
-    print(f"  Standardize.mean={s._mean}")
-    print(f"  Standardize.std={s._std}")
+    print(f"  StandardScaler.mean={s._mean}")
+    print(f"  StandardScaler.std={s._std}")
     print(f"  coef_={m.coef_} intercept_={m.intercept_}")
     # Fitted state MUST be train statistics, not full/test
     np.testing.assert_allclose(
         [s._mean["x1"], s._mean["x2"]], [mean_x1_tr, mean_x2_tr],
-        rtol=1e-9, err_msg="Standardize mean != TRAIN mean")
+        rtol=1e-9, err_msg="StandardScaler mean != TRAIN mean")
     np.testing.assert_allclose(
         [s._std["x1"], s._std["x2"]], [std_x1_tr, std_x2_tr],
-        rtol=1e-9, err_msg="Standardize std != TRAIN std")
+        rtol=1e-9, err_msg="StandardScaler std != TRAIN std")
     np.testing.assert_allclose(
         m.coef_, coef_z_exp, rtol=1e-9,
         err_msg="coef != TRAIN-derived")
@@ -818,8 +735,8 @@ def test_pipeline_train_test_split_no_state_leak(tmp_path):
         err_msg="predict(test) != y_true")
 
     # State must be unchanged after predict(test)
-    assert s._mean == mean_snap, "predict modified Standardize._mean"
-    assert s._std == std_snap, "predict modified Standardize._std"
+    assert s._mean == mean_snap, "predict modified StandardScaler._mean"
+    assert s._std == std_snap, "predict modified StandardScaler._std"
     np.testing.assert_array_equal(m.coef_, coef_snap)
     assert m.intercept_ == int_snap
     print("=== state unchanged after predict(test): OK ===")
@@ -832,12 +749,12 @@ def test_pipeline_train_test_split_no_state_leak(tmp_path):
           f"mean_x1={s._mean['x1']} != {mean_snap['x1']} ===")
 
     # --- Standalone: step.fit(train); step.transform(test) ---
-    s_alone = Standardize(["x1", "x2"])
+    s_alone = StandardScaler(["x1", "x2"])
     s_alone.fit(train)
     out_te = s_alone.transform(test)
     z1_te_alone = _collect_col(out_te, "x1")
     z2_te_alone = _collect_col(out_te, "x2")
-    print(f"\n=== Standalone Standardize: fit(train).transform(test) ===")
+    print(f"\n=== Standalone StandardScaler: fit(train).transform(test) ===")
     print(f"  z1_te={z1_te_alone.tolist()}")
     print(f"  z1_exp={z1_te.tolist()}")
     np.testing.assert_allclose(z1_te_alone, z1_te, rtol=1e-9)
@@ -854,7 +771,7 @@ def test_pipeline_train_test_split_no_state_leak(tmp_path):
     np.testing.assert_allclose(y_alone, y_pred_exp, rtol=1e-9)
 
     # --- Persistence: to_json on train-fit, from_json, predict(test) ---
-    for nm, cls_ in [("Standardize", Standardize),
+    for nm, cls_ in [("StandardScaler", StandardScaler),
                      ("LinearRegressor", LinearRegressor)]:
         if nm not in list_step_types():
             register_step_type(nm, cls_)

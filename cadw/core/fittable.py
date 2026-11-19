@@ -1,0 +1,86 @@
+"""Core fit/transform/predict contracts. No Pipeline, no serialization."""
+from __future__ import annotations
+from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from cadw.dataframe import CadwDataFrame
+
+
+class Fittable(ABC):
+    __slots__ = ()
+
+    @abstractmethod
+    def fit(self, df: "CadwDataFrame", target: Optional[str] = None) -> "Fittable":
+        ...
+
+    def state_bytes(self) -> int:
+        return 0
+
+    # ---- YAML-formula planning (standalone) ----
+    cadw_function: Optional[str] = None
+
+    def _formula_extras(self) -> dict:
+        """Override: data-dependent / hyperparameter values for ram_formula."""
+        return {}
+
+    def _plan_batch(self, df, **extra):
+        """Plan batch via YAML card + MemoryGuard.
+
+        Returns BatchParams (with .batch_size, .state_bytes) or None
+        if cadw_function is None, no card registered, or no guard.
+
+        Standalone users get the same YAML-formula protection as
+        Pipeline preflight. Callers keep derive_batch_size() as fallback.
+        """
+        cf = getattr(self, "cadw_function", None)
+        if cf is None:
+            return None
+        mg = getattr(df, "_memory_guard", None)
+        if mg is None or not hasattr(mg, "plan_op"):
+            return None
+        from cadw.core.models import DataChars
+        try:
+            schema = df._dataset.schema
+            n_rows = df.count()
+            row_size = mg.estimate_row_size_from_schema(schema)
+        except Exception:
+            return None
+        merged = {**self._formula_extras(), **extra}
+        dc = DataChars(
+            schema=schema,
+            n_rows=int(n_rows),
+            row_size_bytes=int(row_size),
+            extras=merged or None,
+        )
+        return mg.plan_op(cf, dc)
+
+
+class Transformer(Fittable):
+    __slots__ = ()
+
+    @abstractmethod
+    def transform(self, df: "CadwDataFrame") -> "CadwDataFrame":
+        ...
+
+    def fit_transform(self, df, target=None):
+        return self.fit(df, target=target).transform(df)
+
+
+class StatelessTransformer(Transformer):
+    __slots__ = ()
+    def fit(self, df, target=None):
+        return self
+
+
+class StatefulTransformer(Transformer):
+    """Marker: fit() stores state; transform() reads it."""
+    __slots__ = ()
+
+
+class Predictor(Fittable):
+    __slots__ = ()
+
+    @abstractmethod
+    def predict(self, df: "CadwDataFrame") -> "CadwDataFrame":
+        ...

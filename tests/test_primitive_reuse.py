@@ -29,7 +29,7 @@ CADW = Path(__file__).parent.parent / "cadw"
 ROOT = Path(__file__).parent.parent
 
 FULL_N_NAMES = {"n_total", "N", "n_obs", "n_full", "n_samples"}
-ALLOC_ATTRS = {"zeros", "empty", "full", "ones"}
+ALLOC_ATTRS = {"zeros", "empty", "full", "ones", "vstack", "hstack", "concatenate"}
 
 
 def _walk_ml_ts():

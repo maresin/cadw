@@ -72,4 +72,5 @@ dev = [
     "lifelines>=0.30.0",
     "statsmodels>=0.15.0",
     "ruptures>=1.1.9",
+    "pyarrow-stubs>=20.0.0.20260819",
 ]
