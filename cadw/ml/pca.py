@@ -487,16 +487,25 @@ class PCAProjector(Transformer):
     is_barrier = True
     cadw_function = "fit_pca"
 
-    def __init__(self, X_cols, n_components):
+    def __init__(self, X_cols, n_components, batch_size=None):
         self._X_cols = ([X_cols] if isinstance(X_cols, str)
                         else list(X_cols))
         self._n_components = int(n_components)
+        self._batch_size = batch_size
         self._model = None
 
+    def _formula_extras(self):
+        return {"d": len(self._X_cols),
+                "k": int(self._n_components),
+                "n_components": int(self._n_components)}
+
     def fit(self, df, target=None):
+        # YAML formula -> plan_op (preflight)
+        _params = self._plan_batch(df)
         self._model = fit_pca(
             df, self._X_cols, n_components=self._n_components,
-            memory_guard=df._memory_guard)
+            memory_guard=df._memory_guard,
+            batch_size=self._batch_size)
         return self
 
     def transform(self, df):
