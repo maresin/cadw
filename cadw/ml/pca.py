@@ -487,23 +487,55 @@ class PCAProjector(Transformer):
     is_barrier = True
     cadw_function = "fit_pca"
 
-    def __init__(self, X_cols, n_components, batch_size=None):
-        self._X_cols = ([X_cols] if isinstance(X_cols, str)
-                        else list(X_cols))
+    def __init__(self, X_cols=None, n_components=None, batch_size=None,
+                 output_prefix="pc"):
+        if n_components is None:
+            raise ValueError("PCAProjector: n_components required")
+        self._X_cols = X_cols  # None | str (fnmatch) | list[str|int]
         self._n_components = int(n_components)
         self._batch_size = batch_size
+        self._output_prefix = str(output_prefix)
         self._model = None
+        self._feature_names_ = None
+
+    def _resolve_features(self, names):
+        spec = self._X_cols
+        if spec is None:
+            return list(names)
+        if isinstance(spec, str):
+            import fnmatch
+            return [c for c in names if fnmatch.fnmatchcase(c, spec)]
+        out = []
+        for s in spec:
+            if isinstance(s, int):
+                out.append(names[s])
+            else:
+                if s not in names:
+                    raise KeyError(f"PCAProjector: {s!r} not in df")
+                out.append(s)
+        return out
+
+    def output_schema(self, input_schema):
+        drop = set(self._feature_names_ or
+                   self._resolve_features(list(input_schema.names)))
+        fields = [f for f in input_schema if f.name not in drop]
+        for i in range(self._n_components):
+            fields.append(pa.field(f"{self._output_prefix}{i}",
+                                   pa.float64(), nullable=True))
+        return pa.schema(fields)
 
     def _formula_extras(self):
-        return {"d": len(self._X_cols),
+        d = (len(self._feature_names_) if self._feature_names_
+             else (len(self._X_cols) if isinstance(self._X_cols, list) else 1))
+        return {"d": d,
                 "k": int(self._n_components),
                 "n_components": int(self._n_components)}
 
     def fit(self, df, target=None):
-        # YAML formula -> plan_op (preflight)
+        self._feature_names_ = self._resolve_features(list(df._columns))
         _params = self._plan_batch(df)
         self._model = fit_pca(
-            df, self._X_cols, n_components=self._n_components,
+            df, self._feature_names_, n_components=self._n_components,
             memory_guard=df._memory_guard,
             batch_size=self._batch_size)
         return self
@@ -524,15 +556,21 @@ class PCAProjector(Transformer):
         return 0
 
     def to_dict(self):
-        out = {"X_cols": list(self._X_cols),
-               "n_components": self._n_components}
+        out = {"X_cols": self._X_cols,
+               "n_components": self._n_components,
+               "output_prefix": self._output_prefix,
+               "feature_names_": self._feature_names_}
         if self._model is not None:
             out["state"] = self._model.to_dict()
         return out
 
     @classmethod
     def from_dict(cls, d):
-        step = cls(d["X_cols"], d["n_components"])
+        step = cls(d.get("X_cols"), d.get("n_components"),
+                   output_prefix=d.get("output_prefix", "pc"))
+        step._feature_names_ = d.get("feature_names_")
         if "state" in d:
             step._model = PCA.from_dict(d["state"])
+            if step._feature_names_ is None and step._X_cols is None:
+                step._feature_names_ = list(step._model.feature_names_)
         return step

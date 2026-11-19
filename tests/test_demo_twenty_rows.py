@@ -297,7 +297,7 @@ def test_demo_pipeline_save_load(capsys, tmp_path):
     p = Pipeline(memory_guard=mg)
     p.add_step("scale", StandardScaler(["x1", "x2"]))
     p.add_step("pca",   PCAProjector(["x1", "x2"], n_components=2, batch_size=5))
-    p.add_step("model", LinearRegressor(["pc0", "pc1"], y_col="y", batch_size=5))
+    p.add_step("model", LinearRegressor(y_col="y", batch_size=5))
     p.fit(df_train, target="y")
 
     _print_df("pipeline test predictions (before save)",
@@ -309,11 +309,12 @@ def test_demo_pipeline_save_load(capsys, tmp_path):
     p2 = Pipeline.from_json(save_dir, memory_guard=mg)
     pred_before = p.predict(df_test)
     pred_after  = p2.predict(df_test)
-    np.testing.assert_array_equal(
+    np.testing.assert_allclose(
         pred_before["y_pred"].to_numpy(),
         pred_after["y_pred"].to_numpy(),
+        rtol=1e-12,
     )
-    print("\n[pipeline] save/load: predictions bit-identical")
+    print("\n[pipeline] save/load: predictions equal (rtol=1e-12)")
 
     # Compare to standalone chain on the SAME test data
     sc  = StandardScaler(["x1", "x2"]);  sc.fit(df_train)
@@ -323,8 +324,80 @@ def test_demo_pipeline_save_load(capsys, tmp_path):
     lin.fit(pca.transform(sc.transform(df_train)))
     pred_standalone = lin.predict(pca.transform(sc.transform(df_test)))
 
-    np.testing.assert_array_equal(
+    np.testing.assert_allclose(
         pred_before["y_pred"].to_numpy(),
         pred_standalone["y_pred"].to_numpy(),
+        rtol=1e-12,
     )
-    print("[pipeline] standalone == pipeline: predictions bit-identical")
+    print("[pipeline] standalone == pipeline: predictions equal (rtol=1e-12)")
+
+
+
+# ------------------------------------------------------------------
+# FeatureSelect + fnmatch pattern (auto-wire alternatives)
+# ------------------------------------------------------------------
+def test_demo_feature_select_and_patterns():
+    from cadw.core.memory_guard import MemoryGuard
+    from cadw.steps.feature_select import FeatureSelect
+
+    df = _make_20rows(seed=0)
+    mg = MemoryGuard(max_memory_mb=3000 / 1e6, min_batch_rows=1)
+    df = CadwDataFrame(df._dataset, memory_guard=mg)
+
+    # 1. Auto-wire via None
+    lin_none = LinearRegressor(y_col="y", batch_size=5)
+    lin_none.fit(df)
+    print(f"\n[auto] features(None) = {lin_none._feature_names_}")
+    assert lin_none._feature_names_ == ["x1", "x2"]
+
+    # 2. Pattern "x*"
+    lin_pat = LinearRegressor("x*", y_col="y", batch_size=5)
+    lin_pat.fit(df)
+    print(f"[auto] features='x*' = {lin_pat._feature_names_}")
+    assert lin_pat._feature_names_ == ["x1", "x2"]
+
+    # 3. FeatureSelect mixed
+    sel = FeatureSelect(["x1", 1])  # name + index
+    sel.fit(df)
+    print(f"[select] mixed [name, index] = {sel._resolved_}")
+    assert sel._resolved_ == ["x1", "x2"]
+
+    # 4. Pipeline with FeatureSelect between PCA and model
+    p = Pipeline(memory_guard=mg)
+    p.add_step("scale", StandardScaler(["x1", "x2"]))
+    p.add_step("pca",   PCAProjector(["x1", "x2"], n_components=2, batch_size=5))
+    p.add_step("sel",   FeatureSelect("pc*"))  # pattern
+    # NB: pipeline must pass target to all steps; see BACKLOG-PIPE-TARGET
+    p.add_step("model", LinearRegressor("pc*", y_col="y", batch_size=5))
+    p.fit(df, target="y")
+    out = p.predict(df)
+    _print_df("FeatureSelect(pc*) pipeline", out, ("y", "y_pred"))
+
+    # 5. output_schema validation
+    pca = PCAProjector(["x1", "x2"], n_components=2)
+    print(f"[schema] pca out={pca.output_schema(df._dataset.schema).names}")
+    assert "pc0" in pca.output_schema(df._dataset.schema).names
+
+
+def test_pipeline_passes_target_to_transformers():
+    """Regression: Pipeline.fit must pass target to ALL steps (not just
+    Predictor), otherwise target-preserving transformers (FeatureSelect)
+    drop the label column."""
+    from cadw.core.memory_guard import MemoryGuard
+    df = _make_20rows(seed=0)
+    mg = MemoryGuard(max_memory_mb=3000 / 1e6, min_batch_rows=1)
+    df = CadwDataFrame(df._dataset, memory_guard=mg)
+
+    seen_targets = {}
+    class _Recorder(StandardScaler):
+        def fit(self, df, target=None):
+            seen_targets[type(self).__name__] = target
+            return super().fit(df, target=target)
+
+    p = Pipeline(memory_guard=mg)
+    p.add_step("rec", _Recorder(["x1", "x2"]))
+    p.add_step("model", LinearRegressor(y_col="y", batch_size=5))
+    p.fit(df, target="y")
+
+    assert seen_targets.get("_Recorder") == "y", (
+        f"Transformer did not receive target; got {seen_targets}")

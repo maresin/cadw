@@ -66,6 +66,14 @@ class Transformer(Fittable):
     def fit_transform(self, df, target=None):
         return self.fit(df, target=target).transform(df)
 
+    def output_schema(self, input_schema):
+        """Contract: post-transform schema. Default pass-through.
+
+        Override in generating transformers (PCA, OneHot) so that
+        Pipeline.plan can validate the column chain.
+        """
+        return input_schema
+
 
 class StatelessTransformer(Transformer):
     __slots__ = ()

@@ -182,3 +182,9 @@ session after v0.9.225).
   RobustScaler) missing ModelCard entries → `df.estimate_memory("...")`
   raises KeyError. Need `docs/ml_tools/S_scalers.yaml` with
   `implementation_status.verified_in_cadw: true` and `ram_formula`.
+
+- **BACKLOG-PIPE-TARGET** [FIXED v1.1]: `Pipeline.fit` passed target
+  only to Predictor steps (`target if is_pred else None`), so
+  target-preserving transformers (FeatureSelect) silently dropped the
+  label column. Fix: pass `target` to all steps (contract
+  `fit(df, target=None)` is universal). Regression test added.

@@ -676,24 +676,47 @@ class LinearRegressor(Model):
     is_barrier = True
     cadw_function = "fit_linear"
 
-    def __init__(self, X_cols, y_col=None, **kwargs):
-        self._X_cols = ([X_cols] if isinstance(X_cols, str)
-                        else list(X_cols))
+    def __init__(self, X_cols=None, y_col=None, **kwargs):
+        # X_cols: None | str (fnmatch) | list[str] | list[int]
+        self._X_cols = X_cols
         self._y_col = y_col
         self._kwargs = dict(kwargs)
         self._model = None
+        self._feature_names_ = None
+
+    def _resolve_features(self, df, target=None):
+        all_cols = list(df._columns)
+        if target is not None:
+            all_cols = [c for c in all_cols if c != target]
+        spec = self._X_cols
+        if spec is None:
+            return all_cols
+        if isinstance(spec, str):
+            import fnmatch
+            return [c for c in all_cols if fnmatch.fnmatchcase(c, spec)]
+        out = []
+        for s in spec:
+            if isinstance(s, int):
+                out.append(df._columns[s])
+            else:
+                if s not in df._columns:
+                    raise KeyError(f"LinearRegressor: {s!r} not in df")
+                out.append(s)
+        return out
 
     def _formula_extras(self):
-        return {"d": len(self._X_cols), "alpha": float(self._kwargs.get("alpha", 0.0))}
+        d = (len(self._feature_names_) if self._feature_names_
+             else (len(self._X_cols) if isinstance(self._X_cols, list) else 1))
+        return {"d": d, "alpha": float(self._kwargs.get("alpha", 0.0))}
 
     def fit(self, df, target=None):
         y = self._y_col if self._y_col is not None else target
         if y is None:
             raise ValueError("LinearRegressor.fit: target required")
-        # YAML formula -> plan_op (preflight; falls back to derive_batch_size in fit_linear)
+        self._feature_names_ = self._resolve_features(df, target=y)
         _params = self._plan_batch(df)
         self._model = fit_linear(
-            df, self._X_cols, y,
+            df, self._feature_names_, y,
             memory_guard=df._memory_guard, **self._kwargs)
         return self
 
@@ -701,7 +724,9 @@ class LinearRegressor(Model):
         return self._model.predict(df)
 
     def estimate_state_bytes(self, dc):
-        return len(self._X_cols) * 8 + 8 + 256
+        d = (len(self._feature_names_) if self._feature_names_
+             else (len(self._X_cols) if isinstance(self._X_cols, list) else 1))
+        return d * 8 + 8 + 256
 
     def state_bytes(self):
         if self._model is None:
@@ -709,21 +734,27 @@ class LinearRegressor(Model):
         return len(self._model.coef_) * 8 + 8 + 256
 
     def to_dict(self):
-        out = {"X_cols": list(self._X_cols),
+        out = {"X_cols": self._X_cols,
                "y_col": self._y_col,
-               "kwargs": dict(self._kwargs)}
+               "kwargs": dict(self._kwargs),
+               "feature_names_": self._feature_names_}
         if self._model is not None:
             out["state"] = self._model.to_dict()
         return out
 
     @classmethod
     def from_dict(cls, d):
-        step = cls(d["X_cols"], d["y_col"], **d.get("kwargs", {}))
+        step = cls(d.get("X_cols"), d.get("y_col"), **d.get("kwargs", {}))
+        step._feature_names_ = d.get("feature_names_")
         st = d.get("state")
         if st is not None:
+            feature_names = (step._feature_names_
+                             or (step._X_cols if isinstance(step._X_cols, list)
+                                 else list(st.get("coefficients", {}).keys())))
             step._model = LinearModel.from_dict(
                 st,
-                feature_names=step._X_cols,
+                feature_names=feature_names,
                 target_col=step._y_col,
             )
+            step._feature_names_ = list(feature_names)
         return step

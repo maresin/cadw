@@ -890,7 +890,7 @@ class Pipeline:
                 if _orig_mg is not None and hasattr(df_in, "_memory_guard"):
                     df_in._memory_guard = self._memory_guard
                 t0 = _time.perf_counter()
-                step.fit(df_in, target=target if is_pred else None)
+                step.fit(df_in, target=target)
                 fit_elapsed = _time.perf_counter() - t0
                 state_after = step.state_bytes()
                 if not is_pred:
@@ -1077,7 +1077,7 @@ class Pipeline:
                         "stream step %s (%s): barrier eager (materialize)",
                         name, type(step).__name__)
                     lazy = _LazyView(factory, schema, df)
-                    step.fit(lazy, target=None)
+                    step.fit(lazy, target=target)
                     out_df = step.transform(lazy)
                     factory = out_df._iter_filtered_batches
                     schema = out_df._dataset.schema
