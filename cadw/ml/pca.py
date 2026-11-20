@@ -542,9 +542,12 @@ class PCAProjector(Transformer):
             df, self._feature_names_, n_components=self._n_components,
             memory_guard=df._memory_guard,
             batch_size=self._batch_size)
+        self._fitted_ = True
         return self
 
     def transform(self, df):
+        self._ensure_ready_for("transform")
+        self._ensure_input_columns(self._feature_names_, df._columns)
         return self._model.transform(df)
 
     def estimate_state_bytes(self, dc):
@@ -577,4 +580,5 @@ class PCAProjector(Transformer):
             step._model = PCA.from_dict(d["state"])
             if step._feature_names_ is None and step._X_cols is None:
                 step._feature_names_ = list(step._model.feature_names_)
+            step._fitted_ = True
         return step

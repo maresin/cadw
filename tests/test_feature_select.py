@@ -50,7 +50,7 @@ def test_select_missing_in_transform():
     s = FeatureSelect(["x1"]); s.fit(_df())
     df2 = _df()
     df2 = df2[["x2", "y"]]
-    with pytest.raises(KeyError, match="missing columns"):
+    with pytest.raises(RuntimeError, match="missing input columns"):
         s.transform(df2)
 
 

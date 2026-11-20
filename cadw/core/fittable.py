@@ -8,7 +8,11 @@ if TYPE_CHECKING:
 
 
 class Fittable(ABC):
-    __slots__ = ()
+    # v1.1: __dict__ needed for per-instance _fitted_; __slots__=()
+    # in base classes would block assignment. Subclasses may keep
+    # their own __slots__ (augments, doesn't restrict).
+
+    _fitted_: bool = False   # class default; set True in fit()
 
     @abstractmethod
     def fit(self, df: "CadwDataFrame", target: Optional[str] = None) -> "Fittable":
@@ -16,6 +20,24 @@ class Fittable(ABC):
 
     def state_bytes(self) -> int:
         return 0
+
+    def _ensure_ready_for(self, operation: str):
+        """Raise if fit() not called. Call from transform/predict."""
+        if not getattr(self, "_fitted_", False):
+            raise RuntimeError(
+                f"{type(self).__name__}.{operation}: not fitted; "
+                f"call fit() first")
+
+    def _ensure_input_columns(self, expected, available, *,
+                              operation="transform"):
+        """Raise if any expected column missing from available."""
+        av = set(available)
+        missing = [c for c in expected if c not in av]
+        if missing:
+            raise RuntimeError(
+                f"{type(self).__name__}.{operation}: missing input "
+                f"columns {missing} (expected {list(expected)}, "
+                f"got {list(available)})")
 
     # ---- YAML-formula planning (standalone) ----
     cadw_function: Optional[str] = None
@@ -83,7 +105,6 @@ class Fittable(ABC):
 
 
 class Transformer(Fittable):
-    __slots__ = ()
 
     @abstractmethod
     def transform(self, df: "CadwDataFrame") -> "CadwDataFrame":
@@ -102,18 +123,15 @@ class Transformer(Fittable):
 
 
 class StatelessTransformer(Transformer):
-    __slots__ = ()
     def fit(self, df, target=None):
         return self
 
 
 class StatefulTransformer(Transformer):
     """Marker: fit() stores state; transform() reads it."""
-    __slots__ = ()
 
 
 class Predictor(Fittable):
-    __slots__ = ()
 
     @abstractmethod
     def predict(self, df: "CadwDataFrame") -> "CadwDataFrame":

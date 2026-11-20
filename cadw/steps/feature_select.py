@@ -71,11 +71,12 @@ class FeatureSelect(Transformer):
         self._target_ = target
         if target is not None and target not in self._resolved_:
             self._resolved_.append(target)
+        self._fitted_ = True
         return self
 
     def transform(self, df):
-        if self._resolved_ is None:
-            raise RuntimeError("FeatureSelect: fit() not called")
+        self._ensure_ready_for("transform")
+        self._ensure_input_columns(self._resolved_, df._columns)
         missing = [c for c in self._resolved_ if c not in df._columns]
         if missing:
             raise KeyError(
@@ -100,4 +101,5 @@ class FeatureSelect(Transformer):
         step = cls(d.get("columns"))
         step._resolved_ = d.get("resolved_")
         step._target_ = d.get("target_")
+        step._fitted_ = step._resolved_ is not None
         return step

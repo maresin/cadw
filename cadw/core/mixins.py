@@ -8,7 +8,6 @@ if TYPE_CHECKING:
 
 
 class StepMixin:
-    __slots__ = ()
 
     is_barrier: bool = True
     cadw_function: Optional[str] = None
@@ -53,5 +52,4 @@ class StepMixin:
 
 
 class StreamableMixin(StepMixin):
-    __slots__ = ()
     is_barrier: bool = False

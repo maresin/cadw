@@ -244,11 +244,12 @@ class StandardScaler(StatefulTransformer):
         std = np.where(std > 0, std, 1.0)  # degenerate → 1.0
         self._mean = dict(zip(cols, mean.tolist()))
         self._std = dict(zip(cols, std.tolist()))
+        self._fitted_ = True
         return self
 
     def transform(self, df):
-        if self._mean is None:
-            raise RuntimeError("StandardScaler: not fitted")
+        self._ensure_ready_for("transform")
+        self._ensure_input_columns(self._columns, df._columns)
         cols_set = set(self._columns)
         mean = self._mean
         std = self._std
@@ -296,6 +297,7 @@ class StandardScaler(StatefulTransformer):
         if d.get("mean") is not None:
             s._mean = dict(d["mean"])
             s._std = dict(d["std"])
+        s._fitted_ = True
         return s
 
 
@@ -374,11 +376,12 @@ class MinMaxScaler(StatefulTransformer):
                     # Constant column → scale=0 → output = low
                     self._scale[c] = 0.0
                     self._min_adj[c] = low
+        self._fitted_ = True
         return self
 
     def transform(self, df):
-        if self._scale is None:
-            raise RuntimeError("MinMaxScaler: not fitted")
+        self._ensure_ready_for("transform")
+        self._ensure_input_columns(self._columns, df._columns)
         cols_set = set(self._columns)
         scale = self._scale
         min_adj = self._min_adj
@@ -424,6 +427,7 @@ class MinMaxScaler(StatefulTransformer):
             s._max = dict(d["max"])
             s._scale = dict(d["scale"])
             s._min_adj = dict(d["min_adj"])
+            s._fitted_ = True
         return s
 
 
@@ -464,11 +468,12 @@ class MaxAbsScaler(StatefulTransformer):
             else:
                 mx_abs = max(abs(float(mn[j])), abs(float(mx[j])))
                 self._max_abs[c] = mx_abs if mx_abs > 0 else 1.0
+        self._fitted_ = True
         return self
 
     def transform(self, df):
-        if self._max_abs is None:
-            raise RuntimeError("MaxAbsScaler: not fitted")
+        self._ensure_ready_for("transform")
+        self._ensure_input_columns(self._columns, df._columns)
         cols_set = set(self._columns)
         max_abs = self._max_abs
 
@@ -501,6 +506,7 @@ class MaxAbsScaler(StatefulTransformer):
         s = cls(columns=d.get("columns"))
         if d.get("max_abs") is not None:
             s._max_abs = dict(d["max_abs"])
+            s._fitted_ = True
         return s
 
 
@@ -546,11 +552,12 @@ class RobustScaler(StatefulTransformer):
                 iqr[c] = iqr_val if iqr_val > 0 else 1.0
         self._median = median
         self._iqr = iqr
+        self._fitted_ = True
         return self
 
     def transform(self, df):
-        if self._median is None:
-            raise RuntimeError("RobustScaler: not fitted")
+        self._ensure_ready_for("transform")
+        self._ensure_input_columns(self._columns, df._columns)
         cols_set = set(self._columns)
         median = self._median
         iqr = self._iqr
@@ -588,6 +595,7 @@ class RobustScaler(StatefulTransformer):
         if d.get("median") is not None:
             s._median = dict(d["median"])
             s._iqr = dict(d["iqr"])
+            s._fitted_ = True
         return s
 
 

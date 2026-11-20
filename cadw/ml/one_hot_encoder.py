@@ -213,11 +213,12 @@ class OneHotEncoder(Transformer):
             drop_first=self._drop_first,
             memory_guard=df._memory_guard,
             batch_size=self._batch_size)
+        self._fitted_ = True
         return self
 
     def transform(self, df):
-        if self._model is None:
-            raise RuntimeError("OneHotEncoder: fit() not called")
+        self._ensure_ready_for("transform")
+        self._ensure_input_columns(self._categorical_cols, df._columns)
         from cadw.dataset import Dataset
         from cadw.dataframe import CadwDataFrame
         from itertools import zip_longest
@@ -322,4 +323,5 @@ class OneHotEncoder(Transformer):
                 categories_=cats,
                 feature_names_=list(st["feature_names_"]),
                 handle_unknown_=st["handle_unknown_"])
+            step._fitted_ = True
         return step

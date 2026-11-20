@@ -722,9 +722,13 @@ class LinearRegressor(Model):
         self._model = fit_linear(
             df, self._feature_names_, y,
             memory_guard=df._memory_guard, **self._kwargs)
+        self._fitted_ = True
         return self
 
     def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(self._feature_names_, df._columns,
+                                   operation="predict")
         return self._model.predict(df)
 
     def estimate_state_bytes(self, dc):
@@ -761,4 +765,5 @@ class LinearRegressor(Model):
                 target_col=step._y_col,
             )
             step._feature_names_ = list(feature_names)
+            step._fitted_ = True
         return step

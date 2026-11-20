@@ -35,9 +35,7 @@ class Model(Step, _CorePredictor):
 
 class StatefulTransformer(Transformer, _CoreStatefulTransformer):
     """Step-compatible stateful transformer (fit stores state)."""
-    __slots__ = ()
 
 
 class StatelessTransformer(Transformer, _CoreStatelessTransformer):
     """Step-compatible stateless transformer (fit is no-op)."""
-    __slots__ = ()
