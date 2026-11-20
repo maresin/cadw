@@ -11,6 +11,8 @@ from cadw.core.fittable import (
     Fittable,
     Transformer as _CoreTransformer,
     Predictor as _CorePredictor,
+    StatefulTransformer as _CoreStatefulTransformer,
+    StatelessTransformer as _CoreStatelessTransformer,
 )
 from cadw.core.mixins import StepMixin
 
@@ -29,3 +31,13 @@ class Transformer(Step, _CoreTransformer):
 
 class Model(Step, _CorePredictor):
     is_barrier: bool = True
+
+
+class StatefulTransformer(Transformer, _CoreStatefulTransformer):
+    """Step-compatible stateful transformer (fit stores state)."""
+    __slots__ = ()
+
+
+class StatelessTransformer(Transformer, _CoreStatelessTransformer):
+    """Step-compatible stateless transformer (fit is no-op)."""
+    __slots__ = ()

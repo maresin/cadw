@@ -135,6 +135,7 @@ def fit_one_hot_encoder(
     df, *,
     categorical_cols: Sequence[str],
     handle_unknown: str = "ignore",
+    drop_first: bool = False,
     memory_guard=None,
     batch_size: int | None = None,
 ) -> OneHotEncoderModel:
@@ -156,6 +157,8 @@ def fit_one_hot_encoder(
         for c in categorical_cols:
             arr = _collect_unique_column(
                 df, c, mg, sdir.root, batch_size=batch_size)
+            if drop_first and len(arr) > 0:
+                arr = arr[1:]   # reference category dropped
             cats[c] = arr
             feature_names.extend([f"{c}_{v}" for v in arr])
             if handle_unknown == "ignore":
@@ -164,3 +167,134 @@ def fit_one_hot_encoder(
         categories_=cats, feature_names_=feature_names,
         handle_unknown_=handle_unknown,
     )
+
+
+
+# ====================================================================
+# Step wrapper (v1.1): standalone + Pipeline identical behavior.
+# Model class (OneHotEncoderModel) unchanged; wrapper composes on top.
+# ====================================================================
+
+from cadw.steps.base import Transformer  # noqa: E402
+
+
+class OneHotEncoder(Transformer):
+    """Barrier OHE step. Standalone:
+        ohe = OneHotEncoder(["color"]); ohe.fit(df); out = ohe.transform(df)
+    Pipeline: p.add_step("ohe", OneHotEncoder(["color"])).
+    """
+    is_barrier = True
+    cadw_function = "fit_one_hot_encoder"
+
+    def __init__(self, categorical_cols, handle_unknown="ignore",
+                 drop_first=False, batch_size=None):
+        self._categorical_cols = (
+            [categorical_cols] if isinstance(categorical_cols, str)
+            else list(categorical_cols))
+        self._handle_unknown = handle_unknown
+        self._drop_first = bool(drop_first)
+        self._batch_size = batch_size
+        self._model = None
+
+    def _formula_extras(self):
+        total = 0
+        if self._model is not None:
+            total = sum(len(v) for v in self._model.categories_.values())
+            if self._handle_unknown == "ignore":
+                total += len(self._categorical_cols)
+        return {"n_cats_cols": len(self._categorical_cols),
+                "total_categories": total}
+
+    def fit(self, df, target=None):
+        _params = self._plan_batch(df)
+        self._model = fit_one_hot_encoder(
+            df, categorical_cols=self._categorical_cols,
+            handle_unknown=self._handle_unknown,
+            drop_first=self._drop_first,
+            memory_guard=df._memory_guard,
+            batch_size=self._batch_size)
+        return self
+
+    def transform(self, df):
+        if self._model is None:
+            raise RuntimeError("OneHotEncoder: fit() not called")
+        from cadw.dataset import Dataset
+        from cadw.dataframe import CadwDataFrame
+        from itertools import zip_longest
+        schema = self.output_schema(df._dataset.schema)
+        cat_set = set(self._categorical_cols)
+        passthrough = [c for c in df._columns if c not in cat_set]
+        ohe_batches = iter(self._model.transform_batches(
+            df, batch_size=self._batch_size,
+            memory_guard=df._memory_guard))
+        src_batches = iter(df._iter_filtered_batches(
+            batch_size=self._batch_size))
+
+        def _iter():
+            for src, ohe in zip_longest(src_batches, ohe_batches):
+                if src is None or ohe is None:
+                    raise RuntimeError(
+                        "OneHotEncoder.transform: batch count mismatch "
+                        "between source and OHE batches")
+                arrays = ([src.column(c) for c in passthrough]
+                          + list(ohe.columns))
+                yield pa.RecordBatch.from_arrays(arrays, schema=schema)
+
+        new_ds = Dataset.from_batches(
+            schema, _iter(), df._new_dataset_dir())
+        return CadwDataFrame(
+            new_ds, memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir)
+
+    def output_schema(self, input_schema):
+        if self._model is None:
+            raise RuntimeError("OneHotEncoder: fit() not called")
+        cat_set = set(self._categorical_cols)
+        pass_fields = [f for f in input_schema if f.name not in cat_set]
+        ohe_fields = [pa.field(n, pa.float64(), nullable=True)
+                      for n in self._model.feature_names_]
+        return pa.schema(pass_fields + ohe_fields)
+
+    def estimate_output_cardinality(self, sample_df=None):
+        if self._model is None:
+            return None
+        return len(self._model.feature_names_)
+
+    def cardinality_columns(self):
+        return list(self._categorical_cols)
+
+    def state_bytes(self):
+        if self._model is None:
+            return 0
+        n_cats = sum(len(v) for v in self._model.categories_.values())
+        return n_cats * 200 + len(self._categorical_cols) * 128 + 256
+
+    def to_dict(self):
+        out = {"categorical_cols": self._categorical_cols,
+               "handle_unknown": self._handle_unknown,
+               "drop_first": self._drop_first,
+               "batch_size": self._batch_size}
+        if self._model is not None:
+            out["state"] = {
+                "categories_": {c: list(map(str, v))
+                                for c, v in self._model.categories_.items()},
+                "feature_names_": list(self._model.feature_names_),
+                "handle_unknown_": self._model.handle_unknown_,
+            }
+        return out
+
+    @classmethod
+    def from_dict(cls, d):
+        step = cls(d["categorical_cols"],
+                   handle_unknown=d.get("handle_unknown", "ignore"),
+                   drop_first=d.get("drop_first", False),
+                   batch_size=d.get("batch_size"))
+        st = d.get("state")
+        if st is not None:
+            cats = {c: np.asarray(v, dtype=object)
+                    for c, v in st["categories_"].items()}
+            step._model = OneHotEncoderModel(
+                categories_=cats,
+                feature_names_=list(st["feature_names_"]),
+                handle_unknown_=st["handle_unknown_"])
+        return step

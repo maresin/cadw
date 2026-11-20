@@ -30,13 +30,27 @@ class FeatureSelect(Transformer):
         if spec is None:
             return list(names)
         if isinstance(spec, str):
-            return [n for n in names if fnmatch.fnmatchcase(n, spec)]
+            matched = [n for n in names if fnmatch.fnmatchcase(n, spec)]
+            if not matched:
+                raise ValueError(
+                    f"FeatureSelect: pattern {spec!r} matched 0 columns "
+                    f"in {list(names)}")
+            return matched
         out = []
         for s in spec:
             if isinstance(s, int):
-                out.append(names[s])
+                try:
+                    out.append(names[s])
+                except IndexError:
+                    raise IndexError(
+                        f"FeatureSelect: index {s} out of range "
+                        f"for {len(names)} columns")
             elif isinstance(s, str) and any(ch in s for ch in "*?["):
-                out.extend(n for n in names if fnmatch.fnmatchcase(n, s))
+                matched = [n for n in names if fnmatch.fnmatchcase(n, s)]
+                if not matched:
+                    raise ValueError(
+                        f"FeatureSelect: pattern {s!r} matched 0 columns")
+                out.extend(matched)
             else:
                 if s not in names:
                     raise KeyError(f"FeatureSelect: {s!r} not in df")
@@ -51,6 +65,9 @@ class FeatureSelect(Transformer):
 
     def fit(self, df, target=None):
         self._resolved_ = self._resolve(list(df._columns))
+        if not self._resolved_:
+            raise ValueError(
+                f"FeatureSelect: resolved 0 columns from {self.columns!r}")
         self._target_ = target
         if target is not None and target not in self._resolved_:
             self._resolved_.append(target)
@@ -59,6 +76,11 @@ class FeatureSelect(Transformer):
     def transform(self, df):
         if self._resolved_ is None:
             raise RuntimeError("FeatureSelect: fit() not called")
+        missing = [c for c in self._resolved_ if c not in df._columns]
+        if missing:
+            raise KeyError(
+                f"FeatureSelect.transform: missing columns {missing}; "
+                f"df has {list(df._columns)}")
         return df[self._resolved_]
 
     def output_schema(self, input_schema):

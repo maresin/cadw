@@ -24,6 +24,20 @@ class Fittable(ABC):
         """Override: data-dependent / hyperparameter values for ram_formula."""
         return {}
 
+    def estimate_output_cardinality(self, sample_df=None) -> int | None:
+        """Compilation hook: estimate output column count.
+
+        None = cannot estimate. Override in generators (OHE, Poly).
+        """
+        return None
+
+    def cardinality_columns(self) -> list[str]:
+        """Compilation hook: columns to sample-scan for cardinality.
+
+        Empty = nothing to scan (e.g., scaler transforms in-place).
+        """
+        return []
+
     def _plan_batch(self, df, **extra):
         """Plan batch via YAML card + MemoryGuard.
 

@@ -55,14 +55,15 @@ def _load_status() -> dict[str, str]:
 
 
 def _walk_targets():
-    for sub in ("ml", "ts"):
+    for sub in ("ml", "ts", "steps"):
         for p in sorted((CADW / sub).rglob("*.py")):
             if "__pycache__" in p.parts:
                 continue
             yield p
-    p = CADW / "scalers.py"
-    if p.exists():
-        yield p
+    for fname in ("scalers.py",):
+        p = CADW / fname
+        if p.exists():
+            yield p
 
 
 def _iter_functions(tree):

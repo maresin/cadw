@@ -33,8 +33,7 @@ import pyarrow.compute as pc
 from cadw.core.memory_guard import MemoryGuard
 from cadw.dataset import Dataset
 from cadw.ops.reduce import ReduceOp, reduce
-from cadw.core.fittable import StatefulTransformer
-from cadw.core.mixins import StepMixin
+from cadw.steps.base import StatefulTransformer
 
 if TYPE_CHECKING:
     from cadw.dataframe import CadwDataFrame
@@ -201,7 +200,7 @@ def _wrap_transformed(
 
 # ============ StandardScaler ============
 
-class StandardScaler(StepMixin, StatefulTransformer):
+class StandardScaler(StatefulTransformer):
     """Standardize features: (x - mean) / std.
 
     - StandardScaler uses POPULATION std (ddof=0), matches sklearn.
@@ -302,7 +301,7 @@ class StandardScaler(StepMixin, StatefulTransformer):
 
 # ============ MinMaxScaler ============
 
-class MinMaxScaler(StepMixin, StatefulTransformer):
+class MinMaxScaler(StatefulTransformer):
     """Scale features to [low, high] (default [0, 1]).
 
     - Degenerate (min==max) → constant output feature_range[0] (sklearn).
@@ -430,7 +429,7 @@ class MinMaxScaler(StepMixin, StatefulTransformer):
 
 # ============ MaxAbsScaler ============
 
-class MaxAbsScaler(StepMixin, StatefulTransformer):
+class MaxAbsScaler(StatefulTransformer):
     """Scale to [-1, 1] by dividing by max(|min|, |max|) per feature.
 
     - All-zero column → scale=1 (avoid division by zero).
@@ -507,7 +506,7 @@ class MaxAbsScaler(StepMixin, StatefulTransformer):
 
 # ============ RobustScaler ============
 
-class RobustScaler(StepMixin, StatefulTransformer):
+class RobustScaler(StatefulTransformer):
     """Scale features using median and IQR (robust to outliers).
 
     - median = q50, IQR = q75 - q25.

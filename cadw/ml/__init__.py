@@ -4,6 +4,7 @@ from .linear import (
     fit_lasso, fit_elasticnet, LinearRegressor,
 )
 from .pca import PCAProjector
+from .one_hot_encoder import OneHotEncoder
 from .quantile_linear import (
     QuantileLinearModel, fit_linear_quantile,
 )
@@ -79,6 +80,7 @@ from cadw.ml.bandits import (
 
 __all__ = [
     "XTXOp", "LinearModel", "fit_linear", "LinearRegressor",
+    "OneHotEncoder",
     "fit_lasso", "fit_elasticnet",
     "QuantileLinearModel", "fit_linear_quantile",
     "MLkNNModel", "fit_knn_multilabel",

@@ -468,6 +468,7 @@ subtypes:
     - Tree-friendly encodings
     config:
       handle_unknown: string
+      drop_first: bool
     benchmark_results:
     - benchmark: OpenML_Benchmarks
       benchmark_url: https://www.openml.org/search?type=benchmark
