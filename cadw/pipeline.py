@@ -572,6 +572,35 @@ class Pipeline:
             target,
         )
 
+    def _ensure_fitted(self, df, *, for_predict=False):
+        """Predict/transform guard: fit done + structure intact + input schema."""
+        op = "predict" if for_predict else "transform"
+        if not self._fitted:
+            raise RuntimeError(
+                f"Pipeline.{op}: pipeline is not fitted; call fit() first")
+        # Structure check: steps and their types must match fit
+        if getattr(self, "_fit_signature", None) is not None:
+            fit_names, fit_types = self._fit_signature[0], self._fit_signature[1]
+            cur_names = tuple(self._step_names)
+            cur_types = tuple(type(s).__name__ for s in self._steps)
+            if (cur_names, cur_types) != (fit_names, fit_types):
+                raise RuntimeError(
+                    f"Pipeline.{op}: pipeline structure changed since fit() "
+                    f"(steps were {list(fit_names)}, now {list(cur_names)}). "
+                    f"Call fit() again before {op}().")
+        # Input schema check: fit input columns must be present
+        if getattr(self, "_fit_input_schema", None) is not None:
+            fit_cols = list(self._fit_input_schema.names)
+            try:
+                cur_cols = list(df._columns)
+            except AttributeError:
+                cur_cols = list(getattr(df, "columns", []) or [])
+            missing = [c for c in fit_cols if c not in cur_cols]
+            if missing:
+                raise RuntimeError(
+                    f"Pipeline.{op}: input df missing columns {missing} "
+                    f"(fit on {fit_cols}, got {cur_cols}).")
+
     def _ensure_compiled(self, df, target):
         sig = self._compute_signature(df, target)
         cached_sig = getattr(self, "_compile_signature", None)
@@ -1272,6 +1301,11 @@ class Pipeline:
                     df_in._memory_guard = _orig_mg
 
         self._fitted = True
+        try:
+            self._fit_input_schema = df._dataset.schema
+        except Exception:
+            self._fit_input_schema = None
+        self._fit_signature = self._compute_signature(df, target)
         return self
 
     def transform(self, df: "CadwDataFrame") -> "CadwDataFrame":
@@ -1279,10 +1313,7 @@ class Pipeline:
 
         Returns the feature CadwDataFrame (before model).
         """
-        if not self._fitted:
-            raise RuntimeError(
-                "Pipeline.transform: pipeline is not fitted; call fit first"
-            )
+        self._ensure_fitted(df, for_predict=False)
         graph = self._build_graph()
         order = self._topological_order()
         outputs: dict = {}
@@ -1315,10 +1346,7 @@ class Pipeline:
 
         Returns CadwDataFrame with prediction columns.
         """
-        if not self._fitted:
-            raise RuntimeError(
-                "Pipeline.predict: pipeline is not fitted; call fit first"
-            )
+        self._ensure_fitted(df, for_predict=True)
         if not self._steps:
             raise ValueError("Pipeline.predict: empty pipeline")
         if not any(_is_predictor(s) for s in self._steps):
