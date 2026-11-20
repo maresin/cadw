@@ -305,8 +305,10 @@ class CompiledStep:
     step_type: str
     is_predictor: bool
     schema_in: object  # pa.Schema
-    schema_out: object | None  # None: unknown pre-fit (e.g. OHE without cache)
+    schema_out: object | None
     est_state_bytes: int
+    est_output_rows: int | None = None
+    est_seconds: float | None = None
     cardinality_samples: dict | None = None
     errors: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
@@ -324,6 +326,8 @@ class CompiledPipeline:
     errors: list
     warnings: list
     est_total_state: int
+    est_final_rows: int | None = None
+    est_seconds: float | None = None
 
 
 def _sample_unique_values(df, col, max_n=10000):
@@ -506,6 +510,54 @@ class Pipeline:
         idx = self._step_names.index(name)
         return self._steps[idx]
 
+    # ---- compilation guard (v1.1) ----
+
+    _compile_strict: bool = False
+
+    def set_strict_compile(self, strict: bool) -> "Pipeline":
+        """If True, fit() raises when compile() was not called (or stale)."""
+        self._compile_strict = bool(strict)
+        return self
+
+    def _compute_signature(self, df, target):
+        try:
+            schema_str = str(df._dataset.schema)
+        except Exception:
+            schema_str = ""
+        try:
+            n = int(df.count())
+        except Exception:
+            n = -1
+        return (
+            tuple(self._step_names),
+            tuple(type(s).__name__ for s in self._steps),
+            schema_str,
+            n,
+            target,
+        )
+
+    def _ensure_compiled(self, df, target):
+        sig = self._compute_signature(df, target)
+        cached_sig = getattr(self, "_compile_signature", None)
+        cached = getattr(self, "_compile_result", None)
+        if cached_sig == sig and cached is not None and cached.feasible:
+            return  # fresh + feasible
+        if getattr(self, "_compile_strict", False):
+            if cached_sig is None:
+                raise RuntimeError(
+                    "Pipeline.fit: compile() not called. "
+                    "Call pipeline.compile(df, target=...) first, or "
+                    "set_strict_compile(False) for auto-compile.")
+            raise RuntimeError(
+                "Pipeline.fit: compile() is stale (pipeline or data "
+                "changed). Recompile or set_strict_compile(False).")
+        # auto-compile
+        _log.info("fit: auto-compile (signature=%s)", sig[:3])
+        c = self.compile(df, target=target)
+        if not c.feasible:
+            raise RuntimeError(
+                f"Pipeline.compile: infeasible: {c.errors}")
+
     def compile(self, df, *, target=None, sample_n=10000):
         """Pre-flight compile: schema chain + cardinality + feasibility.
 
@@ -529,7 +581,10 @@ class Pipeline:
         errors = []
         warnings = []
         current_schema = schema
+        current_rows = int(n_rows)
         total_state = 0
+        total_seconds = 0.0
+        seconds_unknown = False
 
         for name in self._topological_order():
             step = self._get_step(name)
@@ -594,11 +649,34 @@ class Pipeline:
 
             total_state += est_state
 
+            # Rows
+            try:
+                next_rows = int(step.estimate_output_rows(
+                    current_rows, current_schema))
+            except Exception as e:
+                next_rows = None
+                step_warnings.append(f"estimate_output_rows: {e}")
+
+            # Seconds
+            try:
+                per_row = step.estimate_seconds_per_row()
+            except Exception as e:
+                per_row = None
+                step_warnings.append(f"estimate_seconds_per_row: {e}")
+            step_sec = (current_rows * per_row
+                        if per_row is not None else None)
+            if step_sec is None:
+                seconds_unknown = True
+            else:
+                total_seconds += step_sec
+
             steps.append(CompiledStep(
                 name=name, step_type=type(step).__name__,
                 is_predictor=is_pred,
                 schema_in=current_schema, schema_out=next_schema,
                 est_state_bytes=est_state,
+                est_output_rows=next_rows,
+                est_seconds=step_sec,
                 cardinality_samples=card_samples,
                 errors=step_errors, warnings=step_warnings,
             ))
@@ -608,6 +686,8 @@ class Pipeline:
                 warnings.extend([f"{name}: {w}" for w in step_warnings])
             if next_schema is not None:
                 current_schema = next_schema
+            if next_rows is not None:
+                current_rows = next_rows
 
         feasible = not errors
         if mg is not None and total_state > 0:
@@ -620,9 +700,21 @@ class Pipeline:
                     f"est_total_state={total_state} > "
                     f"state_limit={state_limit}")
 
-        return CompiledPipeline(
+        if seconds_unknown:
+            warnings.append(
+                "est_seconds unavailable: at least one step has no "
+                "estimate_seconds_per_row()")
+
+        result = CompiledPipeline(
             steps=steps, feasible=feasible, errors=errors,
-            warnings=warnings, est_total_state=total_state)
+            warnings=warnings, est_total_state=total_state,
+            est_final_rows=current_rows if feasible else None,
+            est_seconds=None if seconds_unknown else total_seconds,
+        )
+        # Cache signature + result for fit() guard
+        self._compile_signature = self._compute_signature(df, target)
+        self._compile_result = result
+        return result
 
     # ---------------- save / load (v0.9.1c) ----------------
 
@@ -1031,6 +1123,8 @@ class Pipeline:
             raise ValueError(
                 "Pipeline.fit: target required (pipeline contains a Predictor)"
             )
+
+        self._ensure_compiled(df, target=target)
 
         # Feasibility check BEFORE any state mutation (§9.3)
         self.plan(df)

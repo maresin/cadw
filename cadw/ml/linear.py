@@ -685,9 +685,10 @@ class LinearRegressor(Model):
         self._feature_names_ = None
 
     def _resolve_feature_names(self, names, target=None):
+        effective_target = self._y_col if self._y_col is not None else target
         all_cols = list(names)
-        if target is not None:
-            all_cols = [c for c in all_cols if c != target]
+        if effective_target is not None:
+            all_cols = [c for c in all_cols if c != effective_target]
         spec = self._X_cols
         if spec is None:
             return all_cols

@@ -24,6 +24,18 @@ class Fittable(ABC):
         """Override: data-dependent / hyperparameter values for ram_formula."""
         return {}
 
+    def estimate_output_rows(self, n_rows: int, input_schema) -> int | None:
+        """Compilation hook: post-step row count. Default: pass-through."""
+        return n_rows
+
+    def estimate_seconds_per_row(self) -> float | None:
+        """Compilation hook: per-row fit+transform time estimate.
+
+        None = unknown; CompiledPipeline.est_seconds becomes None.
+        Populate after benchmarks (bench_* in scripts/).
+        """
+        return None
+
     def estimate_output_cardinality(self, sample_df=None) -> int | None:
         """Compilation hook: estimate output column count.
 
