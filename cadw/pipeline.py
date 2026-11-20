@@ -349,6 +349,42 @@ def _sample_unique_values(df, col, max_n=10000):
     return uniques
 
 
+def _subsample_df(df, n):
+    """Take first `n` rows of df; returns new CadwDataFrame (no mutation)."""
+    from cadw.dataset import Dataset
+    from cadw.dataframe import CadwDataFrame
+    schema = df._dataset.schema
+
+    def _iter():
+        taken = 0
+        for b in df._iter_filtered_batches():
+            if taken >= n:
+                return
+            keep = min(n - taken, b.num_rows)
+            if keep > 0:
+                yield b.slice(0, keep)
+                taken += keep
+
+    new_ds = Dataset.from_batches(schema, _iter(), df._new_dataset_dir())
+    return CadwDataFrame(
+        new_ds,
+        memory_guard=df._memory_guard,
+        spill_dir=df._spill_dir)
+
+
+def _clone_pipeline(p):
+    """Shallow-copy Pipeline with deep-copied, unfitted steps."""
+    import copy
+    q = copy.copy(p)
+    q._steps = [copy.deepcopy(s) for s in p._steps]
+    q._step_names = list(p._step_names)
+    q._step_inputs = list(getattr(p, "_step_inputs", []))
+    q._fitted = False
+    q._compile_signature = None
+    q._compile_result = None
+    return q
+
+
 class Pipeline:
     """Sequence of Transformers. Model (if any) is LAST.
 
@@ -558,7 +594,8 @@ class Pipeline:
             raise RuntimeError(
                 f"Pipeline.compile: infeasible: {c.errors}")
 
-    def compile(self, df, *, target=None, sample_n=10000):
+    def compile(self, df, *, target=None, sample_n=10000,
+                method="schema_only", trial_timeout=60.0):
         """Pre-flight compile: schema chain + cardinality + feasibility.
 
         Returns CompiledPipeline; does NOT fit. For OHE-like generators,
@@ -705,11 +742,73 @@ class Pipeline:
                 "est_seconds unavailable: at least one step has no "
                 "estimate_seconds_per_row()")
 
+        # method="sample": trial fit+transform on a subsample; extrapolate
+        if method == "sample":
+            import time as _time
+            n_full = int(n_rows)
+            n_sample = min(int(sample_n), n_full) if n_full > 0 else 0
+            if n_sample <= 0 or n_sample >= n_full:
+                warnings.append(
+                    f"sample method skipped: n_sample={n_sample} "
+                    f"vs n_full={n_full}")
+            else:
+                trial_df = _subsample_df(df, n_sample)
+                p_trial = _clone_pipeline(self)
+                t0 = _time.perf_counter()
+                trial_error = None
+                try:
+                    p_trial.fit(trial_df, target=target)
+                    if _time.perf_counter() - t0 > trial_timeout:
+                        trial_error = (
+                            f"trial fit exceeded trial_timeout="
+                            f"{trial_timeout}s")
+                except Exception as e:
+                    trial_error = f"trial fit failed: {e}"
+                elapsed = _time.perf_counter() - t0
+
+                if trial_error is not None:
+                    warnings.append(trial_error)
+                else:
+                    scale = n_full / n_sample
+                    # Real per-step state_bytes from fitted trial
+                    for cs in steps:
+                        tstep = p_trial._get_step(cs.name)
+                        try:
+                            real_state = int(tstep.state_bytes())
+                            cs.est_state_bytes = real_state
+                        except Exception:
+                            pass
+                        # Real cardinality from fitted trial (OHE etc.)
+                        if hasattr(tstep, "estimate_output_cardinality"):
+                            try:
+                                real_k = tstep.estimate_output_cardinality()
+                                if real_k is not None and cs.cardinality_samples:
+                                    cs.warnings.append(
+                                        f"trial real output cols={real_k} "
+                                        f"(sampled est may undercount)")
+                            except Exception:
+                                pass
+                    # Extrapolate time
+                    est_sec = elapsed * scale
+                    result_seconds = est_sec
+                    # Remove stale "est_seconds unavailable" — trial
+                    # provided the real number.
+                    warnings = [w for w in warnings
+                                if "est_seconds unavailable" not in w]
+                    warnings.append(
+                        f"trial: {elapsed:.4f}s on {n_sample} rows -> "
+                        f"~{est_sec:.4f}s on {n_full} rows "
+                        f"(scale={scale:.2f})")
+                    total_state = sum(cs.est_state_bytes for cs in steps)
+
         result = CompiledPipeline(
             steps=steps, feasible=feasible, errors=errors,
             warnings=warnings, est_total_state=total_state,
             est_final_rows=current_rows if feasible else None,
-            est_seconds=None if seconds_unknown else total_seconds,
+            est_seconds=(result_seconds
+                         if method == "sample"
+                         and "result_seconds" in dir()
+                         else (None if seconds_unknown else total_seconds)),
         )
         # Cache signature + result for fit() guard
         self._compile_signature = self._compute_signature(df, target)
