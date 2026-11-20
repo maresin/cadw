@@ -684,8 +684,8 @@ class LinearRegressor(Model):
         self._model = None
         self._feature_names_ = None
 
-    def _resolve_features(self, df, target=None):
-        all_cols = list(df._columns)
+    def _resolve_feature_names(self, names, target=None):
+        all_cols = list(names)
         if target is not None:
             all_cols = [c for c in all_cols if c != target]
         spec = self._X_cols
@@ -697,12 +697,15 @@ class LinearRegressor(Model):
         out = []
         for s in spec:
             if isinstance(s, int):
-                out.append(df._columns[s])
+                out.append(all_cols[s])
             else:
-                if s not in df._columns:
-                    raise KeyError(f"LinearRegressor: {s!r} not in df")
+                if s not in all_cols:
+                    raise KeyError(f"LinearRegressor: {s!r} not in {all_cols}")
                 out.append(s)
         return out
+
+    def _resolve_features(self, df, target=None):
+        return self._resolve_feature_names(list(df._columns), target=target)
 
     def _formula_extras(self):
         d = (len(self._feature_names_) if self._feature_names_

@@ -247,10 +247,24 @@ class OneHotEncoder(Transformer):
             spill_dir=df._spill_dir)
 
     def output_schema(self, input_schema):
-        if self._model is None:
-            raise RuntimeError("OneHotEncoder: fit() not called")
         cat_set = set(self._categorical_cols)
         pass_fields = [f for f in input_schema if f.name not in cat_set]
+        if self._model is None:
+            # Pre-fit: use compile() cache (sample-scan cardinality)
+            pre = getattr(self, "_pre_fit_categories", None)
+            if pre is None:
+                raise RuntimeError(
+                    "OneHotEncoder.output_schema: fit() not called and "
+                    "no compile() cache (_pre_fit_categories)")
+            ohe_fields = []
+            for c in self._categorical_cols:
+                for v in pre.get(c, []):
+                    ohe_fields.append(
+                        pa.field(f"{c}_{v}", pa.float64(), nullable=True))
+                if self._handle_unknown == "ignore":
+                    ohe_fields.append(
+                        pa.field(f"{c}__unknown", pa.float64(), nullable=True))
+            return pa.schema(pass_fields + ohe_fields)
         ohe_fields = [pa.field(n, pa.float64(), nullable=True)
                       for n in self._model.feature_names_]
         return pa.schema(pass_fields + ohe_fields)
@@ -267,6 +281,17 @@ class OneHotEncoder(Transformer):
         if self._model is None:
             return 0
         n_cats = sum(len(v) for v in self._model.categories_.values())
+        return n_cats * 200 + len(self._categorical_cols) * 128 + 256
+
+    def estimate_state_bytes(self, dc):
+        # Pre-fit: use compile() cache if available
+        if self._model is not None:
+            n_cats = sum(len(v) for v in self._model.categories_.values())
+        else:
+            pre = getattr(self, "_pre_fit_categories", None)
+            if pre is None:
+                return 0
+            n_cats = sum(len(v) for v in pre.values())
         return n_cats * 200 + len(self._categorical_cols) * 128 + 256
 
     def to_dict(self):

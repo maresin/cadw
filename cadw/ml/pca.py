@@ -498,7 +498,8 @@ class PCAProjector(Transformer):
         self._model = None
         self._feature_names_ = None
 
-    def _resolve_features(self, names):
+    def _resolve_feature_names(self, names, target=None):
+        # target unused (PCA is unsupervised), kept for API parity
         spec = self._X_cols
         if spec is None:
             return list(names)
@@ -511,9 +512,12 @@ class PCAProjector(Transformer):
                 out.append(names[s])
             else:
                 if s not in names:
-                    raise KeyError(f"PCAProjector: {s!r} not in df")
+                    raise KeyError(f"PCAProjector: {s!r} not in {names}")
                 out.append(s)
         return out
+
+    def _resolve_features(self, names):
+        return self._resolve_feature_names(names)
 
     def output_schema(self, input_schema):
         drop = set(self._feature_names_ or

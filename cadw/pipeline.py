@@ -14,6 +14,7 @@ Design:
     re-applies pure steps.
 """
 from __future__ import annotations
+from dataclasses import dataclass, field
 
 import logging
 
@@ -51,6 +52,7 @@ class Transformer(Protocol):
       - estimate_state_bytes(dc) -> int      (upper bound, BEFORE fit)
       - state_bytes() -> int                 (actual, AFTER fit; 0 if no fit)
     """
+
     def fit(self, df: "CadwDataFrame", target: Optional[str] = None): ...
     def transform(self, df: "CadwDataFrame") -> "CadwDataFrame": ...
     def estimate_state_bytes(self, dc: DataChars) -> int: ...
@@ -296,6 +298,53 @@ def _dc_from_df(df) -> "DataChars":
     )
 
 
+@dataclass
+class CompiledStep:
+    """One step's compiled view: schemas + cost estimates + diagnostics."""
+    name: str
+    step_type: str
+    is_predictor: bool
+    schema_in: object  # pa.Schema
+    schema_out: object | None  # None: unknown pre-fit (e.g. OHE without cache)
+    est_state_bytes: int
+    cardinality_samples: dict | None = None
+    errors: list = field(default_factory=list)
+    warnings: list = field(default_factory=list)
+
+
+@dataclass
+class CompiledPipeline:
+    """Result of Pipeline.compile(df). Pure structure + estimates.
+
+    Does NOT mutate pipeline state. Feasibility = schema-chain valid AND
+    total_state <= state_limit. Warnings = non-fatal concerns.
+    """
+    steps: list
+    feasible: bool
+    errors: list
+    warnings: list
+    est_total_state: int
+
+
+def _sample_unique_values(df, col, max_n=10000):
+    """Scan first <=max_n rows of df[col], return set of unique values."""
+    if col not in df._columns:
+        raise KeyError(f"column {col!r} not in df")
+    uniques = set()
+    n = 0
+    for batch in df._iter_filtered_batches(batch_size=min(max_n, 5000)):
+        if col not in batch.schema.names:
+            continue
+        for v in batch.column(col).to_pylist():
+            uniques.add(v)
+            n += 1
+            if n >= max_n:
+                return uniques
+        if n >= max_n:
+            break
+    return uniques
+
+
 class Pipeline:
     """Sequence of Transformers. Model (if any) is LAST.
 
@@ -456,6 +505,124 @@ class Pipeline:
     def _get_step(self, name: str):
         idx = self._step_names.index(name)
         return self._steps[idx]
+
+    def compile(self, df, *, target=None, sample_n=10000):
+        """Pre-flight compile: schema chain + cardinality + feasibility.
+
+        Returns CompiledPipeline; does NOT fit. For OHE-like generators,
+        performs sample-scan of declared cardinality_columns and caches
+        category values on the step (so pre-fit output_schema works).
+
+        Warnings: unknown schema_out, state estimate failures.
+        Errors: schema mismatch, feature resolution failures.
+        """
+        from cadw.core.models import DataChars
+        mg = self._memory_guard or getattr(df, "_memory_guard", None)
+        schema = df._dataset.schema
+        n_rows = df.count()
+        try:
+            row_size = int(mg.estimate_row_size_from_schema(schema)) if mg else 1
+        except Exception:
+            row_size = 1
+
+        steps = []
+        errors = []
+        warnings = []
+        current_schema = schema
+        total_state = 0
+
+        for name in self._topological_order():
+            step = self._get_step(name)
+            is_pred = _is_predictor(step)
+            step_errors = []
+            step_warnings = []
+            card_samples = None
+
+            # 1. Cardinality sample-scan (transformers)
+            if not is_pred and hasattr(step, "cardinality_columns"):
+                try:
+                    cols = list(step.cardinality_columns() or [])
+                except Exception:
+                    cols = []
+                if cols:
+                    card_samples = {}
+                    for col in cols:
+                        try:
+                            vals = _sample_unique_values(df, col, max_n=sample_n)
+                            card_samples[col] = len(vals)
+                            if not hasattr(step, "_pre_fit_categories"):
+                                step._pre_fit_categories = {}
+                            step._pre_fit_categories[col] = sorted(
+                                map(str, vals))
+                        except Exception as e:
+                            step_warnings.append(
+                                f"cardinality scan {col}: {e}")
+
+            # 2. Schema resolution
+            if is_pred:
+                if hasattr(step, "_resolve_feature_names"):
+                    try:
+                        feats = step._resolve_feature_names(
+                            list(current_schema.names), target=target)
+                        missing = [c for c in feats
+                                   if c not in current_schema.names]
+                        if missing:
+                            step_errors.append(
+                                f"features {missing} not in input schema "
+                                f"{list(current_schema.names)}")
+                    except (KeyError, ValueError, IndexError) as e:
+                        step_errors.append(f"resolve_features: {e}")
+                next_schema = current_schema
+            else:
+                try:
+                    next_schema = step.output_schema(current_schema)
+                except Exception as e:
+                    step_errors.append(f"output_schema: {e}")
+                    next_schema = None
+
+            # 3. State estimate
+            try:
+                dc = DataChars(
+                    schema=current_schema,
+                    n_rows=int(n_rows),
+                    row_size_bytes=int(row_size),
+                )
+                est_state = int(step.estimate_state_bytes(dc))
+            except Exception as e:
+                est_state = 0
+                step_warnings.append(f"estimate_state_bytes: {e}")
+
+            total_state += est_state
+
+            steps.append(CompiledStep(
+                name=name, step_type=type(step).__name__,
+                is_predictor=is_pred,
+                schema_in=current_schema, schema_out=next_schema,
+                est_state_bytes=est_state,
+                cardinality_samples=card_samples,
+                errors=step_errors, warnings=step_warnings,
+            ))
+            if step_errors:
+                errors.extend([f"{name}: {e}" for e in step_errors])
+            if step_warnings:
+                warnings.extend([f"{name}: {w}" for w in step_warnings])
+            if next_schema is not None:
+                current_schema = next_schema
+
+        feasible = not errors
+        if mg is not None and total_state > 0:
+            state_safety = getattr(mg, "state_safety", 0.5)
+            budget = int(getattr(mg, "budget_bytes", 0))
+            state_limit = int(budget * state_safety)
+            if state_limit > 0 and total_state > state_limit:
+                feasible = False
+                warnings.append(
+                    f"est_total_state={total_state} > "
+                    f"state_limit={state_limit}")
+
+        return CompiledPipeline(
+            steps=steps, feasible=feasible, errors=errors,
+            warnings=warnings, est_total_state=total_state)
 
     # ---------------- save / load (v0.9.1c) ----------------
 
