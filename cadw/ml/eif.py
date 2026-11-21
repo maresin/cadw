@@ -359,6 +359,8 @@ def _fit_eif_df(df, value_col, *,
     guard=None,
     batch_size=None):
     mg = guard if guard is not None else getattr(df, "_memory_guard", None)
+    if mg is not None and hasattr(mg, "check_state"):
+        mg.check_state(int(df.count()) * 8, name="eif.series")
     parts = []
     for b in df._iter_filtered_batches(batch_size=batch_size):
         if mg is not None and hasattr(mg, "check_batch"):

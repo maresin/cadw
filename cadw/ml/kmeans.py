@@ -137,7 +137,8 @@ def _kmeans_plus_plus_init(
         # caller should get MemoryLimitExceeded (STABILITY_PROTOCOL §2.2).
         # Fall through to MemoryLimitExceeded when guard is present;
         # ValueError only for genuinely small n (n < k with ample budget).
-        if _mg is not None and hasattr(_mg, "check_state"):
+        total_rows = int(df.count()) if hasattr(df, "count") else n
+        if total_rows >= k and _mg is not None and hasattr(_mg, "check_state"):
             from cadw.core.memory_guard import MemoryLimitExceeded
             raise MemoryLimitExceeded(
                 f"fit_kmeans: batch_rows={n} < k={k} "

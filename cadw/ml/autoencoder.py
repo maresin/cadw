@@ -236,6 +236,8 @@ def _fit_autoencoder_df(df, value_col, *, window_size, hidden_size,
                          contamination, aggregate, reconstruction_error,
                          normalization, random_state, guard, io_batch_size=None):
     mg = guard if guard is not None else getattr(df, "_memory_guard", None)
+    if mg is not None and hasattr(mg, "check_state"):
+        mg.check_state(int(df.count()) * 8, name="autoencoder.series")
     parts = []
     for b in df._iter_filtered_batches(batch_size=io_batch_size):
         if mg is not None and hasattr(mg, "check_batch"):

@@ -29,6 +29,18 @@ from cadw.ops.reduce import ReduceOp, reduce
 from cadw.steps.base import Model
 
 
+def _model_state_bytes(m):
+    """v0.9.242: honest state size for LinearModel (numpy + list[str])."""
+    import sys as _sys
+    if m is None:
+        return 0
+    total = m.coef_.nbytes + 8  # coef_ ndarray + intercept_ float
+    total += _sys.getsizeof(m.feature_names_)
+    total += sum(_sys.getsizeof(n) for n in m.feature_names_)
+    total += _sys.getsizeof(m.target_col_) if m.target_col_ else 0
+    total += _sys.getsizeof(m)  # dataclass overhead
+    return total
+
 class XTXOp(ReduceOp):
 
     def batch_memory_factor(self) -> float:
@@ -261,11 +273,12 @@ class _CenterReduceOp(ReduceOp):
 def _resolve_solver(d: int, alpha: float, mg) -> str:
     """Choose solver for penalty='l2'.
 
-    Shortcut: d <= 1000 -> always 'closed' (8 MB XTX fits everywhere;
-    bit-identical existing behavior). Budget check kicks in only for
-    large d: est_closed = 3*(d+1)^2*8 > 50% available_bytes -> 'sgd'.
+    v0.9.242: budget check applies to all d (no shortcut). est_closed =
+    3*(d+1)^2*8 > 50% available_bytes -> 'sgd'; else 'closed'.
     """
-    if mg is None or d <= 1000:
+    # v0.9.242: removed d<=1000 shortcut — budget check applies to all d
+    # (d=1000 needs 24 MB est; tiny budgets now correctly route to sgd).
+    if mg is None:
         return "closed"
     est_closed = 3 * (d + 1) * (d + 1) * 8
     if hasattr(mg, "available_bytes") and callable(mg.available_bytes):
@@ -734,12 +747,12 @@ class LinearRegressor(Model):
     def estimate_state_bytes(self, dc):
         d = (len(self._feature_names_) if self._feature_names_
              else (len(self._X_cols) if isinstance(self._X_cols, list) else 1))
-        return d * 8 + 8 + 256
+        return 200 * d + 512  # v0.9.242: coef + feature_names_ + dataclass
 
     def state_bytes(self):
         if self._model is None:
             return 0
-        return len(self._model.coef_) * 8 + 8 + 256
+        return _model_state_bytes(self._model)
 
     def to_dict(self):
         out = {"X_cols": self._X_cols,

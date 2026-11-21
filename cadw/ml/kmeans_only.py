@@ -72,6 +72,8 @@ def fit_kmeans_only(
                      memory_guard=mg)
 
     # Extract labels via chunked predict
+    if mg is not None and hasattr(mg, "check_state"):
+        mg.check_state(int(df.count()) * 8, name="kmeans_only.labels")
     labels_parts = []
     for b in df._iter_filtered_batches(batch_size=batch_size):
         X_b = np.column_stack([

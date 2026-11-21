@@ -89,47 +89,58 @@ def fit_euclidean_kmeans_z(
     # Materialize z-normalized X (state = n*d f64). For true OOC, this
     # would need SpillArray; but fit_kmeans needs df API. Note: n*d f64
     # at n=1e6, d=100 = 800 MB — bounded_by_domain {n*d: 1e8}.
-    zn_parts = []
-    for b in df._iter_filtered_batches(batch_size=batch_size):
-        X_b = _batch_to_X(b, X_cols)
-        zn_parts.append(znormalize_rows(X_b))
-    X_zn = (np.vstack(zn_parts) if len(zn_parts) > 1
-            else zn_parts[0] if zn_parts else np.empty((0, len(X_cols))))
-    n = X_zn.shape[0]
-    d = X_zn.shape[1]
-    if n * d > 100_000_000:
-        from cadw.core.memory_guard import MemoryLimitExceeded
-        raise MemoryLimitExceeded(
-            f"fit_euclidean_kmeans_z: n*d={n*d} > 1e8 (z-normalized X "
-            f"materialized for fit_kmeans df API). Options: (a) reduce d; "
-            f"(b) subsample n; (c) reduce batch_size — but X still fully "
-            f"materialized.",
-            model="EuclideanKMeansZ", params={"n": n, "d": d})
-
-    # Build df for fit_kmeans
-    zn_table = pa.table({
-        f"zn_{j}": pa.array(X_zn[:, j], type=pa.float64())
-        for j in range(d)
-    })
-    from cadw import CadwDataFrame
-    zn_df = CadwDataFrame.from_table(
-        zn_table, memory_guard=mg,
-        spill_dir=getattr(df, "_spill_dir", None))
-
-    km = fit_kmeans(zn_df, [f"zn_{j}" for j in range(d)], k=k,
-                     n_init=n_init, max_iter=max_iter, tol=tol, seed=seed,
-                     batch_size=batch_size, memory_guard=mg)
-
-    # Extract labels via chunked predict
-    labels_parts = []
-    for b in zn_df._iter_filtered_batches(batch_size=batch_size):
-        X_b = np.column_stack([
-            b.column(f"zn_{j}").to_numpy(zero_copy_only=False)
-            for j in range(d)
-        ])
-        labels_parts.append(km.predict(X_b))
-    labels = (np.concatenate(labels_parts) if labels_parts
-              else np.empty(0, dtype=np.int64))
+    import shutil, uuid
+    from pathlib import Path as _Path
+    n = int(df.count())
+    d = len(X_cols)
+    if mg is not None and hasattr(mg, "check_state"):
+        mg.check_state(k * d * 8 + n * 8 + 256, name="euclidean_kmeans_z.state")
+    work_dir = _Path(getattr(df, "_spill_dir", None) or "/tmp") / f"ekz_{uuid.uuid4().hex[:8]}"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    zn_path = work_dir / "X_zn.bin"
+    try:
+        mm = np.memmap(str(zn_path), dtype=np.float64, mode="w+", shape=(n, d))
+        row = 0
+        for b in df._iter_filtered_batches(batch_size=batch_size):
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="euclidean_kmeans_z.zn", extra_factor=3.0)
+            X_b = _batch_to_X(b, X_cols)
+            nb = int(X_b.shape[0])
+            mm[row:row + nb] = znormalize_rows(X_b)
+            row += nb
+        mm.flush()
+        del mm
+        from cadw.dataset.dataset import Dataset
+        from cadw import CadwDataFrame
+        zn_cols = [f"zn_{j}" for j in range(d)]
+        schema = pa.schema([pa.field(c, pa.float64()) for c in zn_cols])
+        def _iter_zn():
+            rmm = np.memmap(str(zn_path), dtype=np.float64, mode="r", shape=(n, d))
+            try:
+                for s in range(0, n, batch_size):
+                    e = min(s + batch_size, n)
+                    blk = np.asarray(rmm[s:e])
+                    yield pa.RecordBatch.from_arrays(
+                        [pa.array(blk[:, j], type=pa.float64()) for j in range(d)],
+                        schema=schema,
+                    )
+            finally:
+                del rmm
+        ds_zn = Dataset.from_batches(schema, _iter_zn(), df._new_dataset_dir())
+        zn_df = CadwDataFrame(ds_zn, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None))
+        km = fit_kmeans(zn_df, zn_cols, k=k, n_init=n_init, max_iter=max_iter,
+                        tol=tol, seed=seed, batch_size=batch_size, memory_guard=mg)
+        labels = np.empty(n, dtype=np.int64)
+        pos = 0
+        for b in zn_df._iter_filtered_batches(batch_size=batch_size):
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="euclidean_kmeans_z.predict", extra_factor=2.0)
+            X_b = np.column_stack([b.column(f"zn_{j}").to_numpy(zero_copy_only=False) for j in range(d)])
+            nb = int(X_b.shape[0])
+            labels[pos:pos + nb] = km.predict(X_b)
+            pos += nb
+    finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
 
     return EuclideanKMeansZResult(
         labels_=labels,

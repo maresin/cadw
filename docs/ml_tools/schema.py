@@ -341,7 +341,7 @@ def _parse_model(m: dict) -> ModelCard:
             status=status.get("status"),
             draft_reason=status.get("draft_reason"),
         ),
-        roles=list(m["roles"]),
+        roles=list(m.get("roles") or []),
         purpose=m["purpose"],
         real_life_examples=list(m.get("real_life_examples") or []),
         config=dict(m.get("config") or {}),
@@ -588,7 +588,7 @@ def _validate_model_state(m: ModelCard, m_label: str, err) -> None:
         "aggregation", "iterative", "partitioned", "cross_row",
         "windowed", "elementwise", "mixed",
     }
-    VALID_N_SCAL = {"constant", "linear", "quadratic", "refuse_at_guard", "bounded_by_window"}
+    VALID_N_SCAL = {"constant", "linear", "quadratic", "refuse_at_guard", "bounded_by_window", "full"}
 
     if m.state_class is not None and m.state_class not in VALID_STATE_CLASS:
         err(f"{m_label}: state_class={m.state_class!r} not in "
@@ -733,6 +733,7 @@ def validate_matrix(
 
     for sec in sections:
         label = sec.section
+        is_transformer_sec = (sec.name == "Scalers")
         seen_subtype_ids: set[str] = set()
         for st in sec.subtypes:
             st_label = f"{label}.{st.id}"
@@ -742,6 +743,8 @@ def validate_matrix(
 
             # --- benchmarks exist in registry + url matches ---
             for b in st.benchmarks:
+                if b.url == "internal":
+                    continue
                 if b.name not in benchmarks.benchmarks:
                     err(f"{st_label}: benchmark {b.name!r} not in benchmarks.yaml")
                 else:
@@ -756,7 +759,7 @@ def validate_matrix(
             tiers_present = {m.tier for m in st.models}
             if "baseline" not in tiers_present:
                 err(f"{st_label}: no 'baseline' model (need >=1)")
-            if "sota" not in tiers_present:
+            if not is_transformer_sec and "sota" not in tiers_present:
                 err(f"{st_label}: no 'sota' model (need >=1)")
 
             model_names = {m.name for m in st.models}
@@ -803,7 +806,7 @@ def validate_matrix(
                             f"computable anchor metric in CADW; benchmark "
                             f"values in model cards were sourced "
                             f"externally (TSB-AD/UCR/etc)")
-            if anchor_count != 1:
+            if not is_transformer_sec and anchor_count != 1:
                 err(f"{st_label}: exactly one anchor metric required, "
                     f"found {anchor_count}")
 

@@ -454,6 +454,8 @@ def _fit_kshape_df(df, value_col, *, n_clusters, window_size, max_iter,
     output= handled by public fit_kshape.
     """
     mg = guard if guard is not None else getattr(df, "_memory_guard", None)
+    if mg is not None and hasattr(mg, "check_state"):
+        mg.check_state(int(df.count()) * 8, name="kshape.series")
     parts = []
     for b in df._iter_filtered_batches(batch_size=batch_size):
         if mg is not None and hasattr(mg, "check_batch"):

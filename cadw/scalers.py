@@ -51,6 +51,30 @@ def _column_to_f64(arr: pa.Array) -> np.ndarray:
     return np_arr.astype(np.float64, copy=False)
 
 
+def _state_bytes_recursive(obj, seen=None):
+    """v0.9.242: honest state_bytes for Python containers (dict/list) + numpy.
+
+    Matches actual in-memory size; scalers use dict[str,float] which has
+    ~12x overhead vs 8*d (raw f64).
+    """
+    import sys as _sys
+    if seen is None:
+        seen = set()
+    if id(obj) in seen:
+        return 0
+    seen.add(id(obj))
+    if isinstance(obj, dict):
+        return (_sys.getsizeof(obj)
+                + sum(_sys.getsizeof(k) + _state_bytes_recursive(v, seen)
+                      for k, v in obj.items()))
+    if isinstance(obj, (list, tuple)):
+        return _sys.getsizeof(obj) + sum(
+            _state_bytes_recursive(v, seen) for v in obj)
+    if isinstance(obj, np.ndarray):
+        return obj.nbytes
+    return _sys.getsizeof(obj)
+
+
 class _NumericStatsOp(ReduceOp):
     """Per-column Welford + min/max in one pass. State = 5 × d × 8 bytes."""
 
@@ -271,12 +295,13 @@ class StandardScaler(StatefulTransformer):
 
     def estimate_state_bytes(self, dc):
         d = len(self._columns) if self._columns is not None else len(dc.schema)
-        return 16 * d
+        return 200 * d + 512  # v0.9.242: honest dict overhead per entry
 
     def state_bytes(self):
         if self._mean is None:
             return 0
-        return 16 * len(self._mean)
+        return (_state_bytes_recursive(self._mean)
+                + _state_bytes_recursive(self._std))
 
     def to_dict(self):
         return {
@@ -399,12 +424,15 @@ class MinMaxScaler(StatefulTransformer):
 
     def estimate_state_bytes(self, dc):
         d = len(self._columns) if self._columns is not None else len(dc.schema)
-        return 32 * d  # _min, _max, _scale, _min_adj
+        return 800 * d + 512  # v0.9.242: 4 dicts * ~200/entry
 
     def state_bytes(self):
         if self._scale is None:
             return 0
-        return 32 * len(self._scale)
+        return (_state_bytes_recursive(self._min)
+                + _state_bytes_recursive(self._max)
+                + _state_bytes_recursive(self._scale)
+                + _state_bytes_recursive(self._min_adj))
 
     def to_dict(self):
         return {
@@ -488,12 +516,12 @@ class MaxAbsScaler(StatefulTransformer):
 
     def estimate_state_bytes(self, dc):
         d = len(self._columns) if self._columns is not None else len(dc.schema)
-        return 8 * d
+        return 200 * d + 512  # v0.9.242
 
     def state_bytes(self):
         if self._max_abs is None:
             return 0
-        return 8 * len(self._max_abs)
+        return _state_bytes_recursive(self._max_abs)
 
     def to_dict(self):
         return {
@@ -575,12 +603,13 @@ class RobustScaler(StatefulTransformer):
 
     def estimate_state_bytes(self, dc):
         d = len(self._columns) if self._columns is not None else len(dc.schema)
-        return 16 * d
+        return 400 * d + 512  # v0.9.242: 2 dicts
 
     def state_bytes(self):
         if self._median is None:
             return 0
-        return 16 * len(self._median)
+        return (_state_bytes_recursive(self._median)
+                + _state_bytes_recursive(self._iqr))
 
     def to_dict(self):
         return {

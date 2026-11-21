@@ -25,3 +25,5 @@ profiles:
       dict_entry_bytes: 116
       list_ptr_bytes: 8
       set_entry_bytes: 32
+      # Default external_sort buffer (bytes)
+      external_sort_buffer: 67108864

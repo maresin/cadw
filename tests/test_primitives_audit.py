@@ -119,6 +119,9 @@ OPS_LAYER_EXEMPT = frozenset({
     "cadw.ops.histogram",
     "cadw.ops.metrics",
     "cadw.ops.linalg",  # module-level (not specific function)
+    "cadw.ops.numeric.norm_cdf",
+    "cadw.ops.stats.normalize_weights",
+    "cadw.ops.mcmc.sgmcmc",
 })
 
 

@@ -232,6 +232,10 @@ class NystroemResult:
         if self.components_ is None:
             raise RuntimeError(
                 "NystroemResult.fit_transform: model released")
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(int(df.count()) * self.n_components * 8,
+                           name="nystroem.fit_transform")
         out_df = self.transform(df, X_cols=self.X_cols,
                                  batch_size=batch_size,
                                  memory_guard=memory_guard)

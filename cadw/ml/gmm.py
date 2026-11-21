@@ -135,11 +135,13 @@ class GMMModel:
         """Mean log-likelihood (scalar)."""
         t = self.score_samples(df, X_cols, memory_guard,
                                batch_size=batch_size)
-        parts = [b.column("log_likelihood").to_numpy(zero_copy_only=False)
-                 for b in t._iter_filtered_batches()]
-        if not parts:
-            return 0.0
-        return float(np.concatenate(parts).mean())
+        total = 0.0
+        count = 0
+        for b in t._iter_filtered_batches():
+            arr = b.column("log_likelihood").to_numpy(zero_copy_only=False)
+            total += float(np.sum(arr))
+            count += int(arr.size)
+        return float(total / count) if count > 0 else 0.0
 
     def predict(self, df, X_cols=None, memory_guard=None, *,
                 output: str = "auto",

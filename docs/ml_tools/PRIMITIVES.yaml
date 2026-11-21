@@ -80,8 +80,58 @@ primitives:
     state: "reservoir buffer (k rows x d cols); Algorithm R"
     batch: "check_batch(extra_factor=3.0)"
   primitive_reuse: []
-  consumers: [KernelDensity, ReservoirSample, SMOTE, OneHotEncoder]
+  consumers: [KernelDensity, ReservoirSample, SMOTE, DescribeOp]
   notes: "Algorithm R; state = k_samples * d, independent of n."
+
+- name: _numeric_stats
+  cadw_function: cadw.scalers._NumericStatsOp
+  module: cadw.scalers
+  layer: batch
+  status: verified
+  bounded_state: true
+  ram_formula: "5 * d * f64 + 512"
+  min_ram_formula: "5 * f64 + 512"
+  formula_evidence:
+    op_class: "scalers.py:54 -- class _NumericStatsOp(ReduceOp):"
+    state: "n(d,i64) + mean(d,f64) + M2(d,f64) + min(d,f64) + max(d,f64)"
+  primitive_reuse: [reduce]
+  consumers: [StandardScaler, MinMaxScaler, MaxAbsScaler]
+  notes: >-
+    Welford + min/max per column in one pass. v0.9.243 backlog: promote
+    to cadw.ops.reduce.NumericStatsOp (public) with _NumericStatsOp alias.
+
+- name: xtx
+  cadw_function: cadw.ml.linear.XTXOp
+  module: cadw.ml.linear
+  layer: batch
+  status: verified
+  bounded_state: true
+  ram_formula: "d*d*f64 + 2*d*f64 + 16"
+  min_ram_formula: "d*d*f64 + 2*f64 + 16"
+  formula_evidence:
+    op_class: "linear.py:32 -- class XTXOp(ReduceOp):"
+    state: "n(int) + xtx(d,d) + xty(d) + sum_X(d) + sum_y(f64)"
+  primitive_reuse: [reduce]
+  consumers: [fit_linear (solver='closed')]
+  notes: >-
+    XTX + XTy + sum_X + sum_y in one pass. d^2 state; caller bounds d
+    via _resolve_solver.
+
+- name: _center_reduce
+  cadw_function: cadw.ml.linear._CenterReduceOp
+  module: cadw.ml.linear
+  layer: batch
+  status: verified
+  bounded_state: true
+  ram_formula: "d*f64 + 16"
+  min_ram_formula: "f64 + 16"
+  formula_evidence:
+    op_class: "linear.py:220 -- class _CenterReduceOp(ReduceOp):"
+    state: "n(int) + sum_X(d) + sum_y(f64)"
+  primitive_reuse: [reduce]
+  consumers: [fit_linear (solver='sgd')]
+  notes: >-
+    Mean-центрирование перед SGD: sum_X, sum_y, n. O(d) state.
 
 # ====================================================================
 # Leaf-layer (state O(n) input; caller controls n)

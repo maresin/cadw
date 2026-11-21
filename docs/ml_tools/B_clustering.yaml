@@ -794,32 +794,33 @@ subtypes:
       value: null
       note: Baseline referenced in Paparrizos & Gravano 2015; naive Euclidean k-means on z-normalized series.
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer (fit_kmeans). state O(k*d); X_zn materialized for df API (bdm {n*d: 1e8}).'
+    ooc_strategy: 'Pattern #1 batch-layer (fit_kmeans) + SpillDir memmap for X_zn. state O(k*d + n).'
     cadw_function: fit_euclidean_kmeans_z
     cadw_module: cadw.ml.euclidean_kmeans_z
     input_api: df
-    bounded_state: true
-    n_scalability: constant
+    bounded_state: false
+    n_scalability: linear
     bounded_state_dims:
       k: 1
       d: 1
       n: 1
     bounded_by_domain:
-      axis: n*d
-      bound: 100000000
-      reason: X_zn (n*d f64) materialized for fit_kmeans df API. 800 MB at n=1e6, d=100. Per-row z-norm is streaming; fit_kmeans state O(k*d).
-    ram_formula: n * d * f64 + k * d * f64 + batch * d * f64 + 256
-    min_ram_formula: 1 * 1 * f64 + 1 * 1 * f64 + 1 * 1 * f64 + 256
+      axis: n
+      bound: 10000000
+      reason: labels_ (n i64) returned in memory; X_zn spilled to disk memmap via SpillDir (80 MB at n=1e7).
+    ram_formula: k * d * f64 + n * i64 + batch * d * f64 + 256
+    min_ram_formula: 1 * 1 * f64 + 1 * i64 + 1 * 1 * f64 + 256
     formula_evidence:
-      X_zn: 'euclidean_kmeans_z.py -- X_zn (n, d): n*d*f64'
       kmeans_state: 'kmeans.py -- cluster_centers (k, d): k*d*f64'
-      batch_transient: 'euclidean_kmeans_z.py -- z-normalize per batch: batch*d*f64'
+      labels_state: 'euclidean_kmeans_z.py -- labels_ (n,): n*i64'
+      batch_transient: 'euclidean_kmeans_z.py -- z-normalize per batch (spilled to memmap): batch*d*f64'
       header: euclidean_kmeans_z.py -- 256 byte header
     fit_batched: true
     predict_batched: true
     primitive_reuse:
     - fit_kmeans
     - znormalize_rows
+    - SpillDir
     streaming_strategy:
       fit: Per-batch z-normalize -> materialize X_zn for fit_kmeans df API. state O(k*d).
       predict: km.predict per batch.

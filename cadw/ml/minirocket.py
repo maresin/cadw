@@ -119,11 +119,13 @@ def fit_minirocket(df, value_col, *, id_col=None, num_kernels=84,
     if id_col is not None and id_col not in df._columns:
         raise KeyError(f"fit_minirocket: column {id_col!r} not in {df._columns}")
     mg = memory_guard or df._memory_guard
+    est_bytes = int(num_kernels * (KERNEL_LEN * 8 + 8) + 1024)
+    if mg is not None and hasattr(mg, "check_state"):
+        mg.check_state(est_bytes, name="minirocket.model")
     kernels = make_kernels(num_kernels=num_kernels, seed=seed,
                            max_dilation=max_dilation)
     model = MiniRocketModel(kernels, value_col, id_col,
                             {"num_kernels": num_kernels, "seed": seed,
                              "max_dilation": max_dilation})
     log_fit("minirocket", state_bytes=model.state_nbytes())
-    mg.check_state(model.state_nbytes(), name="minirocket.model")
     return model

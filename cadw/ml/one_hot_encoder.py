@@ -14,7 +14,7 @@ O(batch * total_categories).
 from __future__ import annotations
 
 import sys as _sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterator, Optional, Sequence
 
@@ -71,6 +71,7 @@ class OneHotEncoderModel:
     categories_: dict
     feature_names_: list
     handle_unknown_: str = "ignore"
+    dropped_categories_: dict = field(default_factory=dict)  # v0.9.242
 
     def state_nbytes(self) -> int:
         total = _sys.getsizeof(self.categories_)  # dict header
@@ -111,12 +112,16 @@ class OneHotEncoderModel:
             # guard before np.zeros((n, total))
             mg.check_state(n * total * 8, name="one_hot_encoder.transform")
             out = np.zeros((n, total), dtype=np.float64)
+            dropped = self.dropped_categories_ or {}
             for j, c in enumerate(cols):
                 vals = batch.column(c).to_pylist()
                 lookup = cat_to_idx[j]
                 unk = unk_idx[j]
                 start = offsets[j]
+                dropped_set = dropped.get(c, set())
                 for row_i, v in enumerate(vals):
+                    if v in dropped_set:  # v0.9.242: reference level -> all zeros
+                        continue
                     idx = lookup.get(v)
                     if idx is None:
                         if self.handle_unknown_ == "error":
@@ -127,7 +132,7 @@ class OneHotEncoderModel:
             yield pa.RecordBatch.from_arrays(
                 [pa.array(out[:, j], type=pa.float64())
                  for j in range(total)],
-                names=[f"oh{j}" for j in range(total)],
+                names=self.feature_names_,  # v0.9.242
             )
 
 
@@ -152,13 +157,19 @@ def fit_one_hot_encoder(
     mg = memory_guard or MemoryGuard(max_memory_mb=512)
 
     cats = {}
+    dropped = {}
     feature_names = []
     with SpillDir(guard=mg, name="one_hot_vocab") as sdir:
         for c in categorical_cols:
             arr = _collect_unique_column(
                 df, c, mg, sdir.root, batch_size=batch_size)
             if drop_first and len(arr) > 0:
-                arr = arr[1:]   # reference category dropped
+                v0 = arr[0]
+                if hasattr(v0, "item"):
+                    try: v0 = v0.item()
+                    except (AttributeError, ValueError): pass
+                dropped[c] = {v0}  # v0.9.242: reference level
+                arr = arr[1:]
             cats[c] = arr
             feature_names.extend([f"{c}_{v}" for v in arr])
             if handle_unknown == "ignore":
@@ -166,6 +177,7 @@ def fit_one_hot_encoder(
     return OneHotEncoderModel(
         categories_=cats, feature_names_=feature_names,
         handle_unknown_=handle_unknown,
+        dropped_categories_=dropped,
     )
 
 
@@ -282,7 +294,9 @@ class OneHotEncoder(Transformer):
         if self._model is None:
             return 0
         n_cats = sum(len(v) for v in self._model.categories_.values())
-        return n_cats * 200 + len(self._categorical_cols) * 128 + 256
+        n_dropped = sum(len(s) for s in self._model.dropped_categories_.values())
+        return (n_cats * 200 + n_dropped * 200
+                + len(self._categorical_cols) * 128 + 256)
 
     def estimate_state_bytes(self, dc):
         # Pre-fit: use compile() cache if available
@@ -306,6 +320,9 @@ class OneHotEncoder(Transformer):
                                 for c, v in self._model.categories_.items()},
                 "feature_names_": list(self._model.feature_names_),
                 "handle_unknown_": self._model.handle_unknown_,
+                "dropped_categories_": {
+                    c: list(map(str, s))
+                    for c, s in self._model.dropped_categories_.items()},
             }
         return out
 
@@ -319,9 +336,12 @@ class OneHotEncoder(Transformer):
         if st is not None:
             cats = {c: np.asarray(v, dtype=object)
                     for c, v in st["categories_"].items()}
+            dropped = {c: set(v) for c, v in
+                       st.get("dropped_categories_", {}).items()}
             step._model = OneHotEncoderModel(
                 categories_=cats,
                 feature_names_=list(st["feature_names_"]),
-                handle_unknown_=st["handle_unknown_"])
+                handle_unknown_=st["handle_unknown_"],
+                dropped_categories_=dropped)
             step._fitted_ = True
         return step

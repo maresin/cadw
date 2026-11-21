@@ -87,15 +87,17 @@ class MiniBatchKMeansModel:
         _, lab = _assign(X, self.centers_)
         return lab.astype(np.int64)
 
-    def predict(self, df, memory_guard=None):
+    def predict(self, df, memory_guard=None, *, io_batch_size: "int | None" = None):
         mg = memory_guard or df._memory_guard
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(int(df.count()) * 8, name="minibatch.predict")
         out = []
         for b in df._iter_filtered_batches(batch_size=io_batch_size):
             mg.check_batch(b, name="minibatch.predict", extra_factor=3.0)
             out.append(self._predict_array(_stack_numeric_safe(b, self.feature_cols_)))
         return np.concatenate(out) if out else np.zeros(0, dtype=np.int64)
 
-    def inertia(self, df, memory_guard=None):
+    def inertia(self, df, memory_guard=None, *, io_batch_size: "int | None" = None):
         """Sum of squared distances to the assigned centroid (sklearn units)."""
         mg = memory_guard or df._memory_guard
         total = 0.0
@@ -238,8 +240,10 @@ class MiniBatchGMMModel:
                 "params": self.params_,
                 "weights": self.weights_.tolist()}
 
-    def predict_proba(self, df, memory_guard=None):
+    def predict_proba(self, df, memory_guard=None, *, io_batch_size: "int | None" = None):
         mg = memory_guard or df._memory_guard
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(int(df.count()) * self.weights_.size * 8, name="minibatch.gmm_proba")
         out = []
         for b in df._iter_filtered_batches(batch_size=io_batch_size):
             mg.check_batch(b, name="minibatch.gmm_proba", extra_factor=3.0)
@@ -248,11 +252,13 @@ class MiniBatchGMMModel:
             out.append(r)
         return np.vstack(out) if out else np.zeros((0, self.weights_.size))
 
-    def predict(self, df, memory_guard=None):
-        return np.argmax(self.predict_proba(df, memory_guard), axis=1)
+    def predict(self, df, memory_guard=None, *, io_batch_size: "int | None" = None):
+        return np.argmax(self.predict_proba(df, memory_guard, io_batch_size=io_batch_size), axis=1)
 
-    def score_samples(self, df, memory_guard=None):
+    def score_samples(self, df, memory_guard=None, *, io_batch_size: "int | None" = None):
         mg = memory_guard or df._memory_guard
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(int(df.count()) * 8, name="minibatch.gmm_score")
         out = []
         for b in df._iter_filtered_batches(batch_size=io_batch_size):
             mg.check_batch(b, name="minibatch.gmm_score", extra_factor=3.0)
@@ -266,12 +272,13 @@ class MiniBatchGMMModel:
             out.append(m[:, 0] + np.log(np.exp(logp - m).sum(axis=1)))
         return np.concatenate(out) if out else np.zeros(0)
 
-    def score(self, df, memory_guard=None):
-        return float(np.mean(self.score_samples(df, memory_guard)))
+    def score(self, df, memory_guard=None, *, io_batch_size: "int | None" = None):
+        return float(np.mean(self.score_samples(df, memory_guard, io_batch_size=io_batch_size)))
 
 
 def fit_minibatch_gmm(df, X_cols, *, n_components=3, batch_size=1024,
                       max_iter=50, tol=1e-4, seed=0, reg=1e-6,
+                      io_batch_size: "int | None" = None,
                       memory_guard: Optional[MemoryGuard] = None):
     """Fit a diagonal GMM by EM with per-batch sufficient statistics."""
     cols = [X_cols] if isinstance(X_cols, str) else list(X_cols)
