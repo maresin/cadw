@@ -13,7 +13,8 @@ subtypes:
     url: https://nlp.stanford.edu/sentiment/
     metrics:
     - accuracy
-    note: Binary sentiment (GLUE SST-2). PWC/HF leaderboards not fetchable from this network on 2026-10-24.
+    note: Binary sentiment (GLUE SST-2). PWC/HF leaderboards not fetchable from this
+      network on 2026-10-24.
   - name: cadw_internal_nlp
     url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
     metrics:
@@ -25,14 +26,17 @@ subtypes:
   - name: TFIDF_LogReg
     tier: baseline
     tier_level: tier1_core
-    ram_formula: d * f64 + d * list_ptr_bytes + d * py_str_overhead_bytes + d * avg_word_len + d * dict_entry_bytes + 512
+    ram_formula: d * f64 + d * list_ptr_bytes + d * py_str_overhead_bytes + d * avg_word_len
+      + d * dict_entry_bytes + 512
     formula_evidence:
       idf: tfidf.py -- TfidfModel.idf_ = (V,) f64 = d*f64
       vocab_ptr: tfidf.py -- vocab_ = list[str], V entries = d*list_ptr_bytes
-      vocab_str: 'tfidf.py -- each str: py_str_overhead_bytes + avg_word_len (upper bound 24)'
+      vocab_str: 'tfidf.py -- each str: py_str_overhead_bytes + avg_word_len (upper
+        bound 24)'
       index_dict: tfidf.py -- _index = dict[str, int], V entries = d*dict_entry_bytes
       header: tfidf.py -- params_ dict + fitted_ + Python obj header = 512
-    min_ram_formula: d * f64 + d * list_ptr_bytes + d * py_str_overhead_bytes + d * avg_word_len + d * dict_entry_bytes + 512
+    min_ram_formula: d * f64 + d * list_ptr_bytes + d * py_str_overhead_bytes + d
+      * avg_word_len + d * dict_entry_bytes + 512
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
@@ -42,7 +46,8 @@ subtypes:
       ooc: 'test_ooc_fixed_batch: peak ratio < 2.5 (batch_size=1000)'
       tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via _FakeMB'
       cells_passed: 4/4
-      note: 'DEC-041: fit peak O(batch + K_raw). K_raw << state_limit → OOC via batch_size. K-spill default deferred v0.9.117.'
+      note: 'DEC-041: fit peak O(batch + K_raw). K_raw << state_limit → OOC via batch_size.
+        K-spill default deferred v0.9.117.'
     implementation_status:
       verified_in_cadw: true
       status: verified
@@ -50,7 +55,9 @@ subtypes:
     roles:
     - linear_signal
     - representation
-    purpose: 'TF-IDF bag-of-words features fed to a linear logistic classifier. Inductive bias: additive linear signal over sparse lexical n-grams - strong on topic/sentiment tasks with n in the thousands; loses word order and long-range context.'
+    purpose: 'TF-IDF bag-of-words features fed to a linear logistic classifier. Inductive
+      bias: additive linear signal over sparse lexical n-grams - strong on topic/sentiment
+      tasks with n in the thousands; loses word order and long-range context.'
     real_life_examples:
     - Support-ticket intent routing
     - Sentiment on product reviews
@@ -70,7 +77,9 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: SST-2 GLUE live leaderboard not fetchable (PWC redirect to HF trending; gluebenchmark.com unreachable); TF-IDF+LR has no public per-model SST-2 row'
+      note: 'no_public_benchmark: SST-2 GLUE live leaderboard not fetchable (PWC redirect
+        to HF trending; gluebenchmark.com unreachable); TF-IDF+LR has no public per-model
+        SST-2 row'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/tfidf.json
       algorithm: cadw.ml.tfidf
@@ -82,7 +91,8 @@ subtypes:
       metric: fit_time_s
       value: 1.281
       std: 0.628
-      note: 'CADW-native: fit_s=0.026/0.258/1.281 @n=10k/100k/500k (scripts/bench_tfidf.py, .pingis/benches/tfidf.json); std=half-range; hardware-specific.'
+      note: 'CADW-native: fit_s=0.026/0.258/1.281 @n=10k/100k/500k (scripts/bench_tfidf.py,
+        .pingis/benches/tfidf.json); std=half-range; hardware-specific.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/tfidf.json
       algorithm: cadw.ml.tfidf
@@ -94,7 +104,8 @@ subtypes:
       metric: peak_rss_mb
       value: 229.6
       std: 114.45
-      note: 'CADW-native: peak_mb=0.7/45.1/229.6 @n=10k/100k/500k (scripts/bench_tfidf.py, .pingis/benches/tfidf.json); std=half-range; hardware-specific.'
+      note: 'CADW-native: peak_mb=0.7/45.1/229.6 @n=10k/100k/500k (scripts/bench_tfidf.py,
+        .pingis/benches/tfidf.json); std=half-range; hardware-specific.'
     cadw_module: cadw.ml.tfidf
     cadw_function: fit_tfidf
     input_api: df
@@ -115,7 +126,8 @@ subtypes:
     primitive_reuse:
     - reduce
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state d:1, avg_word_len:1; independent of n. Module: cadw.ml.tfidf.'
+    ooc_strategy: 'Pattern #1 batch-layer. state d:1, avg_word_len:1; independent
+      of n. Module: cadw.ml.tfidf.'
   - name: ComplementNB
     cadw_function: fit_complement_nb
     cadw_module: cadw.ml.complement_nb
@@ -127,7 +139,8 @@ subtypes:
       vocab_size: 1
     state_class: O(model)
     state_type: aggregation
-    streaming_strategy: 'fit: single-pass Reduce over COO (doc_id, term_id, count, label).
+    streaming_strategy: 'fit: single-pass Reduce over COO (doc_id, term_id, count,
+      label).
 
       State (C, V) int64 class-term counts + (C,) totals.
 
@@ -138,22 +151,28 @@ subtypes:
     - reduce
     fit_batched: true
     predict_batched: true
-    ram_formula: n_classes * vocab_size * f64 + 3 * n_classes * f64 + 256 + 4.0 * batch * row_size
+    ram_formula: n_classes * vocab_size * f64 + 3 * n_classes * f64 + 256 + 4.0 *
+      batch * row_size
     formula_evidence:
-      log_prob: 'cadw/ml/complement_nb.py -- ComplementNBModel.feature_log_prob_: (C,V) f64'
-      log_prior: 'cadw/ml/complement_nb.py -- ComplementNBModel.class_log_prior_: (C,) f64'
+      log_prob: 'cadw/ml/complement_nb.py -- ComplementNBModel.feature_log_prob_:
+        (C,V) f64'
+      log_prior: 'cadw/ml/complement_nb.py -- ComplementNBModel.class_log_prior_:
+        (C,) f64'
       totals: 'cadw/ml/complement_nb.py -- ComplementNBModel.class_totals_: (C,) int64'
       classes: 'cadw/ml/complement_nb.py -- ComplementNBModel.classes_: (C,) int64'
       header: cadw/ml/complement_nb.py -- _HEADER_BYTES=256
-      batch_term: 'cadw/ml/complement_nb.py -- _CNBStatsOp.update: 3 to_numpy + linear idx + 2 masked copies'
-    min_ram_formula: n_classes * vocab_size * f64 + 3 * n_classes * f64 + 256 + 4.0 * 1 * row_size
+      batch_term: 'cadw/ml/complement_nb.py -- _CNBStatsOp.update: 3 to_numpy + linear
+        idx + 2 masked copies'
+    min_ram_formula: n_classes * vocab_size * f64 + 3 * n_classes * f64 + 256 + 4.0
+      * 1 * row_size
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact, 4 (C,V) parametrized'
       state_ooc: 'test_state_independent_of_n: state identical n=500 vs n=5000'
-      formula_sanity: 'SKIPPED (DEC-034: row_size=32 B, signal < noise; state_ooc primary)'
+      formula_sanity: 'SKIPPED (DEC-034: row_size=32 B, signal < noise; state_ooc
+        primary)'
       guard: 'test_guard_refuses_at_tight: C=100,V=50k + 0.1 MB -> MemoryLimitExceeded'
       correctness: test_shapes_and_priors + test_predict_in_range + test_sample_infer_from_first_batch
       cells_passed: 5/5 (OOC sanity skipped)
@@ -166,7 +185,10 @@ subtypes:
       status: verified
     roles:
     - probabilistic
-    purpose: 'Complement NB on TF-IDF (Rennie 2003). Inductive bias: per-class independent word likelihoods with a complement correction for imbalance. Very fast; weakest when word interactions matter. Reference impl in .pingis/impl/J/complement_nb.py (smoke 9/9, REPORT.md §6).'
+    purpose: 'Complement NB on TF-IDF (Rennie 2003). Inductive bias: per-class independent
+      word likelihoods with a complement correction for imbalance. Very fast; weakest
+      when word interactions matter. Reference impl in .pingis/impl/J/complement_nb.py
+      (smoke 9/9, REPORT.md §6).'
     real_life_examples:
     - Fast spam baseline
     - Long-tail topic tagging
@@ -184,9 +206,11 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: SST-2 GLUE live LB not fetchable; ComplementNB has no public SST-2 row'
+      note: 'no_public_benchmark: SST-2 GLUE live LB not fetchable; ComplementNB has
+        no public SST-2 row'
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state n_classes:1, vocab_size:1; independent of n. Module: cadw.ml.complement_nb.'
+    ooc_strategy: 'Pattern #1 batch-layer. state n_classes:1, vocab_size:1; independent
+      of n. Module: cadw.ml.complement_nb.'
   - name: LinearSVC
     tier: sota
     depends_on: []
@@ -196,7 +220,9 @@ subtypes:
       described_only: true
     roles:
     - linear_signal
-    purpose: 'L2-regularized linear SVM on TF-IDF (Joachims 1998). Inductive bias: maximum-margin linear separator over sparse features - strong on topic tasks; no calibrated probabilities out of the box.'
+    purpose: 'L2-regularized linear SVM on TF-IDF (Joachims 1998). Inductive bias:
+      maximum-margin linear separator over sparse features - strong on topic tasks;
+      no calibrated probabilities out of the box.'
     real_life_examples:
     - Topic classification on 20NG
     - Reuters news routing
@@ -215,15 +241,19 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: no live 20NG leaderboard; sklearn dataset page has splits but no per-model accuracies'
+      note: 'no_public_benchmark: no live 20NG leaderboard; sklearn dataset page has
+        splits but no per-model accuracies'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: L2-regularized linear SVM on TF-IDF (Joachims 1998). Inductive bias: maximum-margin linear separator... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: L2-regularized linear SVM on
+      TF-IDF (Joachims 1998). Inductive bias: maximum-margin linear separator... Pattern
+      chosen on implementation (ROADMAP §OOC by primitive).'
   metrics:
   - name: accuracy
     combination: anchor
     direction: higher
     responsibility: Correct-class fraction; canonical classification metric.
-    special: Threshold 0.5; meaningful only when classes are balanced (SST-2 yes; 20NG/Reuters no - prefer f1_macro).
+    special: Threshold 0.5; meaningful only when classes are balanced (SST-2 yes;
+      20NG/Reuters no - prefer f1_macro).
   - name: f1_macro
     combination: diagnostic
     direction: higher
@@ -246,10 +276,12 @@ subtypes:
     models:
     - TFIDF_LogReg
     max_per_role: 1
-    note: LogReg (margin-based) and ComplementNB (generative) give complementary lexical priors; average predicted probabilities on the same TF-IDF matrix.
+    note: LogReg (margin-based) and ComplementNB (generative) give complementary lexical
+      priors; average predicted probabilities on the same TF-IDF matrix.
 - id: J2
   name: Text embeddings
-  description: Map documents to dense vectors so that semantic similarity becomes geometric.
+  description: Map documents to dense vectors so that semantic similarity becomes
+    geometric.
   real_life:
   - Semantic search
   - Duplicate detection
@@ -260,14 +292,16 @@ subtypes:
     metrics:
     - spearman_cosine
     - pearson_cosine
-    note: GLUE STS-B. Public leaderboard ranks fine-tuned PLMs; unsupervised embeddings are absent.
+    note: GLUE STS-B. Public leaderboard ranks fine-tuned PLMs; unsupervised embeddings
+      are absent.
   - name: MTEB
     url: https://huggingface.co/spaces/mteb/leaderboard
     metrics:
     - nDCG_at_10
     - mean_average_precision
     - main_score
-    note: MTEB Space renders client-side; static HTML exposes no per-model numbers (2026-10-24).
+    note: MTEB Space renders client-side; static HTML exposes no per-model numbers
+      (2026-10-24).
   models:
   - name: LSA_TFIDF_SVD
     tier: baseline
@@ -278,7 +312,10 @@ subtypes:
       verified_by_agent: true
     roles:
     - representation
-    purpose: 'Latent Semantic Analysis: TF-IDF doc-term matrix reduced by randomized SVD to k dense factors. Inductive bias: linear low-rank co-occurrence structure - captures topical synonymy without supervision; cannot encode word order or polysemy.'
+    purpose: 'Latent Semantic Analysis: TF-IDF doc-term matrix reduced by randomized
+      SVD to k dense factors. Inductive bias: linear low-rank co-occurrence structure
+      - captures topical synonymy without supervision; cannot encode word order or
+      polysemy.'
     real_life_examples:
     - Topic clustering of ticket corpora
     - Baseline document similarity search
@@ -297,7 +334,8 @@ subtypes:
       n_datasets: null
       metric: spearman_cosine
       value: null
-      note: 'no_public_benchmark: STS-B GLUE LB ranks only fine-tuned PLMs; unsupervised LSA has no public row'
+      note: 'no_public_benchmark: STS-B GLUE LB ranks only fine-tuned PLMs; unsupervised
+        LSA has no public row'
     cadw_module: cadw.ml.lsa
     cadw_function: fit_lsa
     input_api: df
@@ -312,31 +350,38 @@ subtypes:
       k: 1
       n_oversamples: 1
     transient_factor: 1.0
-    ram_formula: V * (k + n_oversamples) * f64 * 2 + (k + n_oversamples) * (k + n_oversamples) * f64 + V * f64 * 2 + k * f64 + 256
+    ram_formula: V * (k + n_oversamples) * f64 * 2 + (k + n_oversamples) * (k + n_oversamples)
+      * f64 + V * f64 * 2 + k * f64 + 256
     formula_evidence:
       Y_Q_state: 'lsa.py -- Y (V,L) + Q (V,L), L=k+n_oversamples: V*L*f64*2'
       B_svd: 'lsa.py -- B = XQ^T XQ (L,L): L*L*f64'
       tfidf_state: 'tfidf.py -- vocab + idf: V*f64*2'
-      model_state: 'lsa.py -- components (k,V) + sigma (k): k*f64 + k*V*f64 (V*L term covers k*V at L>=k)'
+      model_state: 'lsa.py -- components (k,V) + sigma (k): k*f64 + k*V*f64 (V*L term
+        covers k*V at L>=k)'
       header: lsa.py -- 256 byte header
-    min_ram_formula: V * (k + n_oversamples) * f64 * 2 + (k + n_oversamples) * (k + n_oversamples) * f64 + V * f64 * 2 + k * f64 + 256
+    min_ram_formula: V * (k + n_oversamples) * f64 * 2 + (k + n_oversamples) * (k
+      + n_oversamples) * f64 + V * f64 * 2 + k * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     state_type: aggregation
     bounded_state: true
     n_scalability: constant
     streaming_strategy:
-      fit: 'Pass 1: fit_tfidf (streaming). Pass 2+: sparse randomized SVD via Y = X^T X Omega (V,L). State O(V*L), independent of n.'
+      fit: 'Pass 1: fit_tfidf (streaming). Pass 2+: sparse randomized SVD via Y =
+        X^T X Omega (V,L). State O(V*L), independent of n.'
       predict: 'transform: X @ components.T per batch -> SpillArray (OOC in n).'
     primitive_reuse:
     - fit_tfidf
     - svd_topk
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer, axis=n (rows/docs). state = V*L*f64*2 + L*L*f64 + 256; independent of n. bounded_by_domain {V: 1e5} (realistic vocab). transform OOC via SpillArray.'
+    ooc_strategy: 'Pattern #1 batch-layer, axis=n (rows/docs). state = V*L*f64*2 +
+      L*L*f64 + 256; independent of n. bounded_by_domain {V: 1e5} (realistic vocab).
+      transform OOC via SpillArray.'
     bounded_by_domain:
       axis: V
       bound: 100000
-      reason: V*L*f64*2 + L*L*f64 state = 88 MB at V=1e5, L~110. Realistic vocab (10^4-10^5) after min_df prune. n_docs unbounded via streaming.
+      reason: V*L*f64*2 + L*L*f64 state = 88 MB at V=1e5, L~110. Realistic vocab (10^4-10^5)
+        after min_df prune. n_docs unbounded via streaming.
     ooc_target_version: null
     ooc_alternative: null
   - name: Word2Vec
@@ -348,7 +393,9 @@ subtypes:
       described_only: true
     roles:
     - representation
-    purpose: 'Mikolov 2013 - shallow predictive embedding from local context windows; document vectors obtained by pooling. Inductive bias: distributional similarity from local co-occurrence; no context-dependent polysemy.'
+    purpose: 'Mikolov 2013 - shallow predictive embedding from local context windows;
+      document vectors obtained by pooling. Inductive bias: distributional similarity
+      from local co-occurrence; no context-dependent polysemy.'
     real_life_examples:
     - Domain word vectors on small corpora
     - Cheap semantic features for classifiers
@@ -369,9 +416,12 @@ subtypes:
       n_datasets: null
       metric: spearman_cosine
       value: null
-      note: 'no_public_benchmark: Word2Vec was never entered on the STS-B GLUE leaderboard; paper reports word-similarity tasks, not STS-B'
+      note: 'no_public_benchmark: Word2Vec was never entered on the STS-B GLUE leaderboard;
+        paper reports word-similarity tasks, not STS-B'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Mikolov 2013 - shallow predictive embedding from local context windows; document vectors obtained by... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Mikolov 2013 - shallow predictive
+      embedding from local context windows; document vectors obtained by... Pattern
+      chosen on implementation (ROADMAP §OOC by primitive).'
   - name: SentenceTransformer
     tier: sota
     depends_on: []
@@ -384,7 +434,10 @@ subtypes:
     roles:
     - representation
     - nonlinear_interactions
-    purpose: 'Reimers & Gurevych 2019 - siamese BERT fine-tuned contrastively to produce sentence embeddings directly. Inductive bias: contextual, order-aware semantics from large corpora; SOTA on STS/MTEB, torch-only via to_batches(format=''torch''). Requires torch; inference-only (fit not in CADW).'
+    purpose: 'Reimers & Gurevych 2019 - siamese BERT fine-tuned contrastively to produce
+      sentence embeddings directly. Inductive bias: contextual, order-aware semantics
+      from large corpora; SOTA on STS/MTEB, torch-only via to_batches(format=''torch'').
+      Requires torch; inference-only (fit not in CADW).'
     real_life_examples:
     - Semantic search / RAG retrieval
     - Duplicate question detection
@@ -404,7 +457,8 @@ subtypes:
       n_datasets: null
       metric: main_score
       value: null
-      note: 'fetch_ok_no_number: MTEB Space HTML fetched 2026-10-24 but the table is client-side rendered; no per-model number extractable'
+      note: 'fetch_ok_no_number: MTEB Space HTML fetched 2026-10-24 but the table
+        is client-side rendered; no per-model number extractable'
     - benchmark: STS-B
       benchmark_url: https://huggingface.co/datasets/sentence-transformers/stsb
       algorithm: Sentence-BERT (Reimers & Gurevych 2019)
@@ -415,7 +469,8 @@ subtypes:
       n_datasets: null
       metric: spearman_cosine
       value: null
-      note: 'no_public_benchmark: STS-B GLUE LB not fetchable; S-BERT paper reports STS-B dev Spearman but that is a paper number, not a live LB row'
+      note: 'no_public_benchmark: STS-B GLUE LB not fetchable; S-BERT paper reports
+        STS-B dev Spearman but that is a paper number, not a live LB row'
   - name: LDA_embedding
     tier: baseline
     depends_on:
@@ -448,18 +503,22 @@ subtypes:
       value: null
       note: 'no_public_benchmark: LDA embedding quality = downstream proxy'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Topic posterior from LDA as probabilistic text embedding (canonical topic-feature)... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Topic posterior from LDA as
+      probabilistic text embedding (canonical topic-feature)... Pattern chosen on
+      implementation (ROADMAP §OOC by primitive).'
   metrics:
   - name: spearman_cosine
     combination: anchor
     direction: higher
     responsibility: Rank correlation between cosine similarity and human similarity.
-    special: Only comparable on the same STS split; unsupervised and fine-tuned embeddings are NOT comparable.
+    special: Only comparable on the same STS split; unsupervised and fine-tuned embeddings
+      are NOT comparable.
   - name: nDCG_at_10
     combination: diagnostic
     direction: higher
     responsibility: Retrieval quality in MTEB task families.
-    special: MTEB aggregates heterogeneous tasks; report per-family, never as one scalar.
+    special: MTEB aggregates heterogeneous tasks; report per-family, never as one
+      scalar.
   - name: fit_time_s
     combination: diagnostic
     direction: lower
@@ -476,10 +535,12 @@ subtypes:
     models:
     - LSA_TFIDF_SVD
     max_per_role: 1
-    note: Only CADW-verified representation model here; concatenating with a PLM embedding requires to_batches(format='torch') and is out of scope for native CADW.
+    note: Only CADW-verified representation model here; concatenating with a PLM embedding
+      requires to_batches(format='torch') and is out of scope for native CADW.
 - id: J3
   name: Topic modeling
-  description: Discover latent topics in a document collection; infer per-document mixtures.
+  description: Discover latent topics in a document collection; infer per-document
+    mixtures.
   real_life:
   - Editorial topic tagging
   - Corpus exploration
@@ -490,7 +551,8 @@ subtypes:
     metrics:
     - perplexity
     - coherence_c_v
-    note: 20NG is the standard corpus; there is NO live public leaderboard for topic-model coherence or perplexity.
+    note: 20NG is the standard corpus; there is NO live public leaderboard for topic-model
+      coherence or perplexity.
   - name: cadw_internal
     url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
     metrics:
@@ -503,21 +565,25 @@ subtypes:
   - name: LDA
     tier: baseline
     tier_level: tier1_core
-    ram_formula: k * d * f64 + d * list_ptr_bytes + d * py_str_overhead_bytes + d * avg_word_len + d * dict_entry_bytes + 512
+    ram_formula: k * d * f64 + d * list_ptr_bytes + d * py_str_overhead_bytes + d
+      * avg_word_len + d * dict_entry_bytes + 512
     formula_evidence:
       components: lda.py -- LdaModel.components_ = (K, V) f64 = k*d*f64
       vocab_ptr: lda.py -- vocab_ = list[str], V entries = d*list_ptr_bytes
-      vocab_str: 'lda.py -- each str: py_str_overhead_bytes + avg_word_len (upper bound 24)'
+      vocab_str: 'lda.py -- each str: py_str_overhead_bytes + avg_word_len (upper
+        bound 24)'
       index_dict: lda.py -- _index = dict[str, int], V entries = d*dict_entry_bytes
       header: lda.py -- params_ dict + fitted_ + Python object header = 512
-    min_ram_formula: k * d * f64 + d * list_ptr_bytes + d * py_str_overhead_bytes + d * avg_word_len + d * dict_entry_bytes + 512
+    min_ram_formula: k * d * f64 + d * list_ptr_bytes + d * py_str_overhead_bytes
+      + d * avg_word_len + d * dict_entry_bytes + 512
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact vs formula (k, V) parametrized'
       state_independent_of_n: 'test_state_independent_of_n: state(n=2k) == state(n=10k)'
-      formula_sanity: 'test_formula_small_scale: predicted/measured in [0.5, 2.0] (baseline RSS 5MB included)'
+      formula_sanity: 'test_formula_small_scale: predicted/measured in [0.5, 2.0]
+        (baseline RSS 5MB included)'
       ooc: 'test_ooc_fixed_batch: peak ratio < 2.5 (n=2k vs 20k)'
       tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via _FakeMB'
       cells_passed: 5/5
@@ -528,7 +594,10 @@ subtypes:
     roles:
     - probabilistic
     - representation
-    purpose: 'Blei 2003 - latent Dirichlet allocation: each document is a mixture of K topics, each topic a distribution over words. Inductive bias: exchangeable bag-of-words with Dirichlet priors - interpretable, but ignores word order and struggles on short texts.'
+    purpose: 'Blei 2003 - latent Dirichlet allocation: each document is a mixture
+      of K topics, each topic a distribution over words. Inductive bias: exchangeable
+      bag-of-words with Dirichlet priors - interpretable, but ignores word order and
+      struggles on short texts.'
     real_life_examples:
     - Editorial topic tagging
     - Corpus exploration on 20NG
@@ -549,7 +618,8 @@ subtypes:
       n_datasets: null
       metric: perplexity
       value: null
-      note: 'no_public_benchmark: 20NG has no live public perplexity/coherence leaderboard; per-paper numbers use different vocab/preprocessing'
+      note: 'no_public_benchmark: 20NG has no live public perplexity/coherence leaderboard;
+        per-paper numbers use different vocab/preprocessing'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/lda.json
       algorithm: cadw.ml.lda
@@ -561,7 +631,8 @@ subtypes:
       metric: perplexity
       value: 4.131
       std: 0.0005
-      note: 'CADW-native: perplexity=4.130/4.131/4.131 @n=2k/10k/50k, k=3 (scripts/bench_lda.py, .pingis/benches/lda.json); synthetic corpus; std=half-range.'
+      note: 'CADW-native: perplexity=4.130/4.131/4.131 @n=2k/10k/50k, k=3 (scripts/bench_lda.py,
+        .pingis/benches/lda.json); synthetic corpus; std=half-range.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/lda.json
       algorithm: cadw.ml.lda
@@ -573,7 +644,8 @@ subtypes:
       metric: fit_time_s
       value: 102.892
       std: 49.2
-      note: 'CADW-native: fit_s=4.491/21.382/102.892 @n=2k/10k/50k (scripts/bench_lda.py, .pingis/benches/lda.json); std=half-range; hardware-specific.'
+      note: 'CADW-native: fit_s=4.491/21.382/102.892 @n=2k/10k/50k (scripts/bench_lda.py,
+        .pingis/benches/lda.json); std=half-range; hardware-specific.'
     cadw_module: cadw.ml.lda
     cadw_function: fit_lda
     input_api: df
@@ -590,13 +662,16 @@ subtypes:
     bounded_state: true
     n_scalability: constant
     streaming_strategy:
-      fit: 'v0.9.87-P5a-fix-lda-a: sparse CSR E-step per batch; M-step scatter-add to sstats (K×V param).'
+      fit: 'v0.9.87-P5a-fix-lda-a: sparse CSR E-step per batch; M-step scatter-add
+        to sstats (K×V param).'
       predict: per-batch sparse E-step gamma.
     primitive_reuse:
+    - hash_shuffle
     - reduce
     - spill_dir
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1, avg_word_len:1; independent of n. Module: cadw.ml.lda.'
+    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1, avg_word_len:1; independent
+      of n. Module: cadw.ml.lda.'
   - name: NMF
     cadw_function: fit_nmf
     cadw_module: cadw.ml.nmf
@@ -608,7 +683,8 @@ subtypes:
       vocab_size: 1
     state_class: O(model)
     state_type: iterative
-    streaming_strategy: 'fit: multi-pass streaming; per-batch mini-batch mu updates H.
+    streaming_strategy: 'fit: multi-pass streaming; per-batch mini-batch mu updates
+      H.
 
       State H is (k, V) — bounded by user params, independent of n.
 
@@ -619,11 +695,13 @@ subtypes:
     - reduce
     fit_batched: true
     predict_batched: false
-    ram_formula: k * vocab_size * f64 + 128 + batch * vocab_size * f64 + 4 * batch * row_size
+    ram_formula: k * vocab_size * f64 + 128 + batch * vocab_size * f64 + 4 * batch
+      * row_size
     formula_evidence:
       H: 'cadw/ml/nmf.py -- NMFModel.components_: np.ndarray[k, V] float64'
       header: 'cadw/ml/nmf.py -- NMFModel.state_nbytes(): +128'
-      dense_X: 'cadw/ml/nmf.py -- _coo_to_dense: np.zeros((n_docs, V)); n_docs <= batch'
+      dense_X: 'cadw/ml/nmf.py -- _coo_to_dense: np.zeros((n_docs, V)); n_docs <=
+        batch'
       arrow: 'cadw/ml/nmf.py -- batch read: 3 x i64 (doc,term,cnt) + mask'
     min_ram_formula: k * vocab_size * f64 + 128 + 1 * vocab_size * f64 + 4 * 1 * row_size
     min_ram_evidence:
@@ -636,7 +714,8 @@ subtypes:
       ooc: 'test_ooc_batch_fixed: median-of-3 per n (DEC-034)'
       guard: 'test_guard_refuses_at_tight: V=50k + 0.1 MB -> MemoryLimitExceeded'
       correctness: test_transform_batches_shape_and_nonneg + test_reconstruction_error_small
-      note: 'CW-3 batch coef skipped: transient b*V*f64 dominates row_size Arrow term at any realistic V. Formula uses conservative 4.0 arrow coef.'
+      note: 'CW-3 batch coef skipped: transient b*V*f64 dominates row_size Arrow term
+        at any realistic V. Formula uses conservative 4.0 arrow coef.'
       cells_passed: N/A (component-wise)
       runtime_sec: ~5
     tier: sota
@@ -648,7 +727,10 @@ subtypes:
       status: verified
     roles:
     - representation
-    purpose: 'Lee & Seung 1999 - non-negative matrix factorization of the doc-term matrix. Inductive bias: additive parts-based topics with sparsity enforced by non-negativity; no probabilistic likelihood, so perplexity is undefined. Reference impl in .pingis/impl/J/nmf.py (smoke 9/9, REPORT.md §6).'
+    purpose: 'Lee & Seung 1999 - non-negative matrix factorization of the doc-term
+      matrix. Inductive bias: additive parts-based topics with sparsity enforced by
+      non-negativity; no probabilistic likelihood, so perplexity is undefined. Reference
+      impl in .pingis/impl/J/nmf.py (smoke 9/9, REPORT.md §6).'
     real_life_examples:
     - Parts-based topic discovery
     - Topic tagging with sparse vocabularies
@@ -668,9 +750,11 @@ subtypes:
       n_datasets: null
       metric: perplexity
       value: null
-      note: 'no_public_benchmark: NMF has no likelihood/perplexity; 20NG has no live public coherence leaderboard either'
+      note: 'no_public_benchmark: NMF has no likelihood/perplexity; 20NG has no live
+        public coherence leaderboard either'
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state k:1, vocab_size:1; independent of n. Module: cadw.ml.nmf.'
+    ooc_strategy: 'Pattern #1 batch-layer. state k:1, vocab_size:1; independent of
+      n. Module: cadw.ml.nmf.'
   - name: Top2Vec
     tier: sota
     depends_on: []
@@ -680,7 +764,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - nonlinear_interactions
-    purpose: 'Top2Vec (Angelov 2020): joint doc+word embedding then nonlinear density clusters of topics.'
+    purpose: 'Top2Vec (Angelov 2020): joint doc+word embedding then nonlinear density
+      clusters of topics.'
     real_life_examples:
     - Dynamic topic discovery
     - Thematic clustering of docs
@@ -703,8 +788,10 @@ subtypes:
   - name: perplexity
     combination: anchor
     direction: lower
-    responsibility: Held-out per-word perplexity; canonical probabilistic topic-model fit.
-    special: Only defined for probabilistic models (LDA, not NMF/BERTopic). Vocab and preprocessing change the number - compare only within the same pipeline.
+    responsibility: Held-out per-word perplexity; canonical probabilistic topic-model
+      fit.
+    special: Only defined for probabilistic models (LDA, not NMF/BERTopic). Vocab
+      and preprocessing change the number - compare only within the same pipeline.
   - name: coherence_c_v
     combination: diagnostic
     direction: higher
@@ -721,4 +808,5 @@ subtypes:
     models:
     - LDA
     max_per_role: 1
-    note: Only CADW-verified topic model; NMF and BERTopic are reference-only until implemented, so they are excluded from ensembles.
+    note: Only CADW-verified topic model; NMF and BERTopic are reference-only until
+      implemented, so they are excluded from ensembles.

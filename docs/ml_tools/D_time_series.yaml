@@ -1,14 +1,3 @@
-# D — Time Series
-# D1 univariate forecast, D2 multivariate forecast, D3.1 point anomaly,
-# D3.2 change-point, D3.3 shape anomaly, D4 classification, D5 changepoint
-# (alias of D3.2).
-#
-# v0.9.44a-fix1: D1 ensemble uses SARIMA+GBDT (both verified) with
-# max_per_role=2 (both expose temporal_dynamics); D3.3 and D5 got a
-# baseline card; MatrixProfile_discord roles narrowed to [local_structure].
-# Comments beyond this header were dropped by the yaml round-trip and
-# will be restored in v0.9.44b.
-
 section: D
 name: Time Series
 subtypes:
@@ -55,7 +44,8 @@ subtypes:
     bounded_state: true
     n_scalability: constant
     streaming_strategy:
-      fit: Streaming batches via _iter_target_batches; O(batch + period) RAM; tail deque + drift_sum accumulation
+      fit: Streaming batches via _iter_target_batches; O(batch + period) RAM; tail
+        deque + drift_sum accumulation
       predict: closed-form extrapolation; O(steps) RAM
     primitive_reuse:
     - reduce
@@ -88,7 +78,8 @@ subtypes:
       note: naive2 M4 benchmark [legacy v0.9.44, migrated v0.9.50]
     transient_factor: 1.0
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state period:1; independent of n. Module: cadw.ts.models.'
+    ooc_strategy: 'Pattern #1 batch-layer. state period:1; independent of n. Module:
+      cadw.ts.models.'
   - name: ETS
     cadw_module: cadw.ts.ets
     cadw_function: ETSForecaster
@@ -112,7 +103,9 @@ subtypes:
       guard_refuse: 'test_guard_refuses_at_domain_bound: n=500k + 2 MB -> MemoryLimitExceeded'
       cells_passed: 3/3
       runtime_sec: ~2
-      fit_transient_note: 'params=''auto'' (default for AutoETS): AICc config enumeration needs full y (_extract_series + _recompute_in_sample), O(n) transient. params=''manual'': O(W_eff) via _collect_last_w.'
+      fit_transient_note: 'params=''auto'' (default for AutoETS): AICc config enumeration
+        needs full y (_extract_series + _recompute_in_sample), O(n) transient. params=''manual'':
+        O(W_eff) via _collect_last_w.'
     bounded_state_dims:
       seasonal_period: 1
     state_class: O(model)
@@ -126,7 +119,8 @@ subtypes:
       applies_to: params=manual
     n_scalability: linear
     streaming_strategy:
-      fit: batched extract_series (O(batch) streaming) + full-series fit. Nelder-Mead grid transient.
+      fit: batched extract_series (O(batch) streaming) + full-series fit. Nelder-Mead
+        grid transient.
       predict: closed-form extrapolation; O(1) RAM.
     primitive_reuse:
     - reduce
@@ -138,7 +132,10 @@ subtypes:
     roles:
     - temporal_dynamics
     - probabilistic
-    purpose: 'Holt-Winters exponential smoothing (additive-error, additive/multiplicative seasonality, damped trend). Classical decomposition init + bounded Nelder-Mead grid search over (alpha, beta, gamma, phi); analytic Gaussian prediction intervals. Reference: Hyndman et al. 2002.'
+    purpose: 'Holt-Winters exponential smoothing (additive-error, additive/multiplicative
+      seasonality, damped trend). Classical decomposition init + bounded Nelder-Mead
+      grid search over (alpha, beta, gamma, phi); analytic Gaussian prediction intervals.
+      Reference: Hyndman et al. 2002.'
     real_life_examples:
     - Inventory replenishment
     - Retail demand forecast
@@ -172,7 +169,10 @@ subtypes:
       metric: fit_time_s
       value: 17.153
       std: null
-      note: 'CADW-native: fit_predict_s=0.18/1.74/17.15 @n=500/5k/50k (seasonal_period=12; scripts/bench_ets.py, .pingis/benches/ets.json). Residual sigma=0.61/0.54/0.52. Peak RSS 4.9/0.1/1.4 MB. Hardware-specific; NOT comparable to external LB. Range 1000x across n - O(n * grid_size) fit; no cross-n comparable fit_time.'
+      note: 'CADW-native: fit_predict_s=0.18/1.74/17.15 @n=500/5k/50k (seasonal_period=12;
+        scripts/bench_ets.py, .pingis/benches/ets.json). Residual sigma=0.61/0.54/0.52.
+        Peak RSS 4.9/0.1/1.4 MB. Hardware-specific; NOT comparable to external LB.
+        Range 1000x across n - O(n * grid_size) fit; no cross-n comparable fit_time.'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: none
@@ -193,7 +193,8 @@ subtypes:
     - peak_rss_mb
     transient_factor: 1.0
     ooc_status: achieved
-    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation loss: HW/initial_seasonal on last W_eff (bit-identical n<=W_eff).'
+    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation
+      loss: HW/initial_seasonal on last W_eff (bit-identical n<=W_eff).'
   - name: AutoETS
     cadw_module: cadw.ts.auto_ets
     cadw_function: AutoETSForecaster
@@ -217,7 +218,9 @@ subtypes:
       guard_refuse: 'test_guard_refuses_at_domain_bound: n=500k + 2 MB -> MemoryLimitExceeded'
       cells_passed: 3/3
       runtime_sec: ~2
-      fit_transient_note: 'params=''auto'' (default for AutoETS): AICc config enumeration needs full y (_extract_series + _recompute_in_sample), O(n) transient. params=''manual'': O(W_eff) via _collect_last_w.'
+      fit_transient_note: 'params=''auto'' (default for AutoETS): AICc config enumeration
+        needs full y (_extract_series + _recompute_in_sample), O(n) transient. params=''manual'':
+        O(W_eff) via _collect_last_w.'
     bounded_state_dims:
       seasonal_period: 1
     state_class: O(model)
@@ -231,7 +234,8 @@ subtypes:
       applies_to: params=manual
     n_scalability: linear
     streaming_strategy:
-      fit: batched extract_series (O(batch) streaming) + full-series fit. up to 9 sequential ETS fits.
+      fit: batched extract_series (O(batch) streaming) + full-series fit. up to 9
+        sequential ETS fits.
       predict: closed-form extrapolation; O(1) RAM.
     primitive_reuse:
     - reduce
@@ -243,7 +247,11 @@ subtypes:
     roles:
     - temporal_dynamics
     - probabilistic
-    purpose: 'AutoETS: AICc-selected ETS. Evaluates up to 9 configurations (trend N/A/Ad x season N/A/M), skips invalid combos (n<2s for seasonal; y<=0 for multiplicative), picks minimum AICc = n*ln(SSE/n) + 2k + 2k(k+1)/(n-k-1) with k = sigma+alpha+[beta]+ [gamma]+[phi]. Falls back to NaiveForecaster(last) if no config fits. Wraps ETSForecaster; same prediction interval logic.'
+    purpose: 'AutoETS: AICc-selected ETS. Evaluates up to 9 configurations (trend
+      N/A/Ad x season N/A/M), skips invalid combos (n<2s for seasonal; y<=0 for multiplicative),
+      picks minimum AICc = n*ln(SSE/n) + 2k + 2k(k+1)/(n-k-1) with k = sigma+alpha+[beta]+
+      [gamma]+[phi]. Falls back to NaiveForecaster(last) if no config fits. Wraps
+      ETSForecaster; same prediction interval logic.'
     real_life_examples:
     - Automatic retail demand forecast (no manual model selection)
     - Batch forecasting where ETS configuration varies per series
@@ -264,7 +272,11 @@ subtypes:
       metric: mase
       value: 0.4998
       std: null
-      note: 'CADW-native: MASE=0.4998 on synthetic_seasonal_linear (n=500, seasonal_period=12); 9 configs evaluated, selected ETS(A,A,N) (trend dominates seasonal in this DGP); fit_time 44.1s. WARNING: 44s fit time is slow for n=500 — grid search is O(9 configs * 600 evals * n) Python loop. Backlog item "AutoETS grid search optimization" tracks vectorization / coordinate-descent fix.'
+      note: 'CADW-native: MASE=0.4998 on synthetic_seasonal_linear (n=500, seasonal_period=12);
+        9 configs evaluated, selected ETS(A,A,N) (trend dominates seasonal in this
+        DGP); fit_time 44.1s. WARNING: 44s fit time is slow for n=500 — grid search
+        is O(9 configs * 600 evals * n) Python loop. Backlog item "AutoETS grid search
+        optimization" tracks vectorization / coordinate-descent fix.'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: none
@@ -284,9 +296,11 @@ subtypes:
     - fit_time_s
     - peak_rss_mb
     transient_factor: 1.0
-    notes: DEPRECATED v0.9.190 - alias for ETSForecaster(params='auto'). Functionally equivalent (shim); ETS card is canonical. Removed in v1.0.0.
+    notes: DEPRECATED v0.9.190 - alias for ETSForecaster(params='auto'). Functionally
+      equivalent (shim); ETS card is canonical. Removed in v1.0.0.
     ooc_status: achieved
-    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation loss: best ETS candidate fitted on last W_eff (bit-identical n<=W_eff).'
+    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation
+      loss: best ETS candidate fitted on last W_eff (bit-identical n<=W_eff).'
   - name: Theta
     cadw_module: cadw.ts.theta
     cadw_function: ThetaForecaster
@@ -323,7 +337,8 @@ subtypes:
       applies_to: params=manual
     n_scalability: linear
     streaming_strategy:
-      fit: batched extract_series (O(batch) streaming) + full-series fit. STL decompose + SES transient.
+      fit: batched extract_series (O(batch) streaming) + full-series fit. STL decompose
+        + SES transient.
       predict: closed-form extrapolation; O(1) RAM.
     primitive_reuse:
     - reduce
@@ -335,7 +350,14 @@ subtypes:
     roles:
     - temporal_dynamics
     - probabilistic
-    purpose: 'Theta method (STM variant): STL decomposition -> OLS theta_0 (trend) + SES theta_2 (curvature) -> 0.5/0.5 combine -> reseasonalize. Capability flags: handles_trend=True, handles_seasonality=True. KNOWN LIMITATION: STM underperforms on trend-dominated series (MASE 1.4 vs AutoETS 0.5 on synthetic trend=0.3,season_amp=3) — SES on theta_2 lags behind trend by (1-alpha)/alpha*slope per step; STL fixes decomposition leak but not SES lag. This is the STM baseline; OTM variant (weight optimisation) in backlog. Use for M3-like series where seasonality dominates trend.'
+    purpose: 'Theta method (STM variant): STL decomposition -> OLS theta_0 (trend)
+      + SES theta_2 (curvature) -> 0.5/0.5 combine -> reseasonalize. Capability flags:
+      handles_trend=True, handles_seasonality=True. KNOWN LIMITATION: STM underperforms
+      on trend-dominated series (MASE 1.4 vs AutoETS 0.5 on synthetic trend=0.3,season_amp=3)
+      — SES on theta_2 lags behind trend by (1-alpha)/alpha*slope per step; STL fixes
+      decomposition leak but not SES lag. This is the STM baseline; OTM variant (weight
+      optimisation) in backlog. Use for M3-like series where seasonality dominates
+      trend.'
     real_life_examples:
     - M3-competition-style seasonal demand
     - Fast baseline for univariate forecast
@@ -355,7 +377,11 @@ subtypes:
       metric: fit_time_s
       value: 0.981
       std: null
-      note: 'CADW-native: fit_predict_s=0.012/0.103/0.981 @n=1k/10k/100k (seasonal_period=12; scripts/bench_theta.py; .pingis/benches/theta.json). alpha=0.65 stable across n; sigma 0.677/0.674/0.680. Peak RSS 4.9/0.6/6.1 MB. Hardware-specific; NOT comparable to external LB. ~40x faster than AutoETS on same DGP (single alpha grid vs 600-eval grid).'
+      note: 'CADW-native: fit_predict_s=0.012/0.103/0.981 @n=1k/10k/100k (seasonal_period=12;
+        scripts/bench_theta.py; .pingis/benches/theta.json). alpha=0.65 stable across
+        n; sigma 0.677/0.674/0.680. Peak RSS 4.9/0.6/6.1 MB. Hardware-specific; NOT
+        comparable to external LB. ~40x faster than AutoETS on same DGP (single alpha
+        grid vs 600-eval grid).'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: none
@@ -376,7 +402,8 @@ subtypes:
     - peak_rss_mb
     transient_factor: 1.0
     ooc_status: achieved
-    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation loss: STL + Theta fit on last W_eff (bit-identical n<=W_eff).'
+    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation
+      loss: STL + Theta fit on last W_eff (bit-identical n<=W_eff).'
   - name: AutoTheta
     cadw_module: cadw.ts.auto_theta
     cadw_function: AutoThetaForecaster
@@ -399,20 +426,28 @@ subtypes:
       guard_refuse: 'test_guard_refuses_at_domain_bound: n=500k + 2 MB -> MemoryLimitExceeded'
       cells_passed: 3/3
       runtime_sec: ~2
-      fit_transient_note: CV fits each candidate on train_df; _MultiplicativeWrapper streaming since v0.9.193 (no self.y_); CV holdout needs full y (O(n) transient). Merge to Theta(params=auto) v0.9.194 inherits.
+      fit_transient_note: CV fits each candidate on train_df; _MultiplicativeWrapper
+        streaming since v0.9.193 (no self.y_); CV holdout needs full y (O(n) transient).
+        Merge to Theta(params=auto) v0.9.194 inherits.
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: 'CV-selection over STM/OTM × additive/multiplicative; CV needs full y for holdout split (O(n) transient). _MultiplicativeWrapper refactored v0.9.193: streaming log-transform, no self.y_ persistent. Inner Theta/OTM uses max_window (v0.9.191). Merge to ThetaForecaster(params=''auto'') in v0.9.194 inherits CV transient (honest linear).'
+      reason: 'CV-selection over STM/OTM × additive/multiplicative; CV needs full
+        y for holdout split (O(n) transient). _MultiplicativeWrapper refactored v0.9.193:
+        streaming log-transform, no self.y_ persistent. Inner Theta/OTM uses max_window
+        (v0.9.191). Merge to ThetaForecaster(params=''auto'') in v0.9.194 inherits
+        CV transient (honest linear).'
     state_class: O(n)
     bounded_state_dims:
       seasonal_period: 1
     state_type: aggregation
     bounded_state: true
     n_scalability: linear
-    tier1_core_exception: Single-series TS; CV folds sequential. Guard refuses at state_limit. bounded_by_domain n<=1e6.
+    tier1_core_exception: Single-series TS; CV folds sequential. Guard refuses at
+      state_limit. bounded_by_domain n<=1e6.
     streaming_strategy:
-      fit: batched extract_series (O(batch) streaming) + full-series fit. CV folds sequential.
+      fit: batched extract_series (O(batch) streaming) + full-series fit. CV folds
+        sequential.
       predict: closed-form extrapolation; O(1) RAM.
     primitive_reuse:
     - reduce
@@ -424,7 +459,12 @@ subtypes:
     roles:
     - temporal_dynamics
     - probabilistic
-    purpose: 'AutoTheta: CV-selected STM vs OTM. Evaluates 4 candidates (STM/OTM x additive/multiplicative); holdout MASE selection; refits winner on full series. STM = fixed w2=0.5; OTM = weight-optimized (w2, alpha). Additive via STL (y=T+S+R); multiplicative via log-transform + additive STL. Skips multiplicative when y<=0. Never worse than best-of-{STM,OTM} on validation by construction. SOTA-class classical forecaster.'
+    purpose: 'AutoTheta: CV-selected STM vs OTM. Evaluates 4 candidates (STM/OTM x
+      additive/multiplicative); holdout MASE selection; refits winner on full series.
+      STM = fixed w2=0.5; OTM = weight-optimized (w2, alpha). Additive via STL (y=T+S+R);
+      multiplicative via log-transform + additive STL. Skips multiplicative when y<=0.
+      Never worse than best-of-{STM,OTM} on validation by construction. SOTA-class
+      classical forecaster.'
     real_life_examples:
     - Automatic forecasting without manual STM/OTM choice
     - Batch demand forecast with mixed trend/seasonality
@@ -445,7 +485,11 @@ subtypes:
       metric: mase
       value: 0.2093
       std: null
-      note: 'CADW-native: M3-like MASE=0.209 (selected OTM_additive; beats AutoETS 0.276 by 24%, AutoTheta 1.4s vs AutoETS 38.6s); trend-dominated MASE=0.296 (selected OTM; beats STM 0.652 2.2x). HONEST LIMITATION: on M3-like, CV-holdout selected OTM but STM generalized slightly better (0.201 vs 0.209); holdout-selection risk documented. K-fold CV is backlog.'
+      note: 'CADW-native: M3-like MASE=0.209 (selected OTM_additive; beats AutoETS
+        0.276 by 24%, AutoTheta 1.4s vs AutoETS 38.6s); trend-dominated MASE=0.296
+        (selected OTM; beats STM 0.652 2.2x). HONEST LIMITATION: on M3-like, CV-holdout
+        selected OTM but STM generalized slightly better (0.201 vs 0.209); holdout-selection
+        risk documented. K-fold CV is backlog.'
     - benchmark: fev_bench
       benchmark_url: https://github.com/autogluon/fev
       algorithm: statsforecast AutoTheta
@@ -457,7 +501,10 @@ subtypes:
       metric: mase
       value: 1.381
       std: null
-      note: 'fev-bench (anofox-forecast head-to-head, 2025): AutoTheta MASE 1.381 (Nixtla fev auto_theta 1.362) — SOTA-class classical, 1.4% behind Nixtla, 5.9% ahead of AutoETS (1.525). Tier3 export reference value; CADW implementation is a practical OTM/STM hybrid, not exact Nixtla port.'
+      note: 'fev-bench (anofox-forecast head-to-head, 2025): AutoTheta MASE 1.381
+        (Nixtla fev auto_theta 1.362) — SOTA-class classical, 1.4% behind Nixtla,
+        5.9% ahead of AutoETS (1.525). Tier3 export reference value; CADW implementation
+        is a practical OTM/STM hybrid, not exact Nixtla port.'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: none
@@ -477,7 +524,8 @@ subtypes:
     - fit_time_s
     - peak_rss_mb
     transient_factor: 1.0
-    notes: DEPRECATED v0.9.194 - alias for ThetaForecaster(params='auto'). Functionally equivalent (shim); Theta card is canonical. Removed in v1.0.0.
+    notes: DEPRECATED v0.9.194 - alias for ThetaForecaster(params='auto'). Functionally
+      equivalent (shim); Theta card is canonical. Removed in v1.0.0.
     bounded_by_window:
       axis: n
       window_param: max_window
@@ -485,8 +533,11 @@ subtypes:
       truncation_loss: STL + Theta fit on last W_eff (bit-identical n<=W_eff)
       applies_to: params=manual
     ooc_status: achievable
-    ooc_strategy: 'Plan: _ses_fit_hw streaming (P3) + CV on W_eff window. Current: CV needs full y for holdout. Target v0.9.194+.'
-    ooc_alternative: '_ses_fit_hw streaming variant P3 backlog (ROADMAP §Permanent discipline §B, v0.9.189). CV holdout on last W_eff; precedent: ETS/Theta already bounded_by_window (v0.9.192).'
+    ooc_strategy: 'Plan: _ses_fit_hw streaming (P3) + CV on W_eff window. Current:
+      CV needs full y for holdout. Target v0.9.194+.'
+    ooc_alternative: '_ses_fit_hw streaming variant P3 backlog (ROADMAP §Permanent
+      discipline §B, v0.9.189). CV holdout on last W_eff; precedent: ETS/Theta already
+      bounded_by_window (v0.9.192).'
     ooc_target_version: v0.9.194+
   - name: SARIMA
     cadw_module: cadw.ts.models
@@ -503,21 +554,28 @@ subtypes:
       state_s: models.py:1121-1129 -- _seas_last_.nbytes (s*f64)
       coeffs: 4*f64 -- self._ar, self._ma, self._y_mean_, self._sigma2
       header: models.py:1188 -- +256 in state_nbytes()
-      batch_term: 3.5 * batch * row_size -- _extract_series + _collect_last_w use _check(df._memory_guard, ...)
-      released_after_fit: _precompute_predict_state releases _yd (n*f64) and (unless save_y) the full-y buffer; O(n) state is not persistent after fit.
+      batch_term: 3.5 * batch * row_size -- _extract_series + _collect_last_w use
+        _check(df._memory_guard, ...)
+      released_after_fit: _precompute_predict_state releases _yd (n*f64) and (unless
+        save_y) the full-y buffer; O(n) state is not persistent after fit.
     min_ram_formula: 4 * f64 + 3.5 * row_size + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
-      state_check: 'test_state_nbytes_manual_exact: bit-exact (p+q+d+s)*f64+256, parametrized 3 order/n; CW-1'
-      state_ooc: 'test_state_nbytes_constant_in_n: state invariant in n (264 B for order=(1,0,0)); CW-11'
-      approximation: test_manual_max_window_truncates (CW-3); test_bit_identical_windowed_vs_full (CW-4, atol=1e-9)
-      predict: test_predict_out_of_sample_ar1_manual (CW-10, atol=1e-12); test_predict_in_sample_no_df_raises (CW-12); test_predict_in_sample_save_y_legacy (CW-13)
+      state_check: 'test_state_nbytes_manual_exact: bit-exact (p+q+d+s)*f64+256, parametrized
+        3 order/n; CW-1'
+      state_ooc: 'test_state_nbytes_constant_in_n: state invariant in n (264 B for
+        order=(1,0,0)); CW-11'
+      approximation: test_manual_max_window_truncates (CW-3); test_bit_identical_windowed_vs_full
+        (CW-4, atol=1e-9)
+      predict: test_predict_out_of_sample_ar1_manual (CW-10, atol=1e-12); test_predict_in_sample_no_df_raises
+        (CW-12); test_predict_in_sample_save_y_legacy (CW-13)
       state_save_y: test_state_save_y_adds_saved (CW-2, +n*f64)
       cells_passed: 6/6
       runtime_sec: ~3
-      fit_transient_note: 'params=''auto'' (default): AICc grid full y (O(n) transient). params=''manual'': O(W_eff) via _collect_last_w.'
+      fit_transient_note: 'params=''auto'' (default): AICc grid full y (O(n) transient).
+        params=''manual'': O(W_eff) via _collect_last_w.'
     bounded_by_domain: null
     state_class: O(model)
     bounded_state_dims:
@@ -529,7 +587,9 @@ subtypes:
     bounded_state: true
     n_scalability: constant
     streaming_strategy:
-      fit: 'manual: _collect_last_w (O(batch) streaming + W_eff fit). auto: _extract_series full y (O(n) transient for AICc grid). _precompute_predict_state extracts O(model) state, releases _yd / _y_centered_recent_.'
+      fit: 'manual: _collect_last_w (O(batch) streaming + W_eff fit). auto: _extract_series
+        full y (O(n) transient for AICc grid). _precompute_predict_state extracts
+        O(model) state, releases _yd / _y_centered_recent_.'
       predict: '_arma_forecast_short: O(steps) from O(p+q) state.'
     primitive_reuse:
     - reduce
@@ -568,7 +628,8 @@ subtypes:
     bounded_by_window: null
     migration_target: null
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state p:1, q:1, d:1, s:1; independent of n. Module: cadw.ts.models.'
+    ooc_strategy: 'Pattern #1 batch-layer. state p:1, q:1, d:1, s:1; independent of
+      n. Module: cadw.ts.models.'
   - name: GBDTForecaster
     cadw_module: cadw.ts.models
     cadw_function: GBDTForecaster
@@ -576,21 +637,26 @@ subtypes:
     fit_batched: true
     predict_batched: false
     depends_on: []
-    ram_formula: n * d * f64 + n * f64 + n * f64 + n_horizons * n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 256
+    ram_formula: n * d * f64 + n * f64 + n * f64 + n_horizons * n_estimators * (2**(max_depth+1)
+      - 1) * 500 + 2 * d * f64 + 256
     formula_evidence:
-      trees: cadw.ts.models:_NumpyReg (GBDTRegressor per horizon) -- state_nbytes per tree _deep_nbytes
+      trees: cadw.ts.models:_NumpyReg (GBDTRegressor per horizon) -- state_nbytes
+        per tree _deep_nbytes
       forecaster: cadw.ts.models:GBDTForecaster.state_nbytes -- sum over self._models
       header: cadw.ts.models:GBDTForecaster.state_nbytes -- +256
-    min_ram_formula: n * d * f64 + n * f64 + n * f64 + n_horizons * n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 256
+    min_ram_formula: n * d * f64 + n * f64 + n * f64 + n_horizons * n_estimators *
+      (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_within_upper_bound: actual ∈ [0.20, 1.0] of upper_bound'
       state_ooc: 'test_state_independent_of_n: n=500 vs n=5000 -> ratio <=3.0'
-      lazy: 'test_state_zero_before_predict_horizons_none: Lazy: state=0 until predict() or fit(horizons=N).'
+      lazy: 'test_state_zero_before_predict_horizons_none: Lazy: state=0 until predict()
+        or fit(horizons=N).'
       eager: 'test_state_after_eager_fit: horizons=3 -> state>0'
-      guard_refuse: 'test_guard_refuses_during_fit: n=200 + horizons=20 + 0.001 MB -> MemoryLimitExceeded'
+      guard_refuse: 'test_guard_refuses_during_fit: n=200 + horizons=20 + 0.001 MB
+        -> MemoryLimitExceeded'
       cells_passed: 3/3
       runtime_sec: ~4
     bounded_state: false
@@ -603,14 +669,20 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 100000
-      reason: 'S1 audit: state includes _X (n×d f64) + _y (n) + _idx (n) for deferred horizon training; n=1e5 × d=4 ≈ 4 MB.'
+      reason: 'S1 audit: state includes _X (n×d f64) + _y (n) + _idx (n) for deferred
+        horizon training; n=1e5 × d=4 ≈ 4 MB.'
     state_class: O(model)
     state_type: iterative
     n_scalability: linear
-    tier1_core_exception: 'Tree-ensemble state bounded by {n_estimators: 1, max_depth: 1, n_horizons: 1, d: 1}; per-horizon training: lag matrix build (n, d) + GBDT per-tree hist reduce. n-independent.'
+    tier1_core_exception: 'Tree-ensemble state bounded by {n_estimators: 1, max_depth:
+      1, n_horizons: 1, d: 1}; per-horizon training: lag matrix build (n, d) + GBDT
+      per-tree hist reduce. n-independent.'
     streaming_strategy:
-      fit: 'extract_series (O(batch)) -> lag matrix build. Per-horizon GBDT: per-tree Reduce on histograms. per-horizon training: lag matrix build (n, d) + GBDT per-tree hist reduce.'
-      predict: per-horizon single-row tail_features -> GBDT descend; O(steps × trees). Full _extract_series at fit-time only.
+      fit: 'extract_series (O(batch)) -> lag matrix build. Per-horizon GBDT: per-tree
+        Reduce on histograms. per-horizon training: lag matrix build (n, d) + GBDT
+        per-tree hist reduce.'
+      predict: per-horizon single-row tail_features -> GBDT descend; O(steps × trees).
+        Full _extract_series at fit-time only.
     primitive_reuse:
     - reduce
     tier: sota
@@ -620,7 +692,11 @@ subtypes:
       status: verified
     roles:
     - nonlinear_interactions
-    purpose: 'GBDT on lag features; SOTA on heterogeneous M4/M5-type series. v0.9.76c: role temporal_dynamics removed — GBDTForecaster captures nonlinear_interactions in lag-feature space; temporal structure is implicit in lag features, not a native temporal_dynamics model (SARIMA/AutoETS are the temporal_dynamics representatives). Enables 3-role ensemble in D1.'
+    purpose: 'GBDT on lag features; SOTA on heterogeneous M4/M5-type series. v0.9.76c:
+      role temporal_dynamics removed — GBDTForecaster captures nonlinear_interactions
+      in lag-feature space; temporal structure is implicit in lag features, not a
+      native temporal_dynamics model (SARIMA/AutoETS are the temporal_dynamics representatives).
+      Enables 3-role ensemble in D1.'
     real_life_examples:
     - Retail SKU forecast
     config:
@@ -641,13 +717,24 @@ subtypes:
       note: '[legacy v0.9.44, migrated v0.9.50]'
     transient_factor: 1.0
     ooc_status: debt
-    ooc_strategy: 'Plan: Round-by-round SpillArray: grad/hess/pred to SpillDir memmap (precedent LambdaMART v0.9.87-P2b-full-... Target: v0.9.180+. Current bound: S1 audit: state includes _X (n×d f64) + _y (n) + _idx (n) for deferred horizon t. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent intrinsic for current gbdt: partial memmap (v0.9.172, DEC-065) leaks dirty pages to RSS at ~20-24 B/row; true OOC requires posix_fadvise/direct I/O refactor (deferred DEC-065 v0.9.173+). Multiclass additionally has cur_leaf_c = np.zeros(n_total) (gbdt.py:127) unmemmapped.
-      
-      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47). Promote target v0.9.222-224 (tests + wire + CW).
-      
+    ooc_strategy: 'Plan: Round-by-round SpillArray: grad/hess/pred to SpillDir memmap
+      (precedent LambdaMART v0.9.87-P2b-full-... Target: v0.9.180+. Current bound:
+      S1 audit: state includes _X (n×d f64) + _y (n) + _idx (n) for deferred horizon
+      t. Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent intrinsic for current gbdt: partial memmap (v0.9.172,
+      DEC-065) leaks dirty pages to RSS at ~20-24 B/row; true OOC requires posix_fadvise/direct
+      I/O refactor (deferred DEC-065 v0.9.173+). Multiclass additionally has cur_leaf_c
+      = np.zeros(n_total) (gbdt.py:127) unmemmapped.
+
+
+      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x
+      at n=50k-200k, verified v0.9.221 P46/P47). Promote target v0.9.222-224 (tests
+      + wire + CW).
+
+
       bounded_by_domain n<=1e5 honest: ~2 MB at 1e5 with 24 B/row.
+
+      '
   - name: EnsembleForecaster
     cadw_module: cadw.ts.ensemble
     cadw_function: EnsembleForecaster
@@ -657,10 +744,14 @@ subtypes:
     depends_on: []
     ram_formula: 5 * n_members * n * f64 + 256
     formula_evidence:
-      pipeline: 'transforms.py:367-378 -- AutoForecastPipeline.state_nbytes: forecaster.state_nbytes() + sum(t.state_nbytes()) + 256'
-      ensemble: 'ensemble.py:319-320 -- EnsembleForecaster.state_nbytes: sum(p.state_nbytes() for p in self._pipelines)'
-      member_bases: models.py:NaiveForecaster.state_nbytes = n*f64+256; theta.py = 2n*f64+256; ets.py = 3n*f64+256
-      stationarizer: 'transforms.py:148-155 -- AutoStationarizer.state_nbytes: tail_regular_ (n*f64) + tail_seasonal_ (n*f64) for seasonal configs'
+      pipeline: 'transforms.py:367-378 -- AutoForecastPipeline.state_nbytes: forecaster.state_nbytes()
+        + sum(t.state_nbytes()) + 256'
+      ensemble: 'ensemble.py:319-320 -- EnsembleForecaster.state_nbytes: sum(p.state_nbytes()
+        for p in self._pipelines)'
+      member_bases: models.py:NaiveForecaster.state_nbytes = n*f64+256; theta.py =
+        2n*f64+256; ets.py = 3n*f64+256
+      stationarizer: 'transforms.py:148-155 -- AutoStationarizer.state_nbytes: tail_regular_
+        (n*f64) + tail_seasonal_ (n*f64) for seasonal configs'
     min_ram_formula: 5 * n_members * n * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
@@ -668,15 +759,20 @@ subtypes:
       verification_mode: bounded_by_domain (DEC-011)
       state_check: 'test_state_positive: state = sum(pipelines.state_nbytes())'
       state_ooc: 'test_state_grows_linearly: n=500 -> 2000 (4x) -> ratio [3.0, 5.5]'
-      members_linear: 'test_state_independent_of_members_count_linear: 2->3 ratio [1.3, 2.2]'
-      guard_refuse: 'test_guard_refuses_at_domain_bound: n=500k + 2 MB -> MemoryLimitExceeded (4 MB > 1 MB)'
-      per_member_bound: 'test_state_per_member_bounded: each pipeline <= 4n*f64+8192 at n=500'
+      members_linear: 'test_state_independent_of_members_count_linear: 2->3 ratio
+        [1.3, 2.2]'
+      guard_refuse: 'test_guard_refuses_at_domain_bound: n=500k + 2 MB -> MemoryLimitExceeded
+        (4 MB > 1 MB)'
+      per_member_bound: 'test_state_per_member_bounded: each pipeline <= 4n*f64+8192
+        at n=500'
       cells_passed: 5/5
       runtime_sec: ~3
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: 'Per-member AutoForecastPipeline: base forecaster (Naive 1n, Theta 2n, ETS 2-3n) + AutoStationarizer (1n) + fitted (1n). Upper bound 5n*f64 per member. n=1e6 × 2 members = 80 MB (fits weak machine).'
+      reason: 'Per-member AutoForecastPipeline: base forecaster (Naive 1n, Theta 2n,
+        ETS 2-3n) + AutoStationarizer (1n) + fitted (1n). Upper bound 5n*f64 per member.
+        n=1e6 × 2 members = 80 MB (fits weak machine).'
     state_class: O(n)
     bounded_state_dims:
       n: 1
@@ -684,10 +780,15 @@ subtypes:
     state_type: aggregation
     bounded_state: false
     n_scalability: linear
-    tier1_core_exception: 'Per-member pipeline: state O(n) via base forecaster + transformers (STL/MSTL/AutoStationarizer) + fitted. Guard refuses at state_limit. bounded_by_domain n<=1e6.'
+    tier1_core_exception: 'Per-member pipeline: state O(n) via base forecaster + transformers
+      (STL/MSTL/AutoStationarizer) + fitted. Guard refuses at state_limit. bounded_by_domain
+      n<=1e6.'
     streaming_strategy:
-      fit: batched extract_series per member; each member pipeline (transform + base forecaster) fits sequentially. Validation split via last val_steps; refit on full n.
-      predict: per-member pipeline predict + inverse_transform; weighted average over n_members. O(steps × n_members × trees).
+      fit: batched extract_series per member; each member pipeline (transform + base
+        forecaster) fits sequentially. Validation split via last val_steps; refit
+        on full n.
+      predict: per-member pipeline predict + inverse_transform; weighted average over
+        n_members. O(steps × n_members × trees).
     primitive_reuse:
     - reduce
     tier: ensemble
@@ -699,7 +800,9 @@ subtypes:
     - temporal_dynamics
     - nonlinear_interactions
     - probabilistic
-    purpose: 'Weighted ensemble of heterogeneous forecasters (ETS/Theta/GBDT/Naive), per-member pipelines. Different inductive biases -> decorrelated errors. v0.9.82 (verified). Weight learning: inverse-MASE on rolling holdout.'
+    purpose: 'Weighted ensemble of heterogeneous forecasters (ETS/Theta/GBDT/Naive),
+      per-member pipelines. Different inductive biases -> decorrelated errors. v0.9.82
+      (verified). Weight learning: inverse-MASE on rolling holdout.'
     real_life_examples:
     - Robust forecasts across regimes
     - Automated model combination
@@ -719,8 +822,11 @@ subtypes:
       value: null
       note: CADW-native ensemble; see .pingis/benches/ensemble.json (v0.9.82).
     ooc_status: achievable
-    ooc_strategy: 'Plan: composite OOC when members OOC (Naive/Theta/ETS). Current: per-member pipeline state O(n). Target v0.9.194+.'
-    ooc_alternative: 'Pass-through composite: base members become windowed when each member is. Deferred until members (Naive/Theta/ETS) are bounded_by_window (v0.9.194+). Per-member state inherited.'
+    ooc_strategy: 'Plan: composite OOC when members OOC (Naive/Theta/ETS). Current:
+      per-member pipeline state O(n). Target v0.9.194+.'
+    ooc_alternative: 'Pass-through composite: base members become windowed when each
+      member is. Deferred until members (Naive/Theta/ETS) are bounded_by_window (v0.9.194+).
+      Per-member state inherited.'
     ooc_target_version: v0.9.194+
   - name: OTMThetaForecaster
     tier: sota
@@ -731,7 +837,8 @@ subtypes:
       status: verified
     roles:
     - temporal_dynamics
-    purpose: 'OTM: optimized theta method (theta=2 fixed, (w2, alpha) optimized by MLE). v0.9.78 (verified). Better than STM on trend-dominated series.'
+    purpose: 'OTM: optimized theta method (theta=2 fixed, (w2, alpha) optimized by
+      MLE). v0.9.78 (verified). Better than STM on trend-dominated series.'
     real_life_examples:
     - Trend-dominated forecast
     - M3/M4-style univariate tasks
@@ -756,13 +863,18 @@ subtypes:
       metric: mase
       value: null
       note: M3 winner family (Makridakis 2000); OTM weights optimized per series.
-    ram_formula: 34 * W_eff * f64 + seasonal_period * f64 + 3.5 * batch * row_size + 256
+    ram_formula: 34 * W_eff * f64 + seasonal_period * f64 + 3.5 * batch * row_size
+      + 256
     formula_evidence:
-      persistent_state: 'otm.py:228-231 state_nbytes: y_.nbytes + fitted_.nbytes + 256 = 2*n*f64 + 256'
-      grid_ses_fits: 'otm.py:153-158 ses_fits = {alpha: _ses(theta_2, alpha)} -- 19 arrays (ALPHA_GRID len 19) of n*f64'
-      theta_transients: otm.py:143-146 x (arange n) + theta_0 (n) + theta_2 (n) = 3*n*f64
+      persistent_state: 'otm.py:228-231 state_nbytes: y_.nbytes + fitted_.nbytes +
+        256 = 2*n*f64 + 256'
+      grid_ses_fits: 'otm.py:153-158 ses_fits = {alpha: _ses(theta_2, alpha)} -- 19
+        arrays (ALPHA_GRID len 19) of n*f64'
+      theta_transients: otm.py:143-146 x (arange n) + theta_0 (n) + theta_2 (n) =
+        3*n*f64
       decompose_transient: otm.py:140-142 stl_decompose seasonal (n*f64) + y_ds (n*f64)
-      fit_ds_iter: otm.py:167 fit_ds (n*f64) + mean((y_ds-fit_ds)**2) diff-tensor (n*f64)
+      fit_ds_iter: otm.py:167 fit_ds (n*f64) + mean((y_ds-fit_ds)**2) diff-tensor
+        (n*f64)
       finalize: otm.py:184-188 fitted (n*f64) + resid (n*f64)
       guard: otm.py:141 check_state(31*n*8 + 256, name='otm.fit') -- matches formula
       header: otm.py:231 +256
@@ -789,13 +901,16 @@ subtypes:
       truncation_loss: STL + OTM grid fit on last W_eff (bit-identical n<=W_eff)
     n_scalability: bounded_by_window
     streaming_strategy:
-      fit: Streaming full-series extraction (batch check_batch); OOC post-fit state O(seasonal_period). y_ + fitted_ = O(n) persistent. Grid search holds 19 SES fitted arrays (19n) + t
+      fit: Streaming full-series extraction (batch check_batch); OOC post-fit state
+        O(seasonal_period). y_ + fitted_ = O(n) persistent. Grid search holds 19 SES
+        fitted arrays (19n) + t
       predict: closed-form theta extrapolation; O(1) RAM.
     primitive_reuse:
     - reduce
     - stl_decompose
     ooc_status: achieved
-    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation loss: STL + OTM grid fit on last W_eff (bit-identical n<=W_eff).'
+    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation
+      loss: STL + OTM grid fit on last W_eff (bit-identical n<=W_eff).'
   - name: TemporalHierarchy
     tier: sota
     tier_level: tier1_core
@@ -806,7 +921,9 @@ subtypes:
     roles:
     - temporal_dynamics
     - calibration
-    purpose: 'Temporal Hierarchical Forecasting: aggregate base series to K temporal levels, fit forecaster per level, reconcile (bottom-up / top-down / optimal-OLS / MinT-WLS). v0.9.89 (verified).'
+    purpose: 'Temporal Hierarchical Forecasting: aggregate base series to K temporal
+      levels, fit forecaster per level, reconcile (bottom-up / top-down / optimal-OLS
+      / MinT-WLS). v0.9.89 (verified).'
     real_life_examples:
     - Multi-level demand forecasting (day/week/month)
     - Hierarchy-consistent forecasts
@@ -834,11 +951,14 @@ subtypes:
     ram_formula: n * (1 + levels) * f64 + levels * 4096 + 256
     formula_evidence:
       y_base: thf.py:239 y_base = y.copy() -- n*f64
-      y_per_level: thf.py:199 y_per_level = [_aggregate(y, m, agg) for m in levels] -- sum(n/m_k)*f64; m_k>=1 so sum<=K (conservative bound)
-      per_level_models: thf.py:200-205 per-level forecaster state; NaiveForecaster no state_nbytes -> 4096 fallback
+      y_per_level: thf.py:199 y_per_level = [_aggregate(y, m, agg) for m in levels]
+        -- sum(n/m_k)*f64; m_k>=1 so sum<=K (conservative bound)
+      per_level_models: thf.py:200-205 per-level forecaster state; NaiveForecaster
+        no state_nbytes -> 4096 fallback
       td_probs: thf.py:224-242 top_down probs (m_top*f64) -- opt-in
       resid_var: thf.py:225-230 per-level residual variance scalars -- K*8 bytes
-      guard: thf.py:182-186 check_state(n*(1+sum1/m_k)*8, name='thf.fit_one') -- cumulative across groups
+      guard: thf.py:182-186 check_state(n*(1+sum1/m_k)*8, name='thf.fit_one') -- cumulative
+        across groups
       formula_bound: sum(1/m_k) <= levels; [1,7,30] exact 1.18n, bound 4n
       header: thf.py:208-209 +256 (implicit)
     min_ram_formula: n * (1 + levels) * f64 + levels * 4096 + 256
@@ -846,8 +966,10 @@ subtypes:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
-      state_check: 'test_state_nbytes_lower_bound: n*8 + n*(1+sum1/m)*8 <= state <= 3x upper (K=3, Naive fallback)'
-      state_ooc: 'test_state_ratio_linear: 4x n -> ~3.4x state (2.5-5.5; 12KB fallback offsets sublinearity)'
+      state_check: 'test_state_nbytes_lower_bound: n*8 + n*(1+sum1/m)*8 <= state <=
+        3x upper (K=3, Naive fallback)'
+      state_ooc: 'test_state_ratio_linear: 4x n -> ~3.4x state (2.5-5.5; 12KB fallback
+        offsets sublinearity)'
       peak_growth: 'test_peak_grows_linearly_with_n: n=20000/n=2000 ratio < 15'
       guard_refuse: 'test_guard_refuses_at_domain_bound: n=1e6 + 10MB -> MemoryLimitExceeded'
       cells_passed: 5/5
@@ -855,7 +977,9 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: Single-series temporal hierarchy; state = y_base(n) + per-level aggregates + forecaster states = O(n_total). n=1e6 statistically meaningless for single series.
+      reason: Single-series temporal hierarchy; state = y_base(n) + per-level aggregates
+        + forecaster states = O(n_total). n=1e6 statistically meaningless for single
+        series.
     state_class: O(n)
     bounded_state_dims:
       n: 1
@@ -863,16 +987,22 @@ subtypes:
     state_type: iterative
     bounded_state: false
     n_scalability: linear
-    tier1_core_exception: Single-series temporal hierarchy; state = O(n) for y_base + per-level aggregates. Guard refuses at state_limit. bounded_by_domain n<=1e6.
+    tier1_core_exception: Single-series temporal hierarchy; state = O(n) for y_base
+      + per-level aggregates. Guard refuses at state_limit. bounded_by_domain n<=1e6.
     streaming_strategy:
-      fit: y_base (n*f64) + K per-level aggregates (sum n/m_k * f64) + K forecaster states. Cumulative across groups. Guard refuses at state_limit.
-      predict: per-level predict + reconciliation matrix @ forecasts. O(sum(n_k) + K^2).
+      fit: y_base (n*f64) + K per-level aggregates (sum n/m_k * f64) + K forecaster
+        states. Cumulative across groups. Guard refuses at state_limit.
+      predict: per-level predict + reconciliation matrix @ forecasts. O(sum(n_k) +
+        K^2).
     primitive_reuse:
     - reduce
     - sort
     ooc_status: achievable
-    ooc_strategy: 'Plan: composite OOC when members OOC. Current: single-series hierarchy, state = y_base(n). Target v0.9.194+.'
-    ooc_alternative: 'Composite: y_base(n) + per-level aggregates. Base pass-through via _collect_last_w (already used by members). Per-level forecasters streaming when members are.'
+    ooc_strategy: 'Plan: composite OOC when members OOC. Current: single-series hierarchy,
+      state = y_base(n). Target v0.9.194+.'
+    ooc_alternative: 'Composite: y_base(n) + per-level aggregates. Base pass-through
+      via _collect_last_w (already used by members). Per-level forecasters streaming
+      when members are.'
     ooc_target_version: v0.9.194+
   - name: TransformedTargetForecaster
     tier: baseline
@@ -884,7 +1014,9 @@ subtypes:
     roles:
     - temporal_dynamics
     - representation
-    purpose: 'Pipeline: transformers (in order) then forecaster. At fit: y -> t1 -> ... -> tN -> base.fit; at predict: base.predict -> tN.inverse -> ... . v0.9.79a (verified). Canonical composition wrapper for AutoForecastPipeline.'
+    purpose: 'Pipeline: transformers (in order) then forecaster. At fit: y -> t1 ->
+      ... -> tN -> base.fit; at predict: base.predict -> tN.inverse -> ... . v0.9.79a
+      (verified). Canonical composition wrapper for AutoForecastPipeline.'
     real_life_examples:
     - Detrend + forecast + inverse
     - STL-deseasonalize + forecast
@@ -913,19 +1045,26 @@ subtypes:
     formula_evidence:
       y_extract: transforms.py:296 y = _extract_series(...) -- n*f64
       y_current: transforms.py:297 y_current = y.copy() -- n*f64
-      transformer_states: transforms.py:298-301 t.fit(y_current); t.transform(y_current) -- sum(transformer.state_nbytes()); Differencer~16B, STL~3n*f64, MSTL~(1+k)*n*f64
-      stl_transient: transforms.py:389 stl_decompose -- internal ~8n*f64 transient per _decomposition.py:205 guard; dominates STL transformer fit
-      base_fit: transforms.py:305-307 forecaster.fit(transformed_df) -- base state O(n) for Naive/OTM
+      transformer_states: transforms.py:298-301 t.fit(y_current); t.transform(y_current)
+        -- sum(transformer.state_nbytes()); Differencer~16B, STL~3n*f64, MSTL~(1+k)*n*f64
+      stl_transient: transforms.py:389 stl_decompose -- internal ~8n*f64 transient
+        per _decomposition.py:205 guard; dominates STL transformer fit
+      base_fit: transforms.py:305-307 forecaster.fit(transformed_df) -- base state
+        O(n) for Naive/OTM
       guard: transforms.py:299-303 check_state((3 + 8*K)*n*8 + 4096, name='ttf.fit')
-      formula_bound: '8x per-transformer is conservative: Differencer actual ~2n, STL ~10n; bound never underestimates. Peak = (3+8*n_transformers)*n*f64+4096.'
+      formula_bound: '8x per-transformer is conservative: Differencer actual ~2n,
+        STL ~10n; bound never underestimates. Peak = (3+8*n_transformers)*n*f64+4096.'
       header: transforms.py:345 +256
     min_ram_formula: (3 + 8 * n_transformers) * n * f64 + 4096 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
-      state_check: test_differencer_state_exact + test_stl_transformer_state_exact + test_mstl_transformer_state_exact + test_autostationarizer_state_exact + test_ttf_state_composition
-      state_ooc: 'test_state_ratio_linear: 4x n -> ~4x state (3.0-5.5; STL 3n + Naive n)'
+      state_check: test_differencer_state_exact + test_stl_transformer_state_exact
+        + test_mstl_transformer_state_exact + test_autostationarizer_state_exact +
+        test_ttf_state_composition
+      state_ooc: 'test_state_ratio_linear: 4x n -> ~4x state (3.0-5.5; STL 3n + Naive
+        n)'
       peak_growth: 'test_peak_grows_linearly_with_n: n=20000/n=2000 ratio < 15'
       guard_refuse: 'test_guard_refuses_at_domain_bound: n=1e6 + 10MB -> MemoryLimitExceeded'
       cells_passed: 5/5
@@ -933,7 +1072,9 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: Pipeline state = base forecaster + sum(transformer state). STL transformer O(n) (3n arrays); Differencer O(1). n>1e6 = 2740 years of daily data. Guard refuses at state_limit.
+      reason: Pipeline state = base forecaster + sum(transformer state). STL transformer
+        O(n) (3n arrays); Differencer O(1). n>1e6 = 2740 years of daily data. Guard
+        refuses at state_limit.
     state_class: O(n)
     bounded_state_dims:
       n: 1
@@ -941,16 +1082,22 @@ subtypes:
     state_type: aggregation
     bounded_state: false
     n_scalability: linear
-    tier1_core_exception: Pipeline of transformers + base forecaster; state = O(n) via STL/MSTL and O(n) base forecaster (Naive/OTM). Guard refuses at state_limit. bounded_by_domain n<=1e6.
+    tier1_core_exception: Pipeline of transformers + base forecaster; state = O(n)
+      via STL/MSTL and O(n) base forecaster (Naive/OTM). Guard refuses at state_limit.
+      bounded_by_domain n<=1e6.
     streaming_strategy:
-      fit: y(n) + y_current(n) + sum(transformer state) + base state. Peak = (3+8K)*n*f64 + 4096. Guard refuses at state_limit.
+      fit: y(n) + y_current(n) + sum(transformer state) + base state. Peak = (3+8K)*n*f64
+        + 4096. Guard refuses at state_limit.
       predict: base.predict then inverse transforms. O(n + sum(transformer state)).
     primitive_reuse:
     - reduce
     - stl_decompose
     ooc_status: achievable
-    ooc_strategy: 'Plan: transforms streaming (STL bounded_by_window v0.9.192) + base forecaster streaming. Target v0.9.194+.'
-    ooc_alternative: Pipeline state = base forecaster + sum(transformer state). STL transformer O(n); if STL bounded_by_window (v0.9.192) and base forecaster bounded -> OOC.
+    ooc_strategy: 'Plan: transforms streaming (STL bounded_by_window v0.9.192) + base
+      forecaster streaming. Target v0.9.194+.'
+    ooc_alternative: Pipeline state = base forecaster + sum(transformer state). STL
+      transformer O(n); if STL bounded_by_window (v0.9.192) and base forecaster bounded
+      -> OOC.
     ooc_target_version: v0.9.194+
   - name: backtest_forecaster
     tier: baseline
@@ -961,7 +1108,9 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - calibration
-    purpose: Utility, not a model. Expanding/sliding-window CV for forecasters (MAE/RMSE/MAPE/sMAPE/MASE, optional pinball). Clones forecaster per fold. Canonical reference for forecast-quality evaluation.
+    purpose: Utility, not a model. Expanding/sliding-window CV for forecasters (MAE/RMSE/MAPE/sMAPE/MASE,
+      optional pinball). Clones forecaster per fold. Canonical reference for forecast-quality
+      evaluation.
     real_life_examples:
     - Rolling-origin CV for forecast comparison
     - Hyperparameter selection for forecasters
@@ -998,7 +1147,12 @@ subtypes:
     roles:
     - temporal_dynamics
     - representation
-    purpose: 'Chronos-Bolt-Tiny (Amazon, 2024): 9M-parameter pretrained T5 encoder-decoder for time-series forecasting; patch-based input, direct multi-step, quantile-native output (produces full predictive distribution). 250x faster and 20x more memory-efficient than original Chronos. Notable NEGATIVE scaling result: on electricity-price data Tiny (8.65M) beats Bolt-Mini (21M), Bolt-Small (48M), Bolt-Base (205M) - smaller is better here. Requires torch; inference-only (fit not in CADW).'
+    purpose: 'Chronos-Bolt-Tiny (Amazon, 2024): 9M-parameter pretrained T5 encoder-decoder
+      for time-series forecasting; patch-based input, direct multi-step, quantile-native
+      output (produces full predictive distribution). 250x faster and 20x more memory-efficient
+      than original Chronos. Notable NEGATIVE scaling result: on electricity-price
+      data Tiny (8.65M) beats Bolt-Mini (21M), Bolt-Small (48M), Bolt-Base (205M)
+      - smaller is better here. Requires torch; inference-only (fit not in CADW).'
     real_life_examples:
     - CPU-only zero-shot forecasting baseline
     - Quantile forecast for inventory
@@ -1018,7 +1172,10 @@ subtypes:
       metric: mase
       value: null
       std: null
-      note: 'no_public_benchmark: fev-bench leaderboard renders client-side; Tiny MASE from HF model card plots is ~1.40 (geomean, 19 fev datasets); absolute value depends on the fev snapshot. IEEE electricity: MAE=0.0393, RMSE=0.317, MAPE=0.0242 (best among Chronos-Bolt variants).'
+      note: 'no_public_benchmark: fev-bench leaderboard renders client-side; Tiny
+        MASE from HF model card plots is ~1.40 (geomean, 19 fev datasets); absolute
+        value depends on the fev snapshot. IEEE electricity: MAE=0.0393, RMSE=0.317,
+        MAPE=0.0242 (best among Chronos-Bolt variants).'
     model_class: pretrained_ts
     learning_mode: zero_shot
     anomaly_type: none
@@ -1032,7 +1189,8 @@ subtypes:
       pretraining_overlap_risk: unknown
       temporal_split: true
       target_leakage_checked: null
-      notes: Pretraining corpus not fully disclosed; potential leakage against UCR/TSB-AD/M4/M5 datasets cannot be ruled out. Reference-only.
+      notes: Pretraining corpus not fully disclosed; potential leakage against UCR/TSB-AD/M4/M5
+        datasets cannot be ruled out. Reference-only.
   - name: Chronos-Bolt-Mini
     tier: sota
     depends_on: []
@@ -1045,7 +1203,10 @@ subtypes:
     roles:
     - temporal_dynamics
     - representation
-    purpose: 'Chronos-Bolt-Mini (Amazon, 2024): 21M params. Larger than Tiny; on most fev-bench datasets has comparable or slightly better MASE. IEEE electricity showed Tiny beats Mini (MAE 0.0393 vs 0.0394). Apache 2.0, CPU-feasible. Requires torch; inference-only (fit not in CADW).'
+    purpose: 'Chronos-Bolt-Mini (Amazon, 2024): 21M params. Larger than Tiny; on most
+      fev-bench datasets has comparable or slightly better MASE. IEEE electricity
+      showed Tiny beats Mini (MAE 0.0393 vs 0.0394). Apache 2.0, CPU-feasible. Requires
+      torch; inference-only (fit not in CADW).'
     real_life_examples:
     - Slightly larger CPU-friendly zero-shot baseline
     config:
@@ -1062,7 +1223,8 @@ subtypes:
       metric: mase
       value: null
       std: null
-      note: 'no_public_benchmark: fev-bench aggregate-only; Mini is comparable to Tiny (roughly MASE 1.39-1.40).'
+      note: 'no_public_benchmark: fev-bench aggregate-only; Mini is comparable to
+        Tiny (roughly MASE 1.39-1.40).'
     model_class: pretrained_ts
     learning_mode: zero_shot
     anomaly_type: none
@@ -1090,7 +1252,10 @@ subtypes:
     - temporal_dynamics
     - representation
     - nonlinear_interactions
-    purpose: 'Chronos-2-small (Amazon, Nov 2025): 28M params. Second-gen Chronos: multivariable native support, covariates (past+future, real+categorical), cross-learning. Context 8192 (4x Bolt). Only foundation model reference for D2 multi-forecast and D1 exog. Requires torch; inference-only (fit not in CADW).'
+    purpose: 'Chronos-2-small (Amazon, Nov 2025): 28M params. Second-gen Chronos:
+      multivariable native support, covariates (past+future, real+categorical), cross-learning.
+      Context 8192 (4x Bolt). Only foundation model reference for D2 multi-forecast
+      and D1 exog. Requires torch; inference-only (fit not in CADW).'
     real_life_examples:
     - Multivariate zero-shot forecast
     - Forecast with exogenous covariates
@@ -1109,7 +1274,10 @@ subtypes:
       metric: mase
       value: null
       std: null
-      note: 'no_public_benchmark: GIFT-Eval dynamic leaderboard; no single quoted MASE available. Chronos-2 120M is the flagship; small 28M is CPU-feasible variant. DO NOT compare Chronos-2 to Chronos-Bolt - different architecture + capabilities.'
+      note: 'no_public_benchmark: GIFT-Eval dynamic leaderboard; no single quoted
+        MASE available. Chronos-2 120M is the flagship; small 28M is CPU-feasible
+        variant. DO NOT compare Chronos-2 to Chronos-Bolt - different architecture
+        + capabilities.'
     model_class: pretrained_ts
     learning_mode: zero_shot
     anomaly_type: none
@@ -1123,7 +1291,8 @@ subtypes:
       pretraining_overlap_risk: unknown
       temporal_split: true
       target_leakage_checked: null
-      notes: Reference-only; only foundation model with multivariable + covariates support; essential for D2 horizon.
+      notes: Reference-only; only foundation model with multivariable + covariates
+        support; essential for D2 horizon.
   metrics:
   - name: mase
     combination: anchor
@@ -1134,7 +1303,8 @@ subtypes:
     combination: diagnostic
     direction: lower
     responsibility: Symmetric percentage error; M4/M5 competition standard.
-    special: Punishes over-forecast more than under-forecast; not comparable with MASE.
+    special: Punishes over-forecast more than under-forecast; not comparable with
+      MASE.
   - name: mape
     combination: diagnostic
     direction: lower
@@ -1163,27 +1333,34 @@ subtypes:
   - name: msis
     combination: diagnostic
     direction: lower
-    responsibility: Mean Scaled Interval Score (Gneiting & Raftery 2007) — width plus penalty for misses at level 1-misis_alpha.
-    special: Requires forecaster.prediction_interval; skipped if unsupported. Not comparable to point metrics; measures calibration + width.
+    responsibility: Mean Scaled Interval Score (Gneiting & Raftery 2007) — width plus
+      penalty for misses at level 1-misis_alpha.
+    special: Requires forecaster.prediction_interval; skipped if unsupported. Not
+      comparable to point metrics; measures calibration + width.
   - name: pinball
     combination: diagnostic
     direction: lower
     responsibility: Pinball loss at quantile q (a.k.a. quantile loss).
-    special: Requires forecaster quantile support; report per-q (pinball_0.1, pinball_0.5, pinball_0.9 separately, not summed).
+    special: Requires forecaster quantile support; report per-q (pinball_0.1, pinball_0.5,
+      pinball_0.9 separately, not summed).
   - name: wql
     combination: diagnostic
     direction: lower
-    responsibility: Weighted Quantile Loss (weighted mean pinball across quantile levels).
-    special: Requires forecaster quantile support and `quantiles` parameter. Primary metric for probabilistic forecast in fev-bench (GIFT-Eval-style).
+    responsibility: Weighted Quantile Loss (weighted mean pinball across quantile
+      levels).
+    special: Requires forecaster quantile support and `quantiles` parameter. Primary
+      metric for probabilistic forecast in fev-bench (GIFT-Eval-style).
   - name: sql
     combination: diagnostic
     direction: lower
-    responsibility: Scaled Quantile Loss (WQL / naive_MAE) — scale-free WQL for cross-series comparison.
+    responsibility: Scaled Quantile Loss (WQL / naive_MAE) — scale-free WQL for cross-series
+      comparison.
     special: Requires forecaster quantile support; NaN when naive_MAE=0.
   - name: crps
     combination: diagnostic
     direction: lower
-    responsibility: Continuous Ranked Probability Score (approximate from quantile losses; CRPS ~ 2 * mean pinball).
+    responsibility: Continuous Ranked Probability Score (approximate from quantile
+      losses; CRPS ~ 2 * mean pinball).
     special: Requires forecaster quantile support; approximate, not exact integral.
   ensemble_recommendation:
   - roles:
@@ -1195,7 +1372,14 @@ subtypes:
     - AutoTheta
     - GBDTForecaster
     max_per_role: 2
-    note: '3 complementary paradigms: SARIMA (temporal_dynamics, seasonal ARIMA via Hannan-Rissanen CSS), AutoTheta (probabilistic, CV-selected STM/OTM Theta on STL — SOTA-class classical), GBDTForecaster (nonlinear_interactions, tree-based on lag features). v0.9.78c: AutoTheta replaces AutoETS in the ensemble (both expose temporal_dynamics+probabilistic; AutoTheta has better fev MASE 1.381 vs AutoETS 1.525 and is 5-30x faster). AutoETS remains as standalone card. max_per_role=2 because SARIMA and AutoTheta both expose temporal_dynamics. Average z-scored point forecasts weighted by inverse holdout MASE.'
+    note: '3 complementary paradigms: SARIMA (temporal_dynamics, seasonal ARIMA via
+      Hannan-Rissanen CSS), AutoTheta (probabilistic, CV-selected STM/OTM Theta on
+      STL — SOTA-class classical), GBDTForecaster (nonlinear_interactions, tree-based
+      on lag features). v0.9.78c: AutoTheta replaces AutoETS in the ensemble (both
+      expose temporal_dynamics+probabilistic; AutoTheta has better fev MASE 1.381
+      vs AutoETS 1.525 and is 5-30x faster). AutoETS remains as standalone card. max_per_role=2
+      because SARIMA and AutoTheta both expose temporal_dynamics. Average z-scored
+      point forecasts weighted by inverse holdout MASE.'
 - id: D2
   name: Multivariate forecasting
   description: Predict multiple correlated series jointly.
@@ -1218,7 +1402,8 @@ subtypes:
     depends_on: []
     ram_formula: n * k * f64 + k * k * p * f64 + k * f64 + 256
     formula_evidence:
-      state: 'var.py:112-116 -- state_nbytes: Y_.nbytes (n*k*f64) + k*k*p*8 + k*8 + 256'
+      state: 'var.py:112-116 -- state_nbytes: Y_.nbytes (n*k*f64) + k*k*p*8 + k*8
+        + 256'
       header: var.py:116 -- +256
       guard: var.py:fit -- _extract_series guards per column
     min_ram_formula: n * k * f64 + k * k * p * f64 + k * f64 + 256
@@ -1234,7 +1419,9 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: Multi-series VAR(p); state = Y_ (n, k) + coef_ (k, k*p) + intercept_ (k) = n*k*f64 + k*k*p*f64 + k*f64 + 256. k, p small (typical k<=10, p<=4); n=1e6, k=2 = 16 MB.
+      reason: Multi-series VAR(p); state = Y_ (n, k) + coef_ (k, k*p) + intercept_
+        (k) = n*k*f64 + k*k*p*f64 + k*f64 + 256. k, p small (typical k<=10, p<=4);
+        n=1e6, k=2 = 16 MB.
     state_class: O(n)
     bounded_state_dims:
       n: 1
@@ -1243,9 +1430,12 @@ subtypes:
     state_type: aggregation
     bounded_state: false
     n_scalability: linear
-    tier1_core_exception: Single-series TS; OLS on (n-p, k*p+1) design + residual (n, k); O(n*k) build. Guard refuses at state_limit.. Guard refuses at state_limit. bounded_by_domain n<=1e6.
+    tier1_core_exception: Single-series TS; OLS on (n-p, k*p+1) design + residual
+      (n, k); O(n*k) build. Guard refuses at state_limit.. Guard refuses at state_limit.
+      bounded_by_domain n<=1e6.
     streaming_strategy:
-      fit: batched extract_series (O(batch) streaming) + full-series fit. OLS on (n-p, k*p+1) design + residual (n, k); O(n*k) build. Guard refuses at state_limit..
+      fit: batched extract_series (O(batch) streaming) + full-series fit. OLS on (n-p,
+        k*p+1) design + residual (n, k); O(n*k) build. Guard refuses at state_limit..
       predict: closed-form extrapolation; O(1) RAM.
     primitive_reuse:
     - reduce
@@ -1288,11 +1478,14 @@ subtypes:
       metric: rmse
       value: 5.83672798857639e-18
       std: null
-      note: 'M2 parity on synthetic_m4_like_multivariate DGP: RMSE(cadw_forecast, statsmodels_forecast)=0.0 (5.8e-18 round-off); verdict=consistent'
+      note: 'M2 parity on synthetic_m4_like_multivariate DGP: RMSE(cadw_forecast,
+        statsmodels_forecast)=0.0 (5.8e-18 round-off); verdict=consistent'
     transient_factor: 1.0
     ooc_status: achievable
-    ooc_strategy: 'Plan: streaming XTX + rolling buf (BVAR precedent). Current: state = Y_(n,k) + coef_. Target v0.9.192+ (DEC-057 F3).'
-    ooc_alternative: Streaming XTX += X.T@X (DEC-057 F3); BVAR/VECM precedent (streaming XTX + rolling buf last-p). State O(k^2*p^2), independent of n.
+    ooc_strategy: 'Plan: streaming XTX + rolling buf (BVAR precedent). Current: state
+      = Y_(n,k) + coef_. Target v0.9.192+ (DEC-057 F3).'
+    ooc_alternative: Streaming XTX += X.T@X (DEC-057 F3); BVAR/VECM precedent (streaming
+      XTX + rolling buf last-p). State O(k^2*p^2), independent of n.
     ooc_target_version: v0.9.192+
   - name: GBDT_multiseries
     cadw_module: cadw.ts.models
@@ -1301,21 +1494,25 @@ subtypes:
     fit_batched: true
     predict_batched: false
     depends_on: []
-    ram_formula: n_horizons * n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 256
+    ram_formula: n_horizons * n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d
+      * f64 + 256
     formula_evidence:
       trees: cadw.ts.models:_NumpyReg per horizon × per group -- state_nbytes
       forecaster: cadw.ts.models:GBDTForecaster.state_nbytes -- sum
       header: cadw.ts.models:GBDTForecaster.state_nbytes -- +256
-    min_ram_formula: n_horizons * n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 256
+    min_ram_formula: n_horizons * n_estimators * (2**(max_depth+1) - 1) * 500 + 2
+      * d * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_within_upper_bound: actual ∈ [0.20, 1.0] of upper_bound'
       state_ooc: 'test_state_independent_of_n: n=500 vs n=5000 -> ratio <=3.0'
-      lazy: 'test_state_zero_before_predict_horizons_none: Lazy; group_col variant. Same class as GBDTForecaster.'
+      lazy: 'test_state_zero_before_predict_horizons_none: Lazy; group_col variant.
+        Same class as GBDTForecaster.'
       eager: 'test_state_after_eager_fit: horizons=3 -> state>0'
-      guard_refuse: 'test_guard_refuses_during_fit: n=200 + horizons=20 + 0.001 MB -> MemoryLimitExceeded'
+      guard_refuse: 'test_guard_refuses_during_fit: n=200 + horizons=20 + 0.001 MB
+        -> MemoryLimitExceeded'
       cells_passed: 3/3
       runtime_sec: ~4
     bounded_state: true
@@ -1327,10 +1524,15 @@ subtypes:
     state_class: O(model)
     state_type: iterative
     n_scalability: constant
-    tier1_core_exception: 'Tree-ensemble state bounded by {n_estimators: 1, max_depth: 1, n_horizons: 1, d: 1}; per-group per-horizon training: lag matrix per group; GBDT hist. n-independent.'
+    tier1_core_exception: 'Tree-ensemble state bounded by {n_estimators: 1, max_depth:
+      1, n_horizons: 1, d: 1}; per-group per-horizon training: lag matrix per group;
+      GBDT hist. n-independent.'
     streaming_strategy:
-      fit: 'extract_series (O(batch)) -> lag matrix build. Per-horizon GBDT: per-tree Reduce on histograms. per-group per-horizon training: lag matrix per group; GBDT hist.'
-      predict: per-horizon single-row tail_features -> GBDT descend; O(steps × trees). Full _extract_series at fit-time only.
+      fit: 'extract_series (O(batch)) -> lag matrix build. Per-horizon GBDT: per-tree
+        Reduce on histograms. per-group per-horizon training: lag matrix per group;
+        GBDT hist.'
+      predict: per-horizon single-row tail_features -> GBDT descend; O(steps × trees).
+        Full _extract_series at fit-time only.
     primitive_reuse:
     - reduce
     tier: sota
@@ -1362,7 +1564,8 @@ subtypes:
       note: '[legacy v0.9.44, migrated v0.9.50]'
     transient_factor: 1.0
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state n_estimators:1, max_depth:1, n_horizons:1, d:1; independent of n. Module: cadw.ts.models.'
+    ooc_strategy: 'Pattern #1 batch-layer. state n_estimators:1, max_depth:1, n_horizons:1,
+      d:1; independent of n. Module: cadw.ts.models.'
   - name: BVAR
     tier: sota
     tier_level: tier1_core
@@ -1372,7 +1575,10 @@ subtypes:
       status: verified
     roles:
     - temporal_dynamics
-    purpose: Bayesian VAR with Minnesota (random-walk) prior; Normal-Inverted Wishart conjugate posterior. Shrinks coefficients toward random walk, stabilizes forecasts on short series and large panels (Litterman 1986; Banbura-Giannone-Reichlin 2010). Streaming via sufficient statistics XTX/XTY/YTY Reduce.
+    purpose: Bayesian VAR with Minnesota (random-walk) prior; Normal-Inverted Wishart
+      conjugate posterior. Shrinks coefficients toward random walk, stabilizes forecasts
+      on short series and large panels (Litterman 1986; Banbura-Giannone-Reichlin
+      2010). Streaming via sufficient statistics XTX/XTY/YTY Reduce.
     real_life_examples:
     - FRED-MD macroeconomic panel forecasting
     - Central bank short-horizon projections
@@ -1392,15 +1598,18 @@ subtypes:
       state_beta: 'bvar.py state_nbytes: beta_post((1+k*p), k) = (1+k*p)*k*f64'
       state_last_p: 'bvar.py state_nbytes: last_p_ buffer (k, p) = k*p*f64'
       header: 'bvar.py state_nbytes: +256 (header)'
-      batch_transient: bvar.py:126 check_batch(extra_factor=2.0) per batch; 2 * batch * row_size
-      fit_guard_state: bvar.py:117 check_state(est_state) where est_state = (m*m+m*k+k*k+k*p+512)*8 (conservative upper bound)
+      batch_transient: bvar.py:126 check_batch(extra_factor=2.0) per batch; 2 * batch
+        * row_size
+      fit_guard_state: bvar.py:117 check_state(est_state) where est_state = (m*m+m*k+k*k+k*p+512)*8
+        (conservative upper bound)
       fit_guard_batch: bvar.py:126 check_batch(extra_factor=2.0)
     min_ram_formula: ((1 + k * p) * k + k * p + 256) * f64 + 2 * 1 * row_size
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
-      state_check: 'test_state_nbytes_exact: ((1+k*p)*k + k*p + 256) * 8, parametrized (k,p)'
+      state_check: 'test_state_nbytes_exact: ((1+k*p)*k + k*p + 256) * 8, parametrized
+        (k,p)'
       state_ooc: 'test_state_independent_of_n: n=500 vs 5000 -> unchanged'
       ooc: 'test_ooc_batch_fixed: n=50k/n=10k ratio<2.0 at bs=1000, median-of-3'
       guard_refuse: 'test_guard_refuses_at_tight: budget=0.2MB < state -> MemoryLimitExceeded'
@@ -1415,12 +1624,15 @@ subtypes:
     bounded_state: true
     n_scalability: constant
     streaming_strategy:
-      fit: per-batch lag-pair extraction + XTX/XTY/YTY Reduce; closed-form Normal-Inverted Wishart posterior (state O(k²·p²) independent of n). batch_size auto-derive via mg.get_batch_rows (v0.9.139 DEC-023 pattern).
+      fit: per-batch lag-pair extraction + XTX/XTY/YTY Reduce; closed-form Normal-Inverted
+        Wishart posterior (state O(k²·p²) independent of n). batch_size auto-derive
+        via mg.get_batch_rows (v0.9.139 DEC-023 pattern).
       predict: recursive forecast using posterior mean beta.
     primitive_reuse:
     - reduce
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state k:2, p:1; independent of n. Module: cadw.ts.bvar.'
+    ooc_strategy: 'Pattern #1 batch-layer. state k:2, p:1; independent of n. Module:
+      cadw.ts.bvar.'
   - name: VECM
     tier: sota
     tier_level: tier1_core
@@ -1430,7 +1642,10 @@ subtypes:
       status: verified
     roles:
     - temporal_dynamics
-    purpose: Vector Error Correction Model via Johansen MLE; recovers cointegrating relations β and adjustment speeds α for series sharing a stochastic trend. Streaming cross-covariance accumulation + generalized eigenproblem on k×k matrices (Johansen 1988/1991).
+    purpose: Vector Error Correction Model via Johansen MLE; recovers cointegrating
+      relations β and adjustment speeds α for series sharing a stochastic trend. Streaming
+      cross-covariance accumulation + generalized eigenproblem on k×k matrices (Johansen
+      1988/1991).
     real_life_examples:
     - Yield curve modeling (level/slope/curvature cointegrated)
     - Pairs trading / spread forecasting
@@ -1447,7 +1662,8 @@ subtypes:
     depends_on: []
     ram_formula: (4 * k * k + k * r + 256) * f64 + 2 * batch * row_size
     formula_evidence:
-      state_beta_alpha: 'vecm.py state_nbytes: 3*k*k (beta_ + alpha_ + gamma_) + k*k (S00/S01/S11 temps) = 4*k*k*f64'
+      state_beta_alpha: 'vecm.py state_nbytes: 3*k*k (beta_ + alpha_ + gamma_) + k*k
+        (S00/S01/S11 temps) = 4*k*k*f64'
       state_coint: 'vecm.py state_nbytes: k*r (cointegration rank dims) = k*r*f64'
       header: 'vecm.py state_nbytes: +256'
       batch_transient: vecm.py:131 check_batch(extra_factor=2.0) per batch
@@ -1458,7 +1674,8 @@ subtypes:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
-      state_check: 'test_state_nbytes_exact: (4*k*k + k*r + 256) * 8, parametrized (k,r,p)'
+      state_check: 'test_state_nbytes_exact: (4*k*k + k*r + 256) * 8, parametrized
+        (k,r,p)'
       state_ooc: test_state_independent_of_n
       ooc: 'test_ooc_batch_fixed: n=50k/n=10k ratio<2.0 at bs=1000, median-of-3'
       guard_refuse: 'test_guard_refuses_at_tight: budget=0.02MB < state -> MemoryLimitExceeded'
@@ -1473,12 +1690,15 @@ subtypes:
     bounded_state: true
     n_scalability: constant
     streaming_strategy:
-      fit: per-batch cross-cov accumulation (M00/M01/M02/M11/M12/M22) + concentration + generalized eigenproblem on k×k matrices (state O(k²·p²) independent of n). batch_size auto-derive v0.9.139 (DEC-023 pattern).
+      fit: per-batch cross-cov accumulation (M00/M01/M02/M11/M12/M22) + concentration
+        + generalized eigenproblem on k×k matrices (state O(k²·p²) independent of
+        n). batch_size auto-derive v0.9.139 (DEC-023 pattern).
       predict: error-correction recursion α·βᵀ·Y_{t-1} + Γ·ΔY_lags.
     primitive_reuse:
     - reduce
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state k:2, r:1; independent of n. Module: cadw.ts.vecm.'
+    ooc_strategy: 'Pattern #1 batch-layer. state k:2, r:1; independent of n. Module:
+      cadw.ts.vecm.'
   - name: GaussianProcessForecaster
     tier: sota
     depends_on:
@@ -1514,7 +1734,8 @@ subtypes:
     combination: anchor
     direction: lower
     responsibility: Hierarchical weighted error (M5 official).
-    special: Only defined when the target hierarchy is declared; not comparable with flat sMAPE.
+    special: Only defined when the target hierarchy is declared; not comparable with
+      flat sMAPE.
   - name: smape
     combination: diagnostic
     direction: lower
@@ -1529,10 +1750,19 @@ subtypes:
     - VECM
     - GBDT_multiseries
     max_per_role: 4
-    note: Complementary inductive biases — linear (VAR) + Bayesian shrinkage (BVAR) + cointegration (VECM) + nonlinear lag (GBDT_multiseries). Use VAR/GBDT on stationary panels; BVAR on short samples / large d; VECM when series share a stochastic trend.
+    note: Complementary inductive biases — linear (VAR) + Bayesian shrinkage (BVAR)
+      + cointegration (VECM) + nonlinear lag (GBDT_multiseries). Use VAR/GBDT on stationary
+      panels; BVAR on short samples / large d; VECM when series share a stochastic
+      trend.
 - id: D3.1
   name: TS anomaly — point
-  description: 'Detect isolated points that deviate sharply from local behaviour. STATIONARITY NOTE: most detectors (Sub-PCA, EIF, KMeansAD, Autoencoder, PatchMemoryAD, ZMS, STRAY, KShapeAD, DWT-MLEAD, MiniRocket) assume stationary baseline; on trended/seasonal series they produce false positives. Wrap in cadw.ml.anomaly_pipeline. AnomalyPipeline(detector_fn, mode="contextual", seasonal_period=s) to STL-decompose before detection (v0.9.84). Native changepoint detectors (PELT, BOCPD, BinSeg, CUSUM, T-squared+Q) handle trend as signal — use mode="structural" for them.'
+  description: 'Detect isolated points that deviate sharply from local behaviour.
+    STATIONARITY NOTE: most detectors (Sub-PCA, EIF, KMeansAD, Autoencoder, PatchMemoryAD,
+    ZMS, STRAY, KShapeAD, DWT-MLEAD, MiniRocket) assume stationary baseline; on trended/seasonal
+    series they produce false positives. Wrap in cadw.ml.anomaly_pipeline. AnomalyPipeline(detector_fn,
+    mode="contextual", seasonal_period=s) to STL-decompose before detection (v0.9.84).
+    Native changepoint detectors (PELT, BOCPD, BinSeg, CUSUM, T-squared+Q) handle
+    trend as signal — use mode="structural" for them.'
   real_life:
   - IoT sensor glitch detection
   - Transaction fraud in a stream
@@ -1577,7 +1807,8 @@ subtypes:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
-      state_check: 'test_state_nbytes_exact: bit-exact for memory path (256 + 2*n*8); test_state_spilled_is_o1: 256 B (disk, O(1))'
+      state_check: 'test_state_nbytes_exact: bit-exact for memory path (256 + 2*n*8);
+        test_state_spilled_is_o1: 256 B (disk, O(1))'
       bit_identical: test_bit_identical_df_vs_legacy
       ooc: 'test_ooc_df_path: peak ratio < 5.0 at 10x n'
       spill: test_spill_auto_small_guard + test_disk_forces_spill
@@ -1609,7 +1840,8 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: recall=1.0, fit_time=0.03s, RSS=41MB on gen_ts_point_anomaly (n=100000). Trailing rolling z-score, threshold=3; matches Hampel recall.'
+      note: 'CADW-native: recall=1.0, fit_time=0.03s, RSS=41MB on gen_ts_point_anomaly
+        (n=100000). Trailing rolling z-score, threshold=3; matches Hampel recall.'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: point
@@ -1629,9 +1861,11 @@ subtypes:
       fit: rolling mean/std.
       predict: per-row z vs window.
     primitive_reuse:
+    - spill_array
     - strided_view
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state w:1, batch:1; independent of n. Module: cadw.ml.zms.'
+    ooc_strategy: 'Pattern #1 batch-layer. state w:1, batch:1; independent of n. Module:
+      cadw.ml.zms.'
   - name: IForest
     tier: baseline
     tier_level: tier1_core
@@ -1673,34 +1907,49 @@ subtypes:
     transient_factor: 1.0
     state_type: partitioned
     bounded_state: true
-    ram_formula: n_trees * 2 * subsample_size * 40 + 3.5 * batch * row_size + subsample_size * d * f64
+    ram_formula: n_trees * 2 * subsample_size * 40 + 3.5 * batch * row_size + subsample_size
+      * d * f64
     formula_evidence:
-      state_upper: iforest.py -- _Tree.nbytes_estimate() returns len(feature)*40 per tree; upper bound n_trees*2*S*40 (S leaves -> ~2S nodes)
-      batch_term: 'iforest.py -- fit loop: arrays list + np.column_stack + X_b[mask] per batch; coef 2.77 measured (isolated sweep d=200, batch 1000-4000), ceil(2.77*1.15)=3.5 for guard safety'
+      state_upper: iforest.py -- _Tree.nbytes_estimate() returns len(feature)*40 per
+        tree; upper bound n_trees*2*S*40 (S leaves -> ~2S nodes)
+      batch_term: 'iforest.py -- fit loop: arrays list + np.column_stack + X_b[mask]
+        per batch; coef 2.77 measured (isolated sweep d=200, batch 1000-4000), ceil(2.77*1.15)=3.5
+        for guard safety'
       X_fit: iforest.py -- X_fit[idx] temporary during _Tree.build; S*d*f64
-      ef_guard: expansion_factor=3.0 in derive (matches coef 2.77 rounded up to 3; safety margin via state_upper overestimate ~5x)
-    min_ram_formula: n_trees * 2 * subsample_size * 40 + 3.5 * 1 * row_size + subsample_size * d * f64 + 512
+      ef_guard: expansion_factor=3.0 in derive (matches coef 2.77 rounded up to 3;
+        safety margin via state_upper overestimate ~5x)
+    min_ram_formula: n_trees * 2 * subsample_size * 40 + 3.5 * 1 * row_size + subsample_size
+      * d * f64 + 512
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
-      state_check: 'test_state_nbytes_bounded: actual <= n_trees*2*S*40 AND >= 10% of upper (actual ~20-25% of upper; Python int cache)'
-      state_bound_n_ge_s: 'test_state_bounded_for_n_ge_s: n in {500,2000,5000}, max/min <= 1.5x (reservoir sample varies tree shape)'
-      state_monotone_n_lt_s: 'test_state_monotone_for_n_lt_s: psi=min(n,S); n=100 < n=500 monotone'
-      coef_batch: 'test_batch_coef_isolated: slope/row_size in [2.0, 4.5] (measured 2.77)'
-      formula_sanity: 'test_formula_small_scale: predicted/measured in [0.7, 1.4] (d=200, batch=1000, predicted 6.2 MB vs measured 7.7 MB, ratio 0.81)'
+      state_check: 'test_state_nbytes_bounded: actual <= n_trees*2*S*40 AND >= 10%
+        of upper (actual ~20-25% of upper; Python int cache)'
+      state_bound_n_ge_s: 'test_state_bounded_for_n_ge_s: n in {500,2000,5000}, max/min
+        <= 1.5x (reservoir sample varies tree shape)'
+      state_monotone_n_lt_s: 'test_state_monotone_for_n_lt_s: psi=min(n,S); n=100
+        < n=500 monotone'
+      coef_batch: 'test_batch_coef_isolated: slope/row_size in [2.0, 4.5] (measured
+        2.77)'
+      formula_sanity: 'test_formula_small_scale: predicted/measured in [0.7, 1.4]
+        (d=200, batch=1000, predicted 6.2 MB vs measured 7.7 MB, ratio 0.81)'
       ooc: 'test_ooc_batch_fixed: peak(n=5000)/peak(n=1000) < 2.0 (measured 0.89)'
       cells_passed: 8/8
       runtime_sec: ~3
-      note: 'Combined RSS matrix not achievable at large d (baseline >> peak). Component-wise per DEC-033: state exact via state_nbytes(), coef isolated, formula small-scale validated, OOC proven.'
+      note: 'Combined RSS matrix not achievable at large d (baseline >> peak). Component-wise
+        per DEC-033: state exact via state_nbytes(), coef isolated, formula small-scale
+        validated, OOC proven.'
     n_scalability: constant
     streaming_strategy:
       fit: reservoir-subsample rows (bounded), build trees.
       predict: traverse trees per batch.
     primitive_reuse:
     - reduce
+    - spill_array
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state n_trees:1, subsample_size:1, d:1; independent of n. Module: cadw.ml.iforest.'
+    ooc_strategy: 'Pattern #1 batch-layer. state n_trees:1, subsample_size:1, d:1;
+      independent of n. Module: cadw.ml.iforest.'
   - name: MatrixProfile
     tier: sota
     tier_level: tier1_core
@@ -1762,7 +2011,8 @@ subtypes:
       metric: fit_time_s
       value: 3.174
       std: null
-      note: 'CADW-native: fit_time_s=0.6 @n=100k and 3.174 @n=1M (matrix_profile.json); NOT comparable to external LB. No std across runs.'
+      note: 'CADW-native: fit_time_s=0.6 @n=100k and 3.174 @n=1M (matrix_profile.json);
+        NOT comparable to external LB. No std across runs.'
     state_class: O(n·w)
     bounded_state_dims:
       S: 1
@@ -1784,14 +2034,16 @@ subtypes:
     primitive_reuse:
     - strided_view
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state S:1, w:1; independent of n. Module: cadw.ml.matrix_profile.'
+    ooc_strategy: 'Pattern #1 batch-layer. state S:1, w:1; independent of n. Module:
+      cadw.ml.matrix_profile.'
   - name: DWT-MLEAD
     tier: sota
     tier_level: tier1_core
     ram_formula: n * f64 + n * bool + max_level * i64 + 264
     formula_evidence:
       anomaly_scores: dwt_mlead.py -- anomaly_counts.astype(f64) = (n,) f64 = n*f64
-      is_anomaly: dwt_mlead.py -- is_anomaly = anomaly_counts >= min_consistency = (n,) bool = n*bool
+      is_anomaly: dwt_mlead.py -- is_anomaly = anomaly_counts >= min_consistency =
+        (n,) bool = n*bool
       level_counts: dwt_mlead.py -- level_counts = np.zeros(max_level, i64) = max_level*i64
       header: dwt_mlead.py -- 4 scalars collapsed (8) + dataclass header 256 = 264
     min_ram_formula: n * f64 + n * bool + max_level * i64 + 264
@@ -1800,7 +2052,8 @@ subtypes:
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact, 3 n parametrized (n=500/2000/5000)'
-      state_ratio_linear: 'test_state_ratio_linear: DELTA (state(n2)-state(n1) ~= 9*(n2-n1); max_level delta 32B negligible)'
+      state_ratio_linear: 'test_state_ratio_linear: DELTA (state(n2)-state(n1) ~=
+        9*(n2-n1); max_level delta 32B negligible)'
       bounded_by_domain_1e6: 'test_bounded_at_domain: at n=1e6, state ~9 MB < 50 MB'
       tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via _FakeMB'
       dual_dispatch: 'test_df_matches_series: df path == series path bit-identical'
@@ -1811,7 +2064,8 @@ subtypes:
       status: verified
     roles:
     - temporal_dynamics
-    purpose: Multilevel Haar DWT on subsequences; Mahalanobis distance in each level; aggregate across levels.
+    purpose: Multilevel Haar DWT on subsequences; Mahalanobis distance in each level;
+      aggregate across levels.
     real_life_examples:
     - Sensor drift, ECG morphology
     config: {}
@@ -1833,7 +2087,8 @@ subtypes:
       metric: recall
       value: 0.76
       std: null
-      note: 'CADW-native: recall=0.76, fit_time=0.51s, RSS=35MB on gen_ts_point_anomaly (n=100000). Thill 2017. Density leader (TAB 5.2.1).'
+      note: 'CADW-native: recall=0.76, fit_time=0.51s, RSS=35MB on gen_ts_point_anomaly
+        (n=100000). Thill 2017. Density leader (TAB 5.2.1).'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: point
@@ -1871,19 +2126,27 @@ subtypes:
     - strided_view
     - reduce
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series TS anomaly; n<=1e6 typical. O(n) anomaly_scores + is_anomaly. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent: multilevel Haar DWT (_multilevel_haar_dwt) needs full series (log2(n) levels x n); windowed variant = different algorithm (semantic truncation, not refactor). bounded_by_domain n<=1e6 honest (~9 MB at n=1e6).
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series TS anomaly; n<=1e6 typical. O(n) anomaly_scores + is_anomaly.
+      Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent: multilevel Haar DWT (_multilevel_haar_dwt) needs
+      full series (log2(n) levels x n); windowed variant = different algorithm (semantic
+      truncation, not refactor). bounded_by_domain n<=1e6 honest (~9 MB at n=1e6).
+
+      '
   - name: Sub-PCA
     tier: sota
     tier_level: tier1_core
-    ram_formula: 2 * n * f64 + n_components * window_size * f64 + window_size * f64 + 264
+    ram_formula: 2 * n * f64 + n_components * window_size * f64 + window_size * f64
+      + 264
     formula_evidence:
       output_arrays: sub_pca.py -- decision_scores (n) f64 + labels (n) i64 = 2*n*f64
       components: sub_pca.py -- components (n_components, window_size) f64
       mean: sub_pca.py -- mean_w (window_size,) f64
       header: sub_pca.py -- threshold 8 + dataclass header 256 = 264
-    min_ram_formula: 2 * n * f64 + n_components * window_size * f64 + window_size * f64 + 264
+    min_ram_formula: 2 * n * f64 + n_components * window_size * f64 + window_size
+      * f64 + 264
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
@@ -1900,7 +2163,8 @@ subtypes:
       status: verified
     roles:
     - representation
-    purpose: PCA reconstruction error on sliding windows; small k for point anomalies; mean aggregation for spike spread decay.
+    purpose: PCA reconstruction error on sliding windows; small k for point anomalies;
+      mean aggregation for spike spread decay.
     real_life_examples:
     - Server metric anomaly, IoT sensor
     config: {}
@@ -1922,7 +2186,8 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: recall=1.00, fit_time=0.12s, RSS=196MB on gen_ts_point_anomaly (n=100000). VUS-PR 0.42 U (TSB-AD). Fastest strong model (0.03s at n=30k).'
+      note: 'CADW-native: recall=1.00, fit_time=0.12s, RSS=196MB on gen_ts_point_anomaly
+        (n=100000). VUS-PR 0.42 U (TSB-AD). Fastest strong model (0.03s at n=30k).'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: point
@@ -1961,23 +2226,37 @@ subtypes:
     - strided_view
     - reduce
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + labels. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent intrinsic for default contamination (float=0.1): threshold = percentile(decision_scores, 100*(1-c)) requires full scores array; decision_scores = _map_max(window_scores) also full. P36/P38 confirmed. bounded_by_domain n<=1e6 honest (~3n*8 = 24 MB at 1e6).
-      
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + labels. Guard
+      refuses above state_limit.'
+    ooc_alternative: 'Permanent intrinsic for default contamination (float=0.1): threshold
+      = percentile(decision_scores, 100*(1-c)) requires full scores array; decision_scores
+      = _map_max(window_scores) also full. P36/P38 confirmed. bounded_by_domain n<=1e6
+      honest (~3n*8 = 24 MB at 1e6).
+
+
       Achievable path (v0.9.221+, breaking change):
-      - contamination: float|None = 0.1; if None -> threshold=n_sigma*std (default 3.0)
-      - output='auto'|'disk' + SpillArray decision_scores/labels/window_scores
+
+      - contamination: float|None = 0.1; if None -> threshold=n_sigma*std (default
+      3.0)
+
+      - output=''auto''|''disk'' + SpillArray decision_scores/labels/window_scores
+
       - 2-pass streaming: window_scores -> SpillArray; _map_max via deque
-      
+
+
       Same pattern as T²+Q v0.9.218-b (intrinsic alternative).
+
+      '
   - name: KShapeAD
     tier: sota
     tier_level: tier1_core
     ram_formula: 2 * n * f64 + k * w * f64 + 264
     formula_evidence:
       decision_scores: kshape.py -- KShapeResult.decision_scores = (n,) f64 = n*f64
-      labels: kshape.py -- labels = (decision_scores > threshold).astype(int) = (n,) i64 (n*f64 size)
+      labels: kshape.py -- labels = (decision_scores > threshold).astype(int) = (n,)
+        i64 (n*f64 size)
       centroids: kshape.py -- centroids = (k, w) f64 = k*w*f64
       header: kshape.py -- threshold 8 + dataclass header 256 = 264
     min_ram_formula: 2 * n * f64 + k * w * f64 + 264
@@ -1986,8 +2265,10 @@ subtypes:
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact, 3 (n,k,w) parametrized'
-      state_ratio_linear: 'test_state_ratio_linear: DELTA (state(n2)-state(n1) == (n2-n1)*16)'
-      bounded_by_domain_1e6: 'test_bounded_at_domain: at n=1e6, state ~15.3 MB < 50 MB'
+      state_ratio_linear: 'test_state_ratio_linear: DELTA (state(n2)-state(n1) ==
+        (n2-n1)*16)'
+      bounded_by_domain_1e6: 'test_bounded_at_domain: at n=1e6, state ~15.3 MB < 50
+        MB'
       tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via _FakeMB'
       dual_dispatch: 'test_df_matches_series: df path == series path bit-identical'
       cells_passed: 5/5
@@ -1997,7 +2278,8 @@ subtypes:
       status: verified
     roles:
     - local_structure
-    purpose: k-Shape clustering with SBD (FFT-based cross-correlation, z-norm, shift alignment); shape-based distance to nearest centroid.
+    purpose: k-Shape clustering with SBD (FFT-based cross-correlation, z-norm, shift
+      alignment); shape-based distance to nearest centroid.
     real_life_examples:
     - ECG morphology, gesture recognition
     config: {}
@@ -2019,7 +2301,8 @@ subtypes:
       metric: recall
       value: 0.414
       std: null
-      note: 'CADW-native: recall=0.41, fit_time=23.53s, RSS=156MB on gen_ts_shape_anomaly (n=10000). VUS-PR 0.40 U (TSB-AD).'
+      note: 'CADW-native: recall=0.41, fit_time=23.53s, RSS=156MB on gen_ts_shape_anomaly
+        (n=10000). VUS-PR 0.40 U (TSB-AD).'
     model_class: ml
     learning_mode: unsupervised
     anomaly_type: shape
@@ -2049,7 +2332,9 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB benchmarks. O(n) output (decision_scores, labels) per DEC-013 SpillArray pending v0.9.113.
+      reason: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB
+        benchmarks. O(n) output (decision_scores, labels) per DEC-013 SpillArray pending
+        v0.9.113.
     n_scalability: linear
     streaming_strategy:
       fit: memmap+chunked 2-pass centroid assignment (P3).
@@ -2059,11 +2344,19 @@ subtypes:
     - spill_dir
     - strided_view
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB b. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent intrinsic for default contamination (float=0.1): threshold = np.percentile(decision_scores, 100*(1-c)) (kshape.py L589) requires full scores array. P40 confirmed. bounded_by_domain n<=1e6 honest (~2n*8 = 16 MB at 1e6).
-      
-      Achievable path (v0.9.221+, breaking change): contamination Optional + output='auto' + SpillArray (precedent Hampel).
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB
+      b. Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent intrinsic for default contamination (float=0.1): threshold
+      = np.percentile(decision_scores, 100*(1-c)) (kshape.py L589) requires full scores
+      array. P40 confirmed. bounded_by_domain n<=1e6 honest (~2n*8 = 16 MB at 1e6).
+
+
+      Achievable path (v0.9.221+, breaking change): contamination Optional + output=''auto''
+      + SpillArray (precedent Hampel).
+
+      '
   - name: EIF
     tier: sota
     tier_level: tier1_core
@@ -2073,7 +2366,8 @@ subtypes:
       status: verified
     roles:
     - nonlinear_interactions
-    purpose: Extended Isolation Forest with random hyperplane splits (Gaussian normal vector) instead of axis-parallel; windowed multivariate series.
+    purpose: Extended Isolation Forest with random hyperplane splits (Gaussian normal
+      vector) instead of axis-parallel; windowed multivariate series.
     real_life_examples:
     - Multivariate sensor outliers, network anomaly
     config: {}
@@ -2089,20 +2383,27 @@ subtypes:
       labels: 'eif.py -- EIFResult: labels (n)*8 (int64)'
       window_scores: 'eif.py -- EIFResult: window_scores (n_w~n)*f64, stride=1'
       header: 'eif.py -- EIFResult: scalar fields +256'
-      forest_not_included: 'eif.py -- _EIFForest: n_estimators*psi Python objects, ~O(model) not O(n); excluded from state_nbytes (honest separate from output)'
-      batch_input: eif.py -- chunked fit via _iter_window_chunks_eif; peak O(chunk*d) + n_estimators*psi*d (fixed forest gather)
+      forest_not_included: 'eif.py -- _EIFForest: n_estimators*psi Python objects,
+        ~O(model) not O(n); excluded from state_nbytes (honest separate from output)'
+      batch_input: eif.py -- chunked fit via _iter_window_chunks_eif; peak O(chunk*d)
+        + n_estimators*psi*d (fixed forest gather)
     min_ram_formula: 3 * n * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact via EIFResult.state_nbytes()'
-      state_ratio_linear: 'test_state_ratio_linear: 10x n -> [8,12]x state (linear, not quadratic)'
-      peak_not_quadratic: 'test_peak_not_quadratic: ratio < 15 at 10x n (forest gather fixed + linear output)'
-      tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via duck-typed guard (no check_state -> legacy est_bytes check)'
+      state_ratio_linear: 'test_state_ratio_linear: 10x n -> [8,12]x state (linear,
+        not quadratic)'
+      peak_not_quadratic: 'test_peak_not_quadratic: ratio < 15 at 10x n (forest gather
+        fixed + linear output)'
+      tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via duck-typed guard
+        (no check_state -> legacy est_bytes check)'
       cells_passed: 4/4
       runtime_sec: ~15
-      note: state_class O(n) honest. bounded_by_domain n<=1e6 (TSB-AD/UCR/NAB typical). CoxPH v0.9.114 precedent. Forest is O(model) hyperparameter, excluded from state_nbytes; total model size higher but not n-dependent.
+      note: state_class O(n) honest. bounded_by_domain n<=1e6 (TSB-AD/UCR/NAB typical).
+        CoxPH v0.9.114 precedent. Forest is O(model) hyperparameter, excluded from
+        state_nbytes; total model size higher but not n-dependent.
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/eif.json
@@ -2115,7 +2416,8 @@ subtypes:
       metric: recall
       value: 0.7983
       std: null
-      note: 'CADW-native: recall=0.80, fit_time=34.64s, RSS=8MB on gen_multivariate_outliers (n=50000). Hariri 2019. TAB Fig 8a best group.'
+      note: 'CADW-native: recall=0.80, fit_time=34.64s, RSS=8MB on gen_multivariate_outliers
+        (n=50000). Hariri 2019. TAB Fig 8a best group.'
     model_class: ml
     learning_mode: unsupervised
     anomaly_type: point
@@ -2143,7 +2445,8 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB benchmarks. O(n) per-point scores (DEC-013 SpillArray v0.9.113).
+      reason: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB
+        benchmarks. O(n) per-point scores (DEC-013 SpillArray v0.9.113).
     n_scalability: linear
     streaming_strategy:
       fit: per-batch extended iforest on strided windows (fix1b).
@@ -2152,25 +2455,34 @@ subtypes:
     - strided_view
     - reduce
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB b. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent: training per-tree extended isolation forest over full window matrix (n_w x w); paths = np.zeros(n) at L205, window_scores = np.empty(n_w) at L555. No spill API. P35 confirmed. bounded_by_domain n<=1e6 honest.
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB
+      b. Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent: training per-tree extended isolation forest over
+      full window matrix (n_w x w); paths = np.zeros(n) at L205, window_scores = np.empty(n_w)
+      at L555. No spill API. P35 confirmed. bounded_by_domain n<=1e6 honest.
+
+      '
   - name: Hampel
     tier: baseline
     tier_level: tier1_core
-    ram_formula: "2 * batch * f64 + window_size * f64 * 4 + 256"
+    ram_formula: 2 * batch * f64 + window_size * f64 * 4 + 256
     formula_evidence:
       decision_scores: hampel.py -- HampelResult.decision_scores = (n,) f64 = n*f64
-      labels: hampel.py -- labels = (scores > threshold).astype(int) = (n,) i64 (n*f64 size)
+      labels: hampel.py -- labels = (scores > threshold).astype(int) = (n,) i64 (n*f64
+        size)
       header: hampel.py -- threshold 8 + dataclass header 256 = 264
-    min_ram_formula: "4 * f64 + window_size * f64 * 4 + 256"
+    min_ram_formula: 4 * f64 + window_size * f64 * 4 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact, 3 n parametrized'
-      state_ratio_linear: 'test_state_ratio_linear: DELTA (state(n2)-state(n1) == (n2-n1)*16)'
-      bounded_by_domain_1e6: 'test_bounded_at_domain: at n=1e6, state ~15.3 MB < 50 MB'
+      state_ratio_linear: 'test_state_ratio_linear: DELTA (state(n2)-state(n1) ==
+        (n2-n1)*16)'
+      bounded_by_domain_1e6: 'test_bounded_at_domain: at n=1e6, state ~15.3 MB < 50
+        MB'
       tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via _FakeMB'
       dual_dispatch: 'test_df_matches_series: df path == series path bit-identical'
       cells_passed: 5/5
@@ -2180,7 +2492,8 @@ subtypes:
       status: verified
     roles:
     - local_structure
-    purpose: Rolling median plus MAD filter; sigma equals 1.4826 times MAD; simple univariate point baseline.
+    purpose: Rolling median plus MAD filter; sigma equals 1.4826 times MAD; simple
+      univariate point baseline.
     real_life_examples:
     - Sensor threshold alarms
     config: {}
@@ -2202,7 +2515,8 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: recall=1.00, fit_time=0.06s, RSS=15MB on gen_ts_point_anomaly (n=100000). Tukey filter family; cheapest baseline.'
+      note: 'CADW-native: recall=1.00, fit_time=0.06s, RSS=15MB on gen_ts_point_anomaly
+        (n=100000). Tukey filter family; cheapest baseline.'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: point
@@ -2221,8 +2535,9 @@ subtypes:
     - recall
     - fit_time_s
     - peak_rss_mb
-    state_class: "O(1)"
-    bounded_state_dims: {window_size: 1}
+    state_class: O(1)
+    bounded_state_dims:
+      window_size: 1
     transient_factor: 1.0
     state_type: windowed
     bounded_state: true
@@ -2231,10 +2546,16 @@ subtypes:
       fit: no fit; rolling median + MAD deque.
       predict: per-row residual vs window median/MAD.
     primitive_reuse:
+    - spill_array
     - strided_view
     ooc_status: achieved
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: v0.9.175 P17: output=''memory'' default + 5*n decision_scores; SpillArray not yet. Guard refuses above state_limit.'
-    ooc_alternative: 'SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CUSUM precedent (v0.9.173 SpillArray). Current output=''memory'' default -> plan: output=''auto'' (spill).'
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      v0.9.175 P17: output=''memory'' default + 5*n decision_scores; SpillArray not
+      yet. Guard refuses above state_limit.'
+    ooc_alternative: 'SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir
+      for contamination percentile. CUSUM precedent (v0.9.173 SpillArray). Current
+      output=''memory'' default -> plan: output=''auto'' (spill).'
   - name: ZMS
     tier: baseline
     tier_level: tier1_core
@@ -2244,7 +2565,8 @@ subtypes:
       status: verified
     roles:
     - local_structure
-    purpose: Trailing rolling z-score based on abs(x minus mu) over sigma; threshold or contamination.
+    purpose: Trailing rolling z-score based on abs(x minus mu) over sigma; threshold
+      or contamination.
     real_life_examples:
     - Server metric anomaly
     config: {}
@@ -2266,7 +2588,8 @@ subtypes:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
-      state_check: 'test_state_nbytes_exact: bit-exact for memory path (256 + 2*n*8); test_state_spilled_is_o1: 256 B (disk, O(1))'
+      state_check: 'test_state_nbytes_exact: bit-exact for memory path (256 + 2*n*8);
+        test_state_spilled_is_o1: 256 B (disk, O(1))'
       bit_identical: test_bit_identical_df_vs_legacy
       ooc: 'test_ooc_df_path: peak ratio < 5.0 at 10x n'
       spill: test_spill_auto_small_guard + test_disk_forces_spill
@@ -2286,7 +2609,8 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: recall=1.00, fit_time=0.03s, RSS=41MB on gen_ts_point_anomaly (n=100000). Merlion ZMS core. More precise than Hampel (85 vs 2197 flagged).'
+      note: 'CADW-native: recall=1.00, fit_time=0.03s, RSS=41MB on gen_ts_point_anomaly
+        (n=100000). Merlion ZMS core. More precise than Hampel (85 vs 2197 flagged).'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: point
@@ -2317,9 +2641,11 @@ subtypes:
       fit: no fit; rolling z-score window.
       predict: per-row z-score vs rolling stats.
     primitive_reuse:
+    - spill_array
     - strided_view
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state w:1, batch:1; independent of n. Module: cadw.ml.zms.'
+    ooc_strategy: 'Pattern #1 batch-layer. state w:1, batch:1; independent of n. Module:
+      cadw.ml.zms.'
   - name: STRAY
     tier: baseline
     tier_level: tier1_core
@@ -2329,7 +2655,8 @@ subtypes:
       status: verified
     roles:
     - local_structure
-    purpose: Robust standardize plus k-th NN distance plus GPD tail fit plus negative log p-value; streaming with drift.
+    purpose: Robust standardize plus k-th NN distance plus GPD tail fit plus negative
+      log p-value; streaming with drift.
     real_life_examples:
     - IoT sensor drift, healthcare
     config: {}
@@ -2352,7 +2679,8 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: recall=1.00, fit_time=1.43s, RSS=478MB on gen_ts_point_anomaly (n=10000). Talagala 2021. MoM GPD not MLE; brute-force KNN O(n^2) n<=20k.'
+      note: 'CADW-native: recall=1.00, fit_time=1.43s, RSS=478MB on gen_ts_point_anomaly
+        (n=10000). Talagala 2021. MoM GPD not MLE; brute-force KNN O(n^2) n<=20k.'
     model_class: ml
     learning_mode: unsupervised
     anomaly_type: point
@@ -2376,10 +2704,13 @@ subtypes:
       n: 1
     ram_formula: 2 * n * f64 + 256
     formula_evidence:
-      output_arrays: 'stray.py STRAYResult.state_nbytes: decision_scores + labels = 2*n*f64 (v0.9.140)'
-      kth_nn_transient: 'stray.py _kth_nn_distances: chunk_size * n * 8 per chunk (max_mb bounded); not state'
+      output_arrays: 'stray.py STRAYResult.state_nbytes: decision_scores + labels
+        = 2*n*f64 (v0.9.140)'
+      kth_nn_transient: 'stray.py _kth_nn_distances: chunk_size * n * 8 per chunk
+        (max_mb bounded); not state'
       header: 'stray.py: +256 header'
-      fit_guard: 'stray.py fit_stray: est_bytes = 8*n*d*min(n, 4*k); explicit MemoryLimitExceeded if > max_mb'
+      fit_guard: 'stray.py fit_stray: est_bytes = 8*n*d*min(n, 4*k); explicit MemoryLimitExceeded
+        if > max_mb'
     min_ram_formula: 2 * n * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
@@ -2387,7 +2718,8 @@ subtypes:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: 2n*8 + 256, parametrized n'
       state_ratio_linear: 'test_state_ratio_linear: 1000->5000 ~= 5x'
-      guard_refuse: 'test_guard_refuses_at_domain_bound: n=1e6 + max_mb=1 -> MLE (STRAY internal est_bytes check)'
+      guard_refuse: 'test_guard_refuses_at_domain_bound: n=1e6 + max_mb=1 -> MLE (STRAY
+        internal est_bytes check)'
       cells_passed: 3/3
       runtime_sec: ~1
     transient_factor: 1.0
@@ -2396,27 +2728,39 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 100000
-      reason: 'O(n^2) distances intrinsic (DEC-040, DEC-067 group F). Alternative: sub-sampling or streaming distances (v0.9.192+).'
+      reason: 'O(n^2) distances intrinsic (DEC-040, DEC-067 group F). Alternative:
+        sub-sampling or streaming distances (v0.9.192+).'
     n_scalability: linear
-    tier1_core_exception: STRAY keeps k-th NN distances across full series (documented n<=20k limit); refuse beyond 20k. O(n) decision_scores/labels output; tier1_core_exception + max_mb guard.
+    tier1_core_exception: STRAY keeps k-th NN distances across full series (documented
+      n<=20k limit); refuse beyond 20k. O(n) decision_scores/labels output; tier1_core_exception
+      + max_mb guard.
     streaming_strategy:
-      fit: kNN distances on full series with n<=20k threshold; max_mb guard for chunked distance matrix.
+      fit: kNN distances on full series with n<=20k threshold; max_mb guard for chunked
+        distance matrix.
       predict: score new points vs stored neighbors.
     primitive_reuse: []
     ooc_status: debt
-    ooc_strategy: 'Permanent debt: O(n^2) distances intrinsic (DEC-040, DEC-067 group F). Alternative: sub-sampling. refuse_at_guard above bound.'
-    ooc_alternative: 'Intrinsic O(n^2) pairwise distances (DEC-040, DEC-067 group F). Alternatives: sub-sample k-NN (lose robustness), or refuse_at_guard at n>1e5. Permanent debt — no streaming variant preserves GPD-tail statistics.'
+    ooc_strategy: 'Permanent debt: O(n^2) distances intrinsic (DEC-040, DEC-067 group
+      F). Alternative: sub-sampling. refuse_at_guard above bound.'
+    ooc_alternative: 'Intrinsic O(n^2) pairwise distances (DEC-040, DEC-067 group
+      F). Alternatives: sub-sample k-NN (lose robustness), or refuse_at_guard at n>1e5.
+      Permanent debt — no streaming variant preserves GPD-tail statistics.'
   - name: Autoencoder
     tier: baseline
     tier_level: tier1_core
-    ram_formula: 3 * n * f64 + n_epochs * 32 + (2 * window_size * hidden_size + 2 * hidden_size + 2 * hidden_size * latent_size + window_size + latent_size) * f64 + 264
+    ram_formula: 3 * n * f64 + n_epochs * 32 + (2 * window_size * hidden_size + 2
+      * hidden_size + 2 * hidden_size * latent_size + window_size + latent_size) *
+      f64 + 264
     formula_evidence:
       output_arrays: autoencoder.py -- decision_scores+labels+window_scores, f64
-      training_losses: autoencoder.py -- len(training_losses)=n_epochs py floats (32 B each)
+      training_losses: autoencoder.py -- len(training_losses)=n_epochs py floats (32
+        B each)
       encoder_weights: autoencoder.py -- W1+b1+W2+b2, f64
       decoder_weights: autoencoder.py -- W3+b3+W4+b4, f64
       header: autoencoder.py -- threshold 8 + dataclass header 256 = 264
-    min_ram_formula: 3 * n * f64 + n_epochs * 32 + (2 * window_size * hidden_size + 2 * hidden_size + 2 * hidden_size * latent_size + window_size + latent_size) * f64 + 264
+    min_ram_formula: 3 * n * f64 + n_epochs * 32 + (2 * window_size * hidden_size
+      + 2 * hidden_size + 2 * hidden_size * latent_size + window_size + latent_size)
+      * f64 + 264
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
@@ -2433,7 +2777,8 @@ subtypes:
       status: verified
     roles:
     - representation
-    purpose: MLP encoder-decoder on sliding windows; SGD with momentum; per-window MSE reconstruction error.
+    purpose: MLP encoder-decoder on sliding windows; SGD with momentum; per-window
+      MSE reconstruction error.
     real_life_examples:
     - Generic tabular anomaly
     config: {}
@@ -2457,7 +2802,9 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: recall=1.00, fit_time=12.21s, RSS=125MB on gen_ts_point_anomaly (n=50000). Scale-sensitive: n=50k needed to avoid memorizing 600 affected windows.'
+      note: 'CADW-native: recall=1.00, fit_time=12.21s, RSS=125MB on gen_ts_point_anomaly
+        (n=50000). Scale-sensitive: n=50k needed to avoid memorizing 600 affected
+        windows.'
     model_class: dl_from_scratch
     learning_mode: unsupervised
     anomaly_type: point
@@ -2497,9 +2844,15 @@ subtypes:
     primitive_reuse:
     - strided_view
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + window_scores. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent: training epochs over full X (n_w x w) in _fit_autoencoder_series_impl; chunked inference (v0.9.91-S6d) is second phase only. Training itself requires full window matrix in RAM. bounded_by_domain n<=1e6 honest (~24 MB at n=1e6).
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + window_scores.
+      Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent: training epochs over full X (n_w x w) in _fit_autoencoder_series_impl;
+      chunked inference (v0.9.91-S6d) is second phase only. Training itself requires
+      full window matrix in RAM. bounded_by_domain n<=1e6 honest (~24 MB at n=1e6).
+
+      '
   - name: KMeansAD
     tier: baseline
     tier_level: tier1_core
@@ -2509,7 +2862,8 @@ subtypes:
       status: verified
     roles:
     - local_structure
-    purpose: k-means++ on windowed subsequences; distance to nearest centroid as anomaly score.
+    purpose: k-means++ on windowed subsequences; distance to nearest centroid as anomaly
+      score.
     real_life_examples:
     - IoT sensor, general clustering baseline
     config: {}
@@ -2521,22 +2875,28 @@ subtypes:
     depends_on: []
     ram_formula: n * f64 * 4 + k * d * f64 + 256
     formula_evidence:
-      output_arrays: 'kmeans_ad.py -- state_nbytes: decision_scores (n)*8 + labels (n)*8 + window_scores (n_w~n)*8 + labels_per_window (n_w~n)*8'
+      output_arrays: 'kmeans_ad.py -- state_nbytes: decision_scores (n)*8 + labels
+        (n)*8 + window_scores (n_w~n)*8 + labels_per_window (n_w~n)*8'
       centroids: kmeans_ad.py -- centroids (k,d)*8
       header: kmeans_ad.py -- +256 constant
-      batch_input: kmeans_ad.py -- chunked Lloyd via _iter_window_chunks_km; peak O(chunk*d) plus n_w output arrays
+      batch_input: kmeans_ad.py -- chunked Lloyd via _iter_window_chunks_km; peak
+        O(chunk*d) plus n_w output arrays
     min_ram_formula: n * f64 * 4 + k * d * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact via KMeansADResult.state_nbytes()'
-      state_bounded: 'test_state_ratio_linear: state(10x n) / state(n) in [8, 12] (linear, not quadratic)'
-      fit_peak_linear: 'test_peak_grows_linearly_with_n: median-of-3, ratio < 15 at 10x n (output O(n_w~n) intrinsic)'
+      state_bounded: 'test_state_ratio_linear: state(10x n) / state(n) in [8, 12]
+        (linear, not quadratic)'
+      fit_peak_linear: 'test_peak_grows_linearly_with_n: median-of-3, ratio < 15 at
+        10x n (output O(n_w~n) intrinsic)'
       tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded at small guard'
       cells_passed: 4/4
       runtime_sec: ~10
-      note: state_class O(n) honest. bounded_by_domain n<=1e6 (TSB-AD/UCR/NAB typical). Same pattern as CoxPH v0.9.114. True OOC needs streaming _map_max + reservoir threshold + SpillArray output (v0.9.115).
+      note: state_class O(n) honest. bounded_by_domain n<=1e6 (TSB-AD/UCR/NAB typical).
+        Same pattern as CoxPH v0.9.114. True OOC needs streaming _map_max + reservoir
+        threshold + SpillArray output (v0.9.115).
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/kmeans_ad.json
@@ -2549,7 +2909,8 @@ subtypes:
       metric: recall
       value: 0.9
       std: null
-      note: 'CADW-native: recall=0.90, fit_time=0.28s, RSS=42MB on gen_ts_point_anomaly (n=50000). VUS-PR 0.37 U (TSB-AD). Ties Sub-PCA on synthetic (all 1.0 at 0.1s).'
+      note: 'CADW-native: recall=0.90, fit_time=0.28s, RSS=42MB on gen_ts_point_anomaly
+        (n=50000). VUS-PR 0.37 U (TSB-AD). Ties Sub-PCA on synthetic (all 1.0 at 0.1s).'
     model_class: ml
     learning_mode: unsupervised
     anomaly_type: point
@@ -2579,7 +2940,8 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB benchmarks. O(n) per-point anomaly scores (DEC-013 SpillArray v0.9.113).
+      reason: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB
+        benchmarks. O(n) per-point anomaly scores (DEC-013 SpillArray v0.9.113).
     n_scalability: linear
     streaming_strategy:
       fit: per-batch centroid update (fix1b2).
@@ -2588,27 +2950,43 @@ subtypes:
     - strided_view
     - reduce
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB b. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent: kmeans training over full window matrix; dists_sq = np.zeros((n, k)) at L102 is O(n*k) full; reservoir (L359) used only for init sample, not for training. No spill API. P35 confirmed. bounded_by_domain n<=1e6 honest.
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB
+      b. Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent: kmeans training over full window matrix; dists_sq
+      = np.zeros((n, k)) at L102 is O(n*k) full; reservoir (L359) used only for init
+      sample, not for training. No spill API. P35 confirmed. bounded_by_domain n<=1e6
+      honest.
+
+      '
   - name: PatchMemoryAD
     tier: baseline
     tier_level: tier1_core
-    ram_formula: 3 * n * f64 + n_epochs * 32 + n_memory * latent_size * f64 + (window_size * hidden_size + hidden_size + hidden_size * latent_size + latent_size) * f64 + 264
+    ram_formula: 3 * n * f64 + n_epochs * 32 + n_memory * latent_size * f64 + (window_size
+      * hidden_size + hidden_size + hidden_size * latent_size + latent_size) * f64
+      + 264
     formula_evidence:
-      output_arrays: pma.py -- decision_scores (n) + labels (n) + window_scores (n_w~n), all f64
-      training_losses: pma.py -- len(training_losses)=n_epochs Python floats in list (8 ptr + 24 obj = 32 B)
+      output_arrays: pma.py -- decision_scores (n) + labels (n) + window_scores (n_w~n),
+        all f64
+      training_losses: pma.py -- len(training_losses)=n_epochs Python floats in list
+        (8 ptr + 24 obj = 32 B)
       memory_bank: pma.py -- memory_bank (n_memory, latent_size) f64
-      encoder_weights: pma.py -- W1(window_size,hidden)+b1(hidden)+W2(hidden,latent)+b2(latent), all f64
+      encoder_weights: pma.py -- W1(window_size,hidden)+b1(hidden)+W2(hidden,latent)+b2(latent),
+        all f64
       header: pma.py -- threshold 8 + dataclass header 256 = 264
-    min_ram_formula: 3 * n * f64 + n_epochs * 32 + n_memory * latent_size * f64 + (window_size * hidden_size + hidden_size + hidden_size * latent_size + latent_size) * f64 + 264
+    min_ram_formula: 3 * n * f64 + n_epochs * 32 + n_memory * latent_size * f64 +
+      (window_size * hidden_size + hidden_size + hidden_size * latent_size + latent_size)
+      * f64 + 264
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact, 3 n parametrized (n=300/600/1200)'
-      state_ratio_linear: 'test_state_ratio_linear: DELTA ~= 24*(n2-n1) (3 n-sized f64 arrays)'
-      bounded_by_domain_1e6: 'test_bounded_at_domain: at n=1e6, state ~24 MB < 50 MB'
+      state_ratio_linear: 'test_state_ratio_linear: DELTA ~= 24*(n2-n1) (3 n-sized
+        f64 arrays)'
+      bounded_by_domain_1e6: 'test_bounded_at_domain: at n=1e6, state ~24 MB < 50
+        MB'
       tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via _FakeMB'
       dual_dispatch: 'test_df_matches_series: df path == series path bit-identical'
       cells_passed: 5/5
@@ -2618,7 +2996,8 @@ subtypes:
       status: verified
     roles:
     - representation
-    purpose: PaAno-inspired patch splitting plus MLP encoder plus memory bank with momentum; triplet loss often inactive; score equals min distance to memory.
+    purpose: PaAno-inspired patch splitting plus MLP encoder plus memory bank with
+      momentum; triplet loss often inactive; score equals min distance to memory.
     real_life_examples:
     - Generic tabular anomaly (patch-based)
     config: {}
@@ -2643,7 +3022,9 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: recall=1.00, fit_time=24.41s, RSS=64MB on gen_ts_point_anomaly (n=30000). Triplet loss not active (loss=0); MLP-flattened not 1D-conv; point specialist (segments recall 0.04).'
+      note: 'CADW-native: recall=1.00, fit_time=24.41s, RSS=64MB on gen_ts_point_anomaly
+        (n=30000). Triplet loss not active (loss=0); MLP-flattened not 1D-conv; point
+        specialist (segments recall 0.04).'
     model_class: dl_from_scratch
     learning_mode: unsupervised
     anomaly_type: point
@@ -2686,49 +3067,62 @@ subtypes:
     - spill_dir
     - strided_view
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + window_scores. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent: training epochs over full X (n_w x w) in _fit_patch_memory_ad_series_impl; same pattern as Autoencoder. bounded_by_domain n<=1e6 honest (~24 MB at n=1e6).
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + window_scores.
+      Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent: training epochs over full X (n_w x w) in _fit_patch_memory_ad_series_impl;
+      same pattern as Autoencoder. bounded_by_domain n<=1e6 honest (~24 MB at n=1e6).
+
+      '
   metrics:
   - name: vus_pr
     combination: anchor
     depends_on: []
     direction: higher
-    responsibility: Volume Under the Surface (range-aware PR); primary TSAD metric recommended by TSB-AD (NeurIPS 2024) and TAB (VLDB 2025).
-    special: Range-aware; resistant to best-of-N seed shopping. Not comparable to point-wise auprc numerically; report which protocol.
+    responsibility: Volume Under the Surface (range-aware PR); primary TSAD metric
+      recommended by TSB-AD (NeurIPS 2024) and TAB (VLDB 2025).
+    special: Range-aware; resistant to best-of-N seed shopping. Not comparable to
+      point-wise auprc numerically; report which protocol.
     not_implemented_in_cadw: true
   - name: auprc
     combination: diagnostic
     depends_on: []
     direction: higher
     responsibility: Point-wise area under PR curve.
-    special: Point-wise; ignores anomaly range; prefer vus_pr for range-aware anomalies. Not comparable to vus_pr.
+    special: Point-wise; ignores anomaly range; prefer vus_pr for range-aware anomalies.
+      Not comparable to vus_pr.
     not_implemented_in_cadw: true
   - name: point_adjusted_f1
     combination: diagnostic
     depends_on: []
     direction: higher
     responsibility: LEGACY — F1 with 1-point tolerance (UCR protocol).
-    special: LEGACY and gameable — random ranking hits near-perfect PA-F1 on long series. Reported only for UCR paper comparison; NOT a reliable decision metric.
+    special: LEGACY and gameable — random ranking hits near-perfect PA-F1 on long
+      series. Reported only for UCR paper comparison; NOT a reliable decision metric.
     not_implemented_in_cadw: true
   - name: recall
     combination: diagnostic
     direction: higher
-    responsibility: Fraction of true anomalies flagged; used by CADW cadw_measured synthetic-bench entries.
-    special: Affected-ratio dependent (spike × window × 2 / n); recommended_contamination must exceed affected_ratio.
+    responsibility: Fraction of true anomalies flagged; used by CADW cadw_measured
+      synthetic-bench entries.
+    special: Affected-ratio dependent (spike × window × 2 / n); recommended_contamination
+      must exceed affected_ratio.
   - name: vus_roc
     combination: diagnostic
     depends_on: []
     direction: higher
     responsibility: Range-aware ROC-AUC; TSB-AD secondary metric.
-    special: Less imbalance-sensitive than VUS-PR but less discriminative; not numerically comparable to point-wise AUC-ROC.
+    special: Less imbalance-sensitive than VUS-PR but less discriminative; not numerically
+      comparable to point-wise AUC-ROC.
     not_implemented_in_cadw: true
   - name: range_f1
     combination: diagnostic
     depends_on: []
     direction: higher
     responsibility: Range-aware F1 with tolerance windows (TSB-AD).
-    special: Combines precision and recall over anomaly ranges; not comparable to point-wise F1.
+    special: Combines precision and recall over anomaly ranges; not comparable to
+      point-wise F1.
     not_implemented_in_cadw: true
   - name: affiliation_f1
     combination: diagnostic
@@ -2741,7 +3135,8 @@ subtypes:
     combination: diagnostic
     direction: higher
     responsibility: Point-wise ROC-AUC (universal baseline).
-    special: Overly optimistic under heavy imbalance (contamination<5%); prefer vus_roc or vus_pr.
+    special: Overly optimistic under heavy imbalance (contamination<5%); prefer vus_roc
+      or vus_pr.
   - name: point_f1
     combination: diagnostic
     depends_on: []
@@ -2759,10 +3154,18 @@ subtypes:
     - Sub-PCA
     - KShapeAD
     max_per_role: 1
-    note: '3 complementary inductive biases: DWT-MLEAD (frequency decomposition), Sub-PCA (linear subspace reconstruction), KShapeAD (shape clustering). All verified_in_cadw with cadw_measured recall >= 0.4 on synthetic. avg z-scored anomaly scores. v0.9.72b: IForest and MatrixProfile moved to baseline (out of ensemble) after tier corrections.'
+    note: '3 complementary inductive biases: DWT-MLEAD (frequency decomposition),
+      Sub-PCA (linear subspace reconstruction), KShapeAD (shape clustering). All verified_in_cadw
+      with cadw_measured recall >= 0.4 on synthetic. avg z-scored anomaly scores.
+      v0.9.72b: IForest and MatrixProfile moved to baseline (out of ensemble) after
+      tier corrections.'
 - id: D3.2
   name: TS anomaly — change-point
-  description: 'Detect abrupt shifts in level, variance, or trend. All D3.2 detectors (PELT, BOCPD, BinarySegmentation, CUSUM, T-squared+Q) natively model trend and are appropriate for STRUCTURAL anomalies (change in the trend/level/seasonal itself). Do NOT wrap in AnomalyPipeline contextual mode: detrending would erase the signal. Use AnomalyPipeline(..., mode="structural") or call detector directly.'
+  description: 'Detect abrupt shifts in level, variance, or trend. All D3.2 detectors
+    (PELT, BOCPD, BinarySegmentation, CUSUM, T-squared+Q) natively model trend and
+    are appropriate for STRUCTURAL anomalies (change in the trend/level/seasonal itself).
+    Do NOT wrap in AnomalyPipeline contextual mode: detrending would erase the signal.
+    Use AnomalyPipeline(..., mode="structural") or call detector directly.'
   real_life:
   - Price regime change
   - Sensor calibration shift
@@ -2818,7 +3221,9 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: recall=1.0 (10/10 cp within +/-10), fit_time=12.3s, RSS=2MB on synthetic_alternating_mean_shifts (n=100000). Greedy top-down L2 splitting; n_bkps=10, min_size=50.'
+      note: 'CADW-native: recall=1.0 (10/10 cp within +/-10), fit_time=12.3s, RSS=2MB
+        on synthetic_alternating_mean_shifts (n=100000). Greedy top-down L2 splitting;
+        n_bkps=10, min_size=50.'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: changepoint
@@ -2837,16 +3242,23 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: 5*n*f64 (x + cs + cs2 + scores + labels); streaming+SpillArray refactor v0.9.185+ (wave 5 anomaly-output)
+      reason: 5*n*f64 (x + cs + cs2 + scores + labels); streaming+SpillArray refactor
+        v0.9.185+ (wave 5 anomaly-output)
     n_scalability: linear
     streaming_strategy:
-      fit: series input (caller materializes np.ndarray); streaming fit_binseg_streaming v0.9.185+ (wave 5 anomaly-output)
+      fit: series input (caller materializes np.ndarray); streaming fit_binseg_streaming
+        v0.9.185+ (wave 5 anomaly-output)
       predict: report changepoint positions.
     primitive_reuse: []
     ooc_status: achievable
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: 5*n*f64 (x + cs + cs2 + scores + labels); streaming+SpillArray refactor v0.9.185. Guard refuses above state_limit.'
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      5*n*f64 (x + cs + cs2 + scores + labels); streaming+SpillArray refactor v0.9.185.
+      Guard refuses above state_limit.'
     ooc_target_version: v0.9.180+
-    ooc_alternative: 'SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CUSUM precedent (v0.9.173 SpillArray). Current output=''memory'' default -> plan: output=''auto'' (spill).'
+    ooc_alternative: 'SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir
+      for contamination percentile. CUSUM precedent (v0.9.173 SpillArray). Current
+      output=''memory'' default -> plan: output=''auto'' (spill).'
   - name: BOCPD
     tier: baseline
     tier_level: tier1_core
@@ -2856,7 +3268,11 @@ subtypes:
       status: verified
     roles:
     - probabilistic
-    purpose: 'Bayesian online change-point detection with Student-t predictive likelihood (Adams & MacKay 2007). Run-length posterior plus NIG conjugate prior; score = P(change at t) = R[0], threshold 0.5. Student-t critical for heavy-tailed industrial data (SKAB: 32 percent DR at 13 percent FAR vs BOCPD-Gaussian ~0 percent DR).'
+    purpose: 'Bayesian online change-point detection with Student-t predictive likelihood
+      (Adams & MacKay 2007). Run-length posterior plus NIG conjugate prior; score
+      = P(change at t) = R[0], threshold 0.5. Student-t critical for heavy-tailed
+      industrial data (SKAB: 32 percent DR at 13 percent FAR vs BOCPD-Gaussian ~0
+      percent DR).'
     real_life_examples:
     - Industrial sensor changepoint
     - Online regime detection
@@ -2873,26 +3289,35 @@ subtypes:
     fit_batched: true
     predict_batched: true
     depends_on: []
-    ram_formula: "8 * posterior_keep * (max_run + 1) * f64 + 3 * (max_run + 1) * f64 + 2 * batch * row_size + 256"
+    ram_formula: 8 * posterior_keep * (max_run + 1) * f64 + 3 * (max_run + 1) * f64
+      + 2 * batch * row_size + 256
     formula_evidence:
       decision_scores: 'bocpd.py -- BOCPDResult: decision_scores (n)*f64'
       labels: 'bocpd.py -- BOCPDResult: labels (n)*i64'
       argmax_run_length: 'bocpd.py -- BOCPDResult: argmax_run_length (n)*i64'
-      run_length_posterior: 'bocpd.py -- BOCPDResult: run_length_posterior (_keep, max_run+1)*f64; default posterior_keep=64 -> ~103KB constant, NOT O(n)'
+      run_length_posterior: 'bocpd.py -- BOCPDResult: run_length_posterior (_keep,
+        max_run+1)*f64; default posterior_keep=64 -> ~103KB constant, NOT O(n)'
       header: 'bocpd.py -- BOCPDResult: scalars +256'
-      not_included: bocpd.py -- changepoints (sparse np.flatnonzero(labels), subset of labels) + R/mu/beta working arrays (O(max_run) hyperparameter)
-    min_ram_formula: "8 * posterior_keep * (max_run + 1) * f64 + 3 * (max_run + 1) * f64 + 256"
+      not_included: bocpd.py -- changepoints (sparse np.flatnonzero(labels), subset
+        of labels) + R/mu/beta working arrays (O(max_run) hyperparameter)
+    min_ram_formula: 8 * posterior_keep * (max_run + 1) * f64 + 3 * (max_run + 1)
+      * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact via BOCPDResult.state_nbytes()'
-      state_ratio_linear: 'test_state_ratio_linear: 10x n -> [8,12]x state (linear in n, NOT O(n*max_run) because compact mode keeps R_hist constant)'
-      peak_not_quadratic: 'test_peak_not_quadratic: ratio < 15 at 10x n, max_run=30 to keep Python loop fast'
-      tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via duck-typed guard (est_bytes check)'
+      state_ratio_linear: 'test_state_ratio_linear: 10x n -> [8,12]x state (linear
+        in n, NOT O(n*max_run) because compact mode keeps R_hist constant)'
+      peak_not_quadratic: 'test_peak_not_quadratic: ratio < 15 at 10x n, max_run=30
+        to keep Python loop fast'
+      tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via duck-typed guard
+        (est_bytes check)'
       cells_passed: 4/4
       runtime_sec: ~20
-      note: state_class O(n) honest (3 n-sized outputs). bounded_by_domain n<=1e6 (TSB-AD/UCR/NAB typical). CoxPH v0.9.114 precedent. full_posterior=True -> O(n*max_run) quadratic, documented limitation.
+      note: state_class O(n) honest (3 n-sized outputs). bounded_by_domain n<=1e6
+        (TSB-AD/UCR/NAB typical). CoxPH v0.9.114 precedent. full_posterior=True ->
+        O(n*max_run) quadratic, documented limitation.
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/bocpd.json
@@ -2905,7 +3330,9 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: recall=1.0 (5/5 cp exact), median_detection_delay=0.0, fit_time=7.3s, RSS=32MB on synthetic_alternating_mean_shifts (n=20000). hazard=1/500, contamination=0.02, burn_in=20; threshold=max(percentile(1-c), 0.5) per Adams & MacKay.'
+      note: 'CADW-native: recall=1.0 (5/5 cp exact), median_detection_delay=0.0, fit_time=7.3s,
+        RSS=32MB on synthetic_alternating_mean_shifts (n=20000). hazard=1/500, contamination=0.02,
+        burn_in=20; threshold=max(percentile(1-c), 0.5) per Adams & MacKay.'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: changepoint
@@ -2919,8 +3346,10 @@ subtypes:
       pretraining_overlap_risk: none
       temporal_split: true
       target_leakage_checked: true
-    state_class: "O(model)"
-    bounded_state_dims: {max_run: 1, posterior_keep: 1}
+    state_class: O(model)
+    bounded_state_dims:
+      max_run: 1
+      posterior_keep: 1
     transient_factor: 1.0
     state_type: iterative
     bounded_state: true
@@ -2930,9 +3359,15 @@ subtypes:
       predict: one-step posterior update per new point.
     primitive_reuse:
     - reduce
+    - spill_array
     ooc_status: achieved
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series time series changepoint detection; n<=1e6 typical. O(n) per-timest. Guard refuses above state_limit.'
-    ooc_alternative: 'SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CUSUM precedent (v0.9.173 SpillArray). Current output=''memory'' default -> plan: output=''auto'' (spill).'
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series time series changepoint detection; n<=1e6 typical. O(n) per-timest.
+      Guard refuses above state_limit.'
+    ooc_alternative: 'SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir
+      for contamination percentile. CUSUM precedent (v0.9.173 SpillArray). Current
+      output=''memory'' default -> plan: output=''auto'' (spill).'
   - name: PELT
     tier: sota
     tier_level: tier1_core
@@ -2982,11 +3417,13 @@ subtypes:
     min_ram_formula: 3 * 2 * min_size * f64 + row_size + 256
     n_scalability: constant
     streaming_strategy:
-      fit: DP array + pruning over n positions. Streaming via _iter_filtered_batches; W_eff = max_window or min(n, W_max from guard).
+      fit: DP array + pruning over n positions. Streaming via _iter_filtered_batches;
+        W_eff = max_window or min(n, W_max from guard).
       predict: report positions.
     primitive_reuse: []
     ooc_status: achieved
-    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation loss: DP horizon capped at W; changepoints beyond W not detected.'
+    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation
+      loss: DP horizon capped at W; changepoints beyond W not detected.'
   - name: T-squared+Q
     tier: sota
     tier_level: tier1_core
@@ -2996,7 +3433,10 @@ subtypes:
       status: verified
     roles:
     - representation
-    purpose: Hotelling T^2 (PCA score-space) plus Q (SPE residual); OR-threshold; percentiles per stat. v0.9.72b role temporal_dynamics -> representation (PCA subspace SPC is a representation-based detector; different inductive bias from PELT/BOCPD temporal_dynamics).
+    purpose: Hotelling T^2 (PCA score-space) plus Q (SPE residual); OR-threshold;
+      percentiles per stat. v0.9.72b role temporal_dynamics -> representation (PCA
+      subspace SPC is a representation-based detector; different inductive bias from
+      PELT/BOCPD temporal_dynamics).
     real_life_examples:
     - Industrial SPC, sensor calibration shift
     config: {}
@@ -3019,7 +3459,8 @@ subtypes:
       metric: recall
       value: 0.962
       std: null
-      note: 'CADW-native: recall=0.96, fit_time=0.03s, RSS=5MB on gen_ts_changepoint (n=20000). SKAB F1 0.76 (best CPU-friendly non-learning).'
+      note: 'CADW-native: recall=0.96, fit_time=0.03s, RSS=5MB on gen_ts_changepoint
+        (n=20000). SKAB F1 0.76 (best CPU-friendly non-learning).'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: changepoint
@@ -3045,18 +3486,22 @@ subtypes:
       k: 1
     ram_formula: 4 * n * f64 + k * d * f64 + k * f64 + d * f64 + 256
     formula_evidence:
-      output_arrays: 'tspq.py T2QResult.state_nbytes: decision_scores + labels + t2_scores + q_scores = 4*n*f64'
+      output_arrays: 'tspq.py T2QResult.state_nbytes: decision_scores + labels + t2_scores
+        + q_scores = 4*n*f64'
       components: 'tspq.py T2QResult: components (k, d) = k*d*f64'
       eigvals_mean: 'tspq.py: eigvals (k) + mean (d) = k*f64 + d*f64'
       header: 'tspq.py: +256 header'
-      chunked_fit: tspq.py:270-290 _iter_window_chunks_tspq; est_bytes = chunk*d*8*3 + 2*n_s*8 + d*d*8*3
-      output_guard: 'tspq.py v0.9.140: check_state(4*n*8, name=''tspq.output'') before post-aggregation arrays'
+      chunked_fit: tspq.py:270-290 _iter_window_chunks_tspq; est_bytes = chunk*d*8*3
+        + 2*n_s*8 + d*d*8*3
+      output_guard: 'tspq.py v0.9.140: check_state(4*n*8, name=''tspq.output'') before
+        post-aggregation arrays'
     min_ram_formula: 4 * n * f64 + k * d * f64 + k * f64 + d * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
-      state_check: 'test_state_nbytes_exact: 4n*8 + k*d*8 + k*8 + d*8 + 256, parametrized n'
+      state_check: 'test_state_nbytes_exact: 4n*8 + k*d*8 + k*8 + d*8 + 256, parametrized
+        n'
       state_ratio_linear: 'test_state_ratio_linear: 1000->5000 ~= 4x'
       guard_refuse: 'test_guard_refuses_at_domain_bound: n=1e6 + 5MB -> MLE (tspq.output)'
       peak_growth: 'test_peak_grows_linearly_with_n: n=5000/n=1000 < 8'
@@ -3065,28 +3510,47 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: O(n) output arrays (decision_scores, labels, t2_scores, q_scores = 4n*f64) intrinsic to anomaly detector; n<=1e6 (DEC-039 pattern, same as hampel/sub_pca v0.9.116).
-    tier1_core_exception: O(n) output arrays; bounded_by_domain n<=1e6. Fit chunked (O(chunk*d)), output aggregation is O(n).
+      reason: O(n) output arrays (decision_scores, labels, t2_scores, q_scores = 4n*f64)
+        intrinsic to anomaly detector; n<=1e6 (DEC-039 pattern, same as hampel/sub_pca
+        v0.9.116).
+    tier1_core_exception: O(n) output arrays; bounded_by_domain n<=1e6. Fit chunked
+      (O(chunk*d)), output aggregation is O(n).
     transient_factor: 2.0
     state_type: aggregation
     bounded_state: false
     n_scalability: linear
     streaming_strategy:
-      fit: chunked windows + Reduce (mean, cov) + chunked scores; guard(state) for O(n) output arrays (v0.9.140).
+      fit: chunked windows + Reduce (mean, cov) + chunked scores; guard(state) for
+        O(n) output arrays (v0.9.140).
       predict: per-batch T-squared/Q stats.
     primitive_reuse:
     - reduce
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: O(n) output arrays (decision_scores, labels, t2_scores, q_scores = 4n*f64) intri. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent intrinsic for default contamination (float=0.1): t2_limit = percentile(t2) requires full t2 array; combined = max(t2/limit, q/limit) requires full t2+q; dec_ts = _map_max(combined) requires full combined (4*n output). P34 confirmed.
-      
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      O(n) output arrays (decision_scores, labels, t2_scores, q_scores = 4n*f64) intri.
+      Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent intrinsic for default contamination (float=0.1): t2_limit
+      = percentile(t2) requires full t2 array; combined = max(t2/limit, q/limit) requires
+      full t2+q; dec_ts = _map_max(combined) requires full combined (4*n output).
+      P34 confirmed.
+
+
       Achievable path requires API redesign (v0.9.219+):
-      - contamination: float|None = 0.1; if None -> threshold=1.0 (no percentile, no full t2 required for limit)
-      - window_size=1: streaming Welford + SpillArray t2/q + element max; no map -> achievable
-      - window_size>1: monotonic-deque streaming _map_max over SpillArray combined -> achievable (deque helper new).
-      
+
+      - contamination: float|None = 0.1; if None -> threshold=1.0 (no percentile,
+      no full t2 required for limit)
+
+      - window_size=1: streaming Welford + SpillArray t2/q + element max; no map ->
+      achievable
+
+      - window_size>1: monotonic-deque streaming _map_max over SpillArray combined
+      -> achievable (deque helper new).
+
+
       Current bounded_by_domain n<=1e6 honest (4*n*8 = 32 MB at 1e6).
+
+      '
   - name: CUSUM
     tier: baseline
     tier_level: tier1_core
@@ -3096,7 +3560,8 @@ subtypes:
       verified_by_agent: false
     roles:
     - temporal_dynamics
-    purpose: Two-sided CUSUM with reset after alarm; cumulative deviation from mean in sigma units.
+    purpose: Two-sided CUSUM with reset after alarm; cumulative deviation from mean
+      in sigma units.
     real_life_examples:
     - Quality control, finance
     config: {}
@@ -3115,9 +3580,11 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      output_ooc: output="disk" forces immediate spill (SpillArray spill_ratio=0.0); peak ratio < 2.0 at fixed batch (v0.9.173 S2f-1; CUSUM is reference impl).
+      output_ooc: output="disk" forces immediate spill (SpillArray spill_ratio=0.0);
+        peak ratio < 2.0 at fixed batch (v0.9.173 S2f-1; CUSUM is reference impl).
       verification_mode: component-wise (DEC-033)
-      state_check: 'test_state_nbytes_exact: bit-exact for memory path (256 + 2*n*8); test_state_spilled_is_o1: 256 B (disk, O(1))'
+      state_check: 'test_state_nbytes_exact: bit-exact for memory path (256 + 2*n*8);
+        test_state_spilled_is_o1: 256 B (disk, O(1))'
       bit_identical: test_bit_identical_df_vs_legacy
       ooc: 'test_ooc_df_path: peak ratio < 5.0 at 10x n (output linear)'
       spill: test_spill_auto_small_guard + test_disk_forces_spill
@@ -3137,7 +3604,8 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: recall=1.00, fit_time=1.28s, RSS=4MB on gen_ts_changepoint (n=100000). Standard CUSUM reset; alternating mean shifts in bench.'
+      note: 'CADW-native: recall=1.00, fit_time=1.28s, RSS=4MB on gen_ts_changepoint
+        (n=100000). Standard CUSUM reset; alternating mean shifts in bench.'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: changepoint
@@ -3168,22 +3636,26 @@ subtypes:
       predict: one CUSUM accumulator per stream.
     primitive_reuse:
     - reduce
+    - spill_array
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state batch:1; independent of n. Module: cadw.ml.cusum.'
+    ooc_strategy: 'Pattern #1 batch-layer. state batch:1; independent of n. Module:
+      cadw.ml.cusum.'
   metrics:
   - name: auprc
     combination: anchor
     depends_on: []
     direction: higher
     responsibility: Change-point discrimination against imbalance.
-    special: WEAK anchor for changepoint — point-wise auprc ignores timing. Prefer NAB + detection_delay when both reported (SKAB).
+    special: WEAK anchor for changepoint — point-wise auprc ignores timing. Prefer
+      NAB + detection_delay when both reported (SKAB).
     not_implemented_in_cadw: true
   - name: nab
     combination: diagnostic
     depends_on: []
     direction: higher
     responsibility: NAB score (standard Numenta metric); SKAB changepoint convention.
-    special: Combines false-positive rate and detection delay at application profile; ground truth tolerance-window dependent.
+    special: Combines false-positive rate and detection delay at application profile;
+      ground truth tolerance-window dependent.
     not_implemented_in_cadw: true
   - name: detection_delay
     combination: pareto_axis
@@ -3197,19 +3669,22 @@ subtypes:
     depends_on: []
     direction: higher
     responsibility: Range-aware F1 with tolerance windows.
-    special: For changepoint, report detection_delay alongside; single ground-truth point makes range_f1 sensitive to tolerance choice.
+    special: For changepoint, report detection_delay alongside; single ground-truth
+      point makes range_f1 sensitive to tolerance choice.
     not_implemented_in_cadw: true
   - name: point_f1
     combination: diagnostic
     depends_on: []
     direction: higher
     responsibility: Point-wise F1 without tolerance.
-    special: Strict for changepoint (single timestamp); use detection_delay as the timing-aware alternative.
+    special: Strict for changepoint (single timestamp); use detection_delay as the
+      timing-aware alternative.
     not_implemented_in_cadw: true
   - name: recall
     combination: diagnostic
     direction: higher
-    responsibility: Fraction of true change-points detected within tolerance; used by CADW cadw_measured synthetic-bench entries.
+    responsibility: Fraction of true change-points detected within tolerance; used
+      by CADW cadw_measured synthetic-bench entries.
     special: Tolerance-window dependent; report detection_delay alongside.
   ensemble_recommendation:
   - roles:
@@ -3221,10 +3696,18 @@ subtypes:
     - T-squared+Q
     - BOCPD
     max_per_role: 1
-    note: '3 paradigms: PELT (exact batch pruning, O(n) with early pruning), T-squared+Q (PCA subspace SPC, batch), BOCPD-StudentT (Bayesian online run-length). avg change scores. v0.9.72b: 3-role ensemble after BOCPD implementation + T-squared+Q retier.'
+    note: '3 paradigms: PELT (exact batch pruning, O(n) with early pruning), T-squared+Q
+      (PCA subspace SPC, batch), BOCPD-StudentT (Bayesian online run-length). avg
+      change scores. v0.9.72b: 3-role ensemble after BOCPD implementation + T-squared+Q
+      retier.'
 - id: D3.3
   name: TS anomaly — shape
-  description: 'Detect shape motifs that deviate from the normal repertoire. STATIONARITY NOTE: shape anomalies are typically CONTEXTUAL — a valid shape at the wrong phase/level. On trended or seasonal series, wrap in AnomalyPipeline(detector_fn, mode="contextual", seasonal_period=s) to remove trend+seasonal before shape comparison (v0.9.84). EIF works on both raw windows (structural) and STL residuals (contextual) with different semantics; Sub-PCA/KShapeAD/S2G benefit most from contextual mode.'
+  description: 'Detect shape motifs that deviate from the normal repertoire. STATIONARITY
+    NOTE: shape anomalies are typically CONTEXTUAL — a valid shape at the wrong phase/level.
+    On trended or seasonal series, wrap in AnomalyPipeline(detector_fn, mode="contextual",
+    seasonal_period=s) to remove trend+seasonal before shape comparison (v0.9.84).
+    EIF works on both raw windows (structural) and STL residuals (contextual) with
+    different semantics; Sub-PCA/KShapeAD/S2G benefit most from contextual mode.'
   real_life:
   - ECG morphology anomalies
   - Gesture anomalies
@@ -3244,7 +3727,8 @@ subtypes:
       described_only: false
     roles:
     - local_structure
-    purpose: Rolling-window z-score threshold; simplest baseline for shape-agnostic outlier detection.
+    purpose: Rolling-window z-score threshold; simplest baseline for shape-agnostic
+      outlier detection.
     real_life_examples:
     - Sensor threshold alarms
     config:
@@ -3268,7 +3752,8 @@ subtypes:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
-      state_check: 'test_state_nbytes_exact: bit-exact for memory path (256 + 2*n*8); test_state_spilled_is_o1: 256 B (disk, O(1))'
+      state_check: 'test_state_nbytes_exact: bit-exact for memory path (256 + 2*n*8);
+        test_state_spilled_is_o1: 256 B (disk, O(1))'
       bit_identical: test_bit_identical_df_vs_legacy
       ooc: 'test_ooc_df_path: peak ratio < 5.0 at 10x n'
       spill: test_spill_auto_small_guard + test_disk_forces_spill
@@ -3300,7 +3785,9 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: recall=1.0, fit_time=0.03s, RSS=41MB on gen_ts_point_anomaly (n=100000). Same fit_zms function as D3.1 zscore; different role (shape-agnostic baseline).'
+      note: 'CADW-native: recall=1.0, fit_time=0.03s, RSS=41MB on gen_ts_point_anomaly
+        (n=100000). Same fit_zms function as D3.1 zscore; different role (shape-agnostic
+        baseline).'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: shape
@@ -3320,9 +3807,11 @@ subtypes:
       fit: rolling mean/std.
       predict: per-row z vs window.
     primitive_reuse:
+    - spill_array
     - strided_view
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state w:1, batch:1; independent of n. Module: cadw.ml.zms.'
+    ooc_strategy: 'Pattern #1 batch-layer. state w:1, batch:1; independent of n. Module:
+      cadw.ml.zms.'
   - name: MatrixProfile_discord
     tier: sota
     tier_level: tier1_core
@@ -3394,7 +3883,8 @@ subtypes:
     primitive_reuse:
     - strided_view
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state S:1, w:1; independent of n. Module: cadw.ml.matrix_profile.'
+    ooc_strategy: 'Pattern #1 batch-layer. state S:1, w:1; independent of n. Module:
+      cadw.ml.matrix_profile.'
   - name: MiniRocket_embedding
     tier: baseline
     tier_level: tier1_core
@@ -3404,7 +3894,8 @@ subtypes:
       status: verified
     roles:
     - representation
-    purpose: Random convolutional kernel projection; then outlier score in embedding space.
+    purpose: Random convolutional kernel projection; then outlier score in embedding
+      space.
     real_life_examples:
     - ECG morphology (UCR)
     config:
@@ -3417,7 +3908,8 @@ subtypes:
     depends_on: []
     ram_formula: num_kernels * (9*f64 + f64) + 1024
     formula_evidence:
-      per_kernel: 'minirocket.py:84-85 -- state_nbytes: len(kernels_)*(KERNEL_LEN*8+8)+1024; KERNEL_LEN=9 at line 37'
+      per_kernel: 'minirocket.py:84-85 -- state_nbytes: len(kernels_)*(KERNEL_LEN*8+8)+1024;
+        KERNEL_LEN=9 at line 37'
       header: minirocket.py:85 -- +1024 constant
     min_ram_formula: num_kernels * (9*f64 + f64) + 1024
     min_ram_evidence:
@@ -3425,12 +3917,15 @@ subtypes:
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: num_kernels*(9*8+8)+1024, bit-exact'
-      state_bounded: 'test_state_independent_of_n: same num_kernels -> same state (n=100..1e5)'
+      state_bounded: 'test_state_independent_of_n: same num_kernels -> same state
+        (n=100..1e5)'
       ooc: 'test_fit_ooc: fit peak ratio n=1e3 vs 1e5 < 2.0 (fit has no data loop)'
-      spill: 'test_tight_guard_raises: num_kernels=20000 (~1.6MB state) at guard=1MB raises MemoryLimitExceeded'
+      spill: 'test_tight_guard_raises: num_kernels=20000 (~1.6MB state) at guard=1MB
+        raises MemoryLimitExceeded'
       cells_passed: 4/4
       runtime_sec: ~5
-      note: fit_minirocket validates columns + builds kernel list; no data iteration, O(1) per n.
+      note: fit_minirocket validates columns + builds kernel list; no data iteration,
+        O(1) per n.
     benchmark_results:
     - benchmark: UCR_Anomaly
       benchmark_url: https://www.cs.ucr.edu/~eamonn/time_series_data_2018/
@@ -3452,12 +3947,14 @@ subtypes:
     bounded_state: true
     n_scalability: constant
     streaming_strategy:
-      fit: 'instantaneous: validate columns + build num_kernels deterministic kernels, O(1) per n.'
+      fit: 'instantaneous: validate columns + build num_kernels deterministic kernels,
+        O(1) per n.'
       predict: per-series PPV via _iter_series, one series at a time.
     primitive_reuse:
     - strided_view
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state num_kernels:1; independent of n. Module: cadw.ml.minirocket.'
+    ooc_strategy: 'Pattern #1 batch-layer. state num_kernels:1; independent of n.
+      Module: cadw.ml.minirocket.'
   - name: EIF
     tier: baseline
     tier_level: tier1_core
@@ -3467,7 +3964,9 @@ subtypes:
       status: verified
     roles:
     - nonlinear_interactions
-    purpose: 'Extended Isolation Forest (Hariri 2019): random hyperplane splits (Gaussian normal vector) instead of axis-parallel; windowed univariate shape anomalies. Same algorithm as D3.1 EIF, different role (shape vs point).'
+    purpose: 'Extended Isolation Forest (Hariri 2019): random hyperplane splits (Gaussian
+      normal vector) instead of axis-parallel; windowed univariate shape anomalies.
+      Same algorithm as D3.1 EIF, different role (shape vs point).'
     real_life_examples:
     - ECG morphology segments
     - Gesture anomaly segments
@@ -3487,20 +3986,27 @@ subtypes:
       labels: 'eif.py -- EIFResult: labels (n)*8 (int64)'
       window_scores: 'eif.py -- EIFResult: window_scores (n_w~n)*f64, stride=1'
       header: 'eif.py -- EIFResult: scalar fields +256'
-      forest_not_included: 'eif.py -- _EIFForest: n_estimators*psi Python objects, ~O(model) not O(n); excluded from state_nbytes (honest separate from output)'
-      batch_input: eif.py -- chunked fit via _iter_window_chunks_eif; peak O(chunk*d) + n_estimators*psi*d (fixed forest gather)
+      forest_not_included: 'eif.py -- _EIFForest: n_estimators*psi Python objects,
+        ~O(model) not O(n); excluded from state_nbytes (honest separate from output)'
+      batch_input: eif.py -- chunked fit via _iter_window_chunks_eif; peak O(chunk*d)
+        + n_estimators*psi*d (fixed forest gather)
     min_ram_formula: 3 * n * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact via EIFResult.state_nbytes()'
-      state_ratio_linear: 'test_state_ratio_linear: 10x n -> [8,12]x state (linear, not quadratic)'
-      peak_not_quadratic: 'test_peak_not_quadratic: ratio < 15 at 10x n (forest gather fixed + linear output)'
-      tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via duck-typed guard (no check_state -> legacy est_bytes check)'
+      state_ratio_linear: 'test_state_ratio_linear: 10x n -> [8,12]x state (linear,
+        not quadratic)'
+      peak_not_quadratic: 'test_peak_not_quadratic: ratio < 15 at 10x n (forest gather
+        fixed + linear output)'
+      tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via duck-typed guard
+        (no check_state -> legacy est_bytes check)'
       cells_passed: 4/4
       runtime_sec: ~15
-      note: state_class O(n) honest. bounded_by_domain n<=1e6 (TSB-AD/UCR/NAB typical). CoxPH v0.9.114 precedent. Forest is O(model) hyperparameter, excluded from state_nbytes; total model size higher but not n-dependent.
+      note: state_class O(n) honest. bounded_by_domain n<=1e6 (TSB-AD/UCR/NAB typical).
+        CoxPH v0.9.114 precedent. Forest is O(model) hyperparameter, excluded from
+        state_nbytes; total model size higher but not n-dependent.
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/eif.json
@@ -3513,7 +4019,9 @@ subtypes:
       metric: recall
       value: 0.7983
       std: null
-      note: 'CADW-native UNIVARIATE: segments recall=0.80 (479/600), fit_time=34.6s, RSS=8MB on univariate sine+segments (n=50000). Same fit_eif as D3.1; D3.3 role is shape (segment) not point.'
+      note: 'CADW-native UNIVARIATE: segments recall=0.80 (479/600), fit_time=34.6s,
+        RSS=8MB on univariate sine+segments (n=50000). Same fit_eif as D3.1; D3.3
+        role is shape (segment) not point.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/multi_shape.json
       algorithm: cadw.ml.eif.fit_eif
@@ -3525,7 +4033,10 @@ subtypes:
       metric: recall
       value: 0.864
       std: null
-      note: 'CADW-native MULTI-CHANNEL: recall=0.864 (216/250), fit_time=17.2s, RSS=8MB on gen_ts_shape_anomaly_multi (n=5000, c=3, cross-channel correlation break x3=x1-x2). Window flattening (n_w, w*c) preserves cross-channel structure. Only multi-shape detector in D3.3 (S2G and MiniRocket are uni-only).'
+      note: 'CADW-native MULTI-CHANNEL: recall=0.864 (216/250), fit_time=17.2s, RSS=8MB
+        on gen_ts_shape_anomaly_multi (n=5000, c=3, cross-channel correlation break
+        x3=x1-x2). Window flattening (n_w, w*c) preserves cross-channel structure.
+        Only multi-shape detector in D3.3 (S2G and MiniRocket are uni-only).'
     model_class: ml
     learning_mode: unsupervised
     anomaly_type: shape
@@ -3548,7 +4059,8 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB benchmarks. O(n) per-point scores (DEC-013 SpillArray v0.9.113).
+      reason: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB
+        benchmarks. O(n) per-point scores (DEC-013 SpillArray v0.9.113).
     n_scalability: linear
     streaming_strategy:
       fit: per-batch extended iforest on strided windows.
@@ -3557,19 +4069,27 @@ subtypes:
     - strided_view
     - reduce
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB b. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent: training per-tree extended isolation forest over full window matrix (n_w x w); paths = np.zeros(n) at L205, window_scores = np.empty(n_w) at L555. No spill API. P35 confirmed. bounded_by_domain n<=1e6 honest.
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB
+      b. Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent: training per-tree extended isolation forest over
+      full window matrix (n_w x w); paths = np.zeros(n) at L205, window_scores = np.empty(n_w)
+      at L555. No spill API. P35 confirmed. bounded_by_domain n<=1e6 honest.
+
+      '
   - name: Sub-PCA
     tier: sota
     tier_level: tier1_core
-    ram_formula: 2 * n * f64 + n_components * window_size * f64 + window_size * f64 + 264
+    ram_formula: 2 * n * f64 + n_components * window_size * f64 + window_size * f64
+      + 264
     formula_evidence:
       output_arrays: sub_pca.py -- decision_scores (n) f64 + labels (n) i64 = 2*n*f64
       components: sub_pca.py -- components (n_components, window_size) f64
       mean: sub_pca.py -- mean_w (window_size,) f64
       header: sub_pca.py -- threshold 8 + dataclass header 256 = 264
-    min_ram_formula: 2 * n * f64 + n_components * window_size * f64 + window_size * f64 + 264
+    min_ram_formula: 2 * n * f64 + n_components * window_size * f64 + window_size
+      * f64 + 264
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
@@ -3586,7 +4106,10 @@ subtypes:
       status: verified
     roles:
     - representation
-    purpose: 'Windowed PCA reconstruction error (same fit_sub_pca as D3.1). v0.9.73: multi-channel support via _prepare_windows; correlation-break shape anomalies give high Q residual. Multi-channel recall 0.944 (best in D3.3), 200x faster than EIF.'
+    purpose: 'Windowed PCA reconstruction error (same fit_sub_pca as D3.1). v0.9.73:
+      multi-channel support via _prepare_windows; correlation-break shape anomalies
+      give high Q residual. Multi-channel recall 0.944 (best in D3.3), 200x faster
+      than EIF.'
     real_life_examples:
     - Cross-channel sensor anomaly
     - Multi-sensor shape deviation
@@ -3611,7 +4134,8 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native UNIVARIATE: recall=1.0, fit_time=0.12s, RSS=196MB on gen_ts_point_anomaly (n=100000).'
+      note: 'CADW-native UNIVARIATE: recall=1.0, fit_time=0.12s, RSS=196MB on gen_ts_point_anomaly
+        (n=100000).'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/multi_shape.json
       algorithm: cadw.ml.sub_pca.fit_sub_pca
@@ -3623,7 +4147,9 @@ subtypes:
       metric: recall
       value: 0.944
       std: null
-      note: 'CADW-native MULTI-CHANNEL SHAPE: recall=0.944 (236/250), fit_time=0.03s, RSS=18MB on gen_ts_shape_anomaly_multi (n=5000, c=3, cross-channel break). Best multi-shape detector in D3.3.'
+      note: 'CADW-native MULTI-CHANNEL SHAPE: recall=0.944 (236/250), fit_time=0.03s,
+        RSS=18MB on gen_ts_shape_anomaly_multi (n=5000, c=3, cross-channel break).
+        Best multi-shape detector in D3.3.'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: shape
@@ -3657,16 +4183,29 @@ subtypes:
     - strided_view
     - reduce
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + labels. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent intrinsic for default contamination (float=0.1): threshold = percentile(decision_scores, 100*(1-c)) requires full scores array; decision_scores = _map_max(window_scores) also full. P36/P38 confirmed. bounded_by_domain n<=1e6 honest (~3n*8 = 24 MB at 1e6).
-      
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + labels. Guard
+      refuses above state_limit.'
+    ooc_alternative: 'Permanent intrinsic for default contamination (float=0.1): threshold
+      = percentile(decision_scores, 100*(1-c)) requires full scores array; decision_scores
+      = _map_max(window_scores) also full. P36/P38 confirmed. bounded_by_domain n<=1e6
+      honest (~3n*8 = 24 MB at 1e6).
+
+
       Achievable path (v0.9.221+, breaking change):
-      - contamination: float|None = 0.1; if None -> threshold=n_sigma*std (default 3.0)
-      - output='auto'|'disk' + SpillArray decision_scores/labels/window_scores
+
+      - contamination: float|None = 0.1; if None -> threshold=n_sigma*std (default
+      3.0)
+
+      - output=''auto''|''disk'' + SpillArray decision_scores/labels/window_scores
+
       - 2-pass streaming: window_scores -> SpillArray; _map_max via deque
-      
+
+
       Same pattern as T²+Q v0.9.218-b (intrinsic alternative).
+
+      '
   - name: KMeansAD
     tier: sota
     tier_level: tier1_core
@@ -3676,7 +4215,9 @@ subtypes:
       status: verified
     roles:
     - local_structure
-    purpose: 'k-means++ clustering on windowed subsequences (same fit_kmeans_ad as D3.1). v0.9.73: multi-channel support via _prepare_windows; correlation-break window far from all centroids. Multi-channel recall 0.868.'
+    purpose: 'k-means++ clustering on windowed subsequences (same fit_kmeans_ad as
+      D3.1). v0.9.73: multi-channel support via _prepare_windows; correlation-break
+      window far from all centroids. Multi-channel recall 0.868.'
     real_life_examples:
     - Cross-channel sensor anomaly
     - Cluster-based shape deviation
@@ -3691,22 +4232,28 @@ subtypes:
     depends_on: []
     ram_formula: n * f64 * 4 + k * d * f64 + 256
     formula_evidence:
-      output_arrays: 'kmeans_ad.py -- state_nbytes: decision_scores (n)*8 + labels (n)*8 + window_scores (n_w~n)*8 + labels_per_window (n_w~n)*8'
+      output_arrays: 'kmeans_ad.py -- state_nbytes: decision_scores (n)*8 + labels
+        (n)*8 + window_scores (n_w~n)*8 + labels_per_window (n_w~n)*8'
       centroids: kmeans_ad.py -- centroids (k,d)*8
       header: kmeans_ad.py -- +256 constant
-      batch_input: kmeans_ad.py -- chunked Lloyd via _iter_window_chunks_km; peak O(chunk*d) plus n_w output arrays
+      batch_input: kmeans_ad.py -- chunked Lloyd via _iter_window_chunks_km; peak
+        O(chunk*d) plus n_w output arrays
     min_ram_formula: n * f64 * 4 + k * d * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact via KMeansADResult.state_nbytes()'
-      state_bounded: 'test_state_ratio_linear: state(10x n) / state(n) in [8, 12] (linear, not quadratic)'
-      fit_peak_linear: 'test_peak_grows_linearly_with_n: median-of-3, ratio < 15 at 10x n (output O(n_w~n) intrinsic)'
+      state_bounded: 'test_state_ratio_linear: state(10x n) / state(n) in [8, 12]
+        (linear, not quadratic)'
+      fit_peak_linear: 'test_peak_grows_linearly_with_n: median-of-3, ratio < 15 at
+        10x n (output O(n_w~n) intrinsic)'
       tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded at small guard'
       cells_passed: 4/4
       runtime_sec: ~10
-      note: state_class O(n) honest. bounded_by_domain n<=1e6 (TSB-AD/UCR/NAB typical). Same pattern as CoxPH v0.9.114. True OOC needs streaming _map_max + reservoir threshold + SpillArray output (v0.9.115).
+      note: state_class O(n) honest. bounded_by_domain n<=1e6 (TSB-AD/UCR/NAB typical).
+        Same pattern as CoxPH v0.9.114. True OOC needs streaming _map_max + reservoir
+        threshold + SpillArray output (v0.9.115).
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/kmeans_ad.json
@@ -3719,7 +4266,8 @@ subtypes:
       metric: recall
       value: 0.9
       std: null
-      note: 'CADW-native UNIVARIATE: recall=0.90, fit_time=0.28s, RSS=42MB on gen_ts_point_anomaly (n=50000).'
+      note: 'CADW-native UNIVARIATE: recall=0.90, fit_time=0.28s, RSS=42MB on gen_ts_point_anomaly
+        (n=50000).'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/multi_shape.json
       algorithm: cadw.ml.kmeans_ad.fit_kmeans_ad
@@ -3731,7 +4279,8 @@ subtypes:
       metric: recall
       value: 0.868
       std: null
-      note: 'CADW-native MULTI-CHANNEL SHAPE: recall=0.868 (217/250), fit_time=0.06s, RSS=7MB on gen_ts_shape_anomaly_multi (n=5000, c=3).'
+      note: 'CADW-native MULTI-CHANNEL SHAPE: recall=0.868 (217/250), fit_time=0.06s,
+        RSS=7MB on gen_ts_shape_anomaly_multi (n=5000, c=3).'
     model_class: ml
     learning_mode: unsupervised
     anomaly_type: shape
@@ -3756,7 +4305,8 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB benchmarks. O(n) per-point anomaly scores (DEC-013 SpillArray v0.9.113).
+      reason: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB
+        benchmarks. O(n) per-point anomaly scores (DEC-013 SpillArray v0.9.113).
     n_scalability: linear
     streaming_strategy:
       fit: per-batch centroid update.
@@ -3765,20 +4315,32 @@ subtypes:
     - strided_view
     - reduce
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB b. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent: kmeans training over full window matrix; dists_sq = np.zeros((n, k)) at L102 is O(n*k) full; reservoir (L359) used only for init sample, not for training. No spill API. P35 confirmed. bounded_by_domain n<=1e6 honest.
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series time series anomaly detection; n<=1e6 typical for TSB-AD/UCR/NAB
+      b. Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent: kmeans training over full window matrix; dists_sq
+      = np.zeros((n, k)) at L102 is O(n*k) full; reservoir (L359) used only for init
+      sample, not for training. No spill API. P35 confirmed. bounded_by_domain n<=1e6
+      honest.
+
+      '
   - name: Autoencoder
     tier: baseline
     tier_level: tier1_core
-    ram_formula: 3 * n * f64 + n_epochs * 32 + (2 * window_size * hidden_size + 2 * hidden_size + 2 * hidden_size * latent_size + window_size + latent_size) * f64 + 264
+    ram_formula: 3 * n * f64 + n_epochs * 32 + (2 * window_size * hidden_size + 2
+      * hidden_size + 2 * hidden_size * latent_size + window_size + latent_size) *
+      f64 + 264
     formula_evidence:
       output_arrays: autoencoder.py -- decision_scores+labels+window_scores, f64
-      training_losses: autoencoder.py -- len(training_losses)=n_epochs py floats (32 B each)
+      training_losses: autoencoder.py -- len(training_losses)=n_epochs py floats (32
+        B each)
       encoder_weights: autoencoder.py -- W1+b1+W2+b2, f64
       decoder_weights: autoencoder.py -- W3+b3+W4+b4, f64
       header: autoencoder.py -- threshold 8 + dataclass header 256 = 264
-    min_ram_formula: 3 * n * f64 + n_epochs * 32 + (2 * window_size * hidden_size + 2 * hidden_size + 2 * hidden_size * latent_size + window_size + latent_size) * f64 + 264
+    min_ram_formula: 3 * n * f64 + n_epochs * 32 + (2 * window_size * hidden_size
+      + 2 * hidden_size + 2 * hidden_size * latent_size + window_size + latent_size)
+      * f64 + 264
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
@@ -3795,7 +4357,9 @@ subtypes:
       status: verified
     roles:
     - representation
-    purpose: 'MLP autoencoder on windowed subsequences (same fit_autoencoder as D3.1). v0.9.73: multi-channel support via _prepare_windows; reconstruction error high on correlation-break windows. Multi-channel recall 0.78.'
+    purpose: 'MLP autoencoder on windowed subsequences (same fit_autoencoder as D3.1).
+      v0.9.73: multi-channel support via _prepare_windows; reconstruction error high
+      on correlation-break windows. Multi-channel recall 0.78.'
     real_life_examples:
     - Cross-channel sensor anomaly
     - Reconstruction-based shape deviation
@@ -3824,7 +4388,8 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native UNIVARIATE: recall=1.0, fit_time=12.2s, RSS=125MB on gen_ts_point_anomaly (n=50000).'
+      note: 'CADW-native UNIVARIATE: recall=1.0, fit_time=12.2s, RSS=125MB on gen_ts_point_anomaly
+        (n=50000).'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/multi_shape.json
       algorithm: cadw.ml.autoencoder.fit_autoencoder
@@ -3836,7 +4401,8 @@ subtypes:
       metric: recall
       value: 0.78
       std: null
-      note: 'CADW-native MULTI-CHANNEL SHAPE: recall=0.78 (195/250), fit_time=1.32s, RSS=17MB on gen_ts_shape_anomaly_multi (n=5000, c=3).'
+      note: 'CADW-native MULTI-CHANNEL SHAPE: recall=0.78 (195/250), fit_time=1.32s,
+        RSS=17MB on gen_ts_shape_anomaly_multi (n=5000, c=3).'
     model_class: dl_from_scratch
     learning_mode: unsupervised
     anomaly_type: shape
@@ -3871,15 +4437,22 @@ subtypes:
     primitive_reuse:
     - strided_view
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + window_scores. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent: training epochs over full X (n_w x w) in _fit_autoencoder_series_impl; chunked inference (v0.9.91-S6d) is second phase only. Training itself requires full window matrix in RAM. bounded_by_domain n<=1e6 honest (~24 MB at n=1e6).
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + window_scores.
+      Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent: training epochs over full X (n_w x w) in _fit_autoencoder_series_impl;
+      chunked inference (v0.9.91-S6d) is second phase only. Training itself requires
+      full window matrix in RAM. bounded_by_domain n<=1e6 honest (~24 MB at n=1e6).
+
+      '
   - name: S2G
     tier: sota
     tier_level: tier1_core
     ram_formula: 5 * n * f64 + n_nodes * n_nodes * f64 + n_nodes * f64 + 264
     formula_evidence:
-      output_n_arrays: s2g.py -- decision_scores(n f64) + labels(n i64) + node_ids(n_w i64) + embedding(n_w,2 f64) = 5 n-sized f64 arrays = 5*n*f64
+      output_n_arrays: s2g.py -- decision_scores(n f64) + labels(n i64) + node_ids(n_w
+        i64) + embedding(n_w,2 f64) = 5 n-sized f64 arrays = 5*n*f64
       transition_matrix: s2g.py -- W = (n_nodes, n_nodes) f64
       degrees: s2g.py -- deg = (n_nodes,) f64
       header: s2g.py -- threshold 8 + dataclass header 256 = 264
@@ -3900,7 +4473,8 @@ subtypes:
       status: verified
     roles:
     - local_structure
-    purpose: 'Series2Graph: local convolution plus PCA 3D plus rotation plus angle nodes plus transition graph plus path normalcy (paper faithful).'
+    purpose: 'Series2Graph: local convolution plus PCA 3D plus rotation plus angle
+      nodes plus transition graph plus path normalcy (paper faithful).'
     real_life_examples:
     - ECG, gesture, subsequence motif
     config: {}
@@ -3922,7 +4496,9 @@ subtypes:
       metric: recall
       value: 0.5833
       std: null
-      note: 'CADW-native: recall=0.58, fit_time=4.81s, RSS=105MB on gen_ts_shape_anomaly (n=50000). VUS-PR 0.39 U (TSB-AD). Paper-faithful; segments recall 0.58, motifs 0.34 at n=50k.'
+      note: 'CADW-native: recall=0.58, fit_time=4.81s, RSS=105MB on gen_ts_shape_anomaly
+        (n=50000). VUS-PR 0.39 U (TSB-AD). Paper-faithful; segments recall 0.58, motifs
+        0.34 at n=50k.'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: shape
@@ -3951,7 +4527,8 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + node_ids + embedding.
+      reason: single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + node_ids
+        + embedding.
     n_scalability: linear
     streaming_strategy:
       fit: streaming conv/quantize + dedup (P4c).
@@ -3960,25 +4537,36 @@ subtypes:
     - strided_view
     - reduce
     ooc_status: debt
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + node_ids + embe. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent intrinsic for default contamination (float=0.1): threshold = np.percentile(ts_scores, 100*(1-c)) (s2g.py L548) requires full scores array. P40 confirmed. bounded_by_domain n<=1e6 honest (~2n*8 = 16 MB at 1e6).
-      
-      Achievable path (v0.9.221+, breaking change): contamination Optional + output='auto' + SpillArray (precedent Hampel).
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      single-series TS anomaly; n<=1e6 typical. O(n) decision_scores + node_ids +
+      embe. Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent intrinsic for default contamination (float=0.1): threshold
+      = np.percentile(ts_scores, 100*(1-c)) (s2g.py L548) requires full scores array.
+      P40 confirmed. bounded_by_domain n<=1e6 honest (~2n*8 = 16 MB at 1e6).
+
+
+      Achievable path (v0.9.221+, breaking change): contamination Optional + output=''auto''
+      + SpillArray (precedent Hampel).
+
+      '
   metrics:
   - name: vus_pr
     combination: anchor
     depends_on: []
     direction: higher
-    responsibility: Volume Under the Surface (window-level PR); primary TSAD metric for range-aware shape anomalies (TSB-AD, TAB).
-    special: Range-aware; robust to point-level AUPRC inflation on shape anomalies. Not numerically comparable to point-wise auprc.
+    responsibility: Volume Under the Surface (window-level PR); primary TSAD metric
+      for range-aware shape anomalies (TSB-AD, TAB).
+    special: Range-aware; robust to point-level AUPRC inflation on shape anomalies.
+      Not numerically comparable to point-wise auprc.
     not_implemented_in_cadw: true
   - name: auprc
     combination: diagnostic
     depends_on: []
     direction: higher
     responsibility: Point-wise area under PR curve at window resolution.
-    special: Point-level AUPRC inflates scores on shape anomalies; use for cross-paper UCR comparison only, not as primary.
+    special: Point-level AUPRC inflates scores on shape anomalies; use for cross-paper
+      UCR comparison only, not as primary.
     not_implemented_in_cadw: true
   - name: best_5_ranking
     combination: diagnostic
@@ -4030,7 +4618,14 @@ subtypes:
     - Sub-PCA
     - EIF
     max_per_role: 1
-    note: '3 families: S2G (graph subsequence, uni-only, paper-faithful), Sub-PCA (windowed PCA reconstruction, both uni+multi; multi recall 0.944), EIF (random hyperplane trees, both uni+multi; multi recall 0.864). avg anomaly scores. v0.9.73: Sub-PCA replaced MiniRocket_embedding (uni-only) as multi-capable representation; S2G kept for motif/subsequence on uni, Sub-PCA is the multi-shape workhorse, EIF adds nonlinear_interactions. MiniRocket_embedding, MatrixProfile_discord, zscore, KMeansAD, Autoencoder available as supplementary detectors outside the ensemble.'
+    note: '3 families: S2G (graph subsequence, uni-only, paper-faithful), Sub-PCA
+      (windowed PCA reconstruction, both uni+multi; multi recall 0.944), EIF (random
+      hyperplane trees, both uni+multi; multi recall 0.864). avg anomaly scores. v0.9.73:
+      Sub-PCA replaced MiniRocket_embedding (uni-only) as multi-capable representation;
+      S2G kept for motif/subsequence on uni, Sub-PCA is the multi-shape workhorse,
+      EIF adds nonlinear_interactions. MiniRocket_embedding, MatrixProfile_discord,
+      zscore, KMeansAD, Autoencoder available as supplementary detectors outside the
+      ensemble.'
 - id: D4
   name: TS classification
   description: Predict a categorical label per series.
@@ -4111,7 +4706,8 @@ subtypes:
     depends_on: []
     ram_formula: num_kernels * (9*f64 + f64) + 1024
     formula_evidence:
-      per_kernel: 'minirocket.py:84-85 -- state_nbytes: len(kernels_)*(KERNEL_LEN*8+8)+1024; KERNEL_LEN=9 at line 37'
+      per_kernel: 'minirocket.py:84-85 -- state_nbytes: len(kernels_)*(KERNEL_LEN*8+8)+1024;
+        KERNEL_LEN=9 at line 37'
       header: minirocket.py:85 -- +1024 constant
     min_ram_formula: num_kernels * (9*f64 + f64) + 1024
     min_ram_evidence:
@@ -4119,12 +4715,15 @@ subtypes:
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: num_kernels*(9*8+8)+1024, bit-exact'
-      state_bounded: 'test_state_independent_of_n: same num_kernels -> same state (n=100..1e5)'
+      state_bounded: 'test_state_independent_of_n: same num_kernels -> same state
+        (n=100..1e5)'
       ooc: 'test_fit_ooc: fit peak ratio n=1e3 vs 1e5 < 2.0 (fit has no data loop)'
-      spill: 'test_tight_guard_raises: num_kernels=20000 (~1.6MB state) at guard=1MB raises MemoryLimitExceeded'
+      spill: 'test_tight_guard_raises: num_kernels=20000 (~1.6MB state) at guard=1MB
+        raises MemoryLimitExceeded'
       cells_passed: 4/4
       runtime_sec: ~5
-      note: fit_minirocket validates columns + builds kernel list; no data iteration, O(1) per n.
+      note: fit_minirocket validates columns + builds kernel list; no data iteration,
+        O(1) per n.
     benchmark_results:
     - benchmark: UCR_Classification
       benchmark_url: https://www.timeseriesclassification.com/
@@ -4146,13 +4745,15 @@ subtypes:
     bounded_state: true
     n_scalability: constant
     streaming_strategy:
-      fit: 'instantaneous: validate columns + build num_kernels deterministic kernels, O(1) per n.'
+      fit: 'instantaneous: validate columns + build num_kernels deterministic kernels,
+        O(1) per n.'
       predict: per-series PPV via _iter_series, one series at a time.
     primitive_reuse:
     - strided_view
     - reduce
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state num_kernels:1; independent of n. Module: cadw.ml.minirocket.'
+    ooc_strategy: 'Pattern #1 batch-layer. state num_kernels:1; independent of n.
+      Module: cadw.ml.minirocket.'
   - name: HIVE-COTE
     tier: sota
     depends_on: []
@@ -4223,7 +4824,8 @@ subtypes:
       described_only: false
     roles:
     - temporal_dynamics
-    purpose: Greedy top-down recursive splitting on L2 cost; simplest change-point baseline.
+    purpose: Greedy top-down recursive splitting on L2 cost; simplest change-point
+      baseline.
     real_life_examples:
     - Simple regime detection
     config:
@@ -4259,7 +4861,8 @@ subtypes:
       metric: recall
       value: 1.0
       std: null
-      note: 'CADW-native: same fit_binseg as D3.2 BinarySegmentation; D5 is DEPRECATED alias of D3.2.'
+      note: 'CADW-native: same fit_binseg as D3.2 BinarySegmentation; D5 is DEPRECATED
+        alias of D3.2.'
     model_class: non_learning
     learning_mode: unsupervised
     anomaly_type: changepoint
@@ -4278,16 +4881,23 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: 5*n*f64 (x + cs + cs2 + scores + labels); streaming+SpillArray refactor v0.9.185+ (wave 5 anomaly-output)
+      reason: 5*n*f64 (x + cs + cs2 + scores + labels); streaming+SpillArray refactor
+        v0.9.185+ (wave 5 anomaly-output)
     n_scalability: linear
     streaming_strategy:
-      fit: series input (caller materializes np.ndarray); streaming fit_binseg_streaming v0.9.185+ (wave 5 anomaly-output)
+      fit: series input (caller materializes np.ndarray); streaming fit_binseg_streaming
+        v0.9.185+ (wave 5 anomaly-output)
       predict: report changepoint positions.
     primitive_reuse: []
     ooc_status: achievable
-    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound: 5*n*f64 (x + cs + cs2 + scores + labels); streaming+SpillArray refactor v0.9.185. Guard refuses above state_limit.'
+    ooc_strategy: 'Plan: SpillArray(width=1) for decision_scores + labels; DEC-036
+      reservoir for contamination percentile. CU... Target: v0.9.180+. Current bound:
+      5*n*f64 (x + cs + cs2 + scores + labels); streaming+SpillArray refactor v0.9.185.
+      Guard refuses above state_limit.'
     ooc_target_version: v0.9.180+
-    ooc_alternative: 'SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir for contamination percentile. CUSUM precedent (v0.9.173 SpillArray). Current output=''memory'' default -> plan: output=''auto'' (spill).'
+    ooc_alternative: 'SpillArray(width=1) for decision_scores + labels; DEC-036 reservoir
+      for contamination percentile. CUSUM precedent (v0.9.173 SpillArray). Current
+      output=''memory'' default -> plan: output=''auto'' (spill).'
   - name: PELT
     tier: sota
     tier_level: tier1_core
@@ -4325,10 +4935,14 @@ subtypes:
     bounded_state_dims:
       W_eff: 1
     formula_evidence:
-      container_state: 'pelt.py PELTModel.state_nbytes: fixed 256B (validation-only; DP runs in detect())'
-      detect_concat: 'pelt.py _collect_series: np.concatenate(vals) = n*f64 transient (single-series)'
-      detect_dp: 'pelt.py pelt(): DP array over n (intrinsic; refuse_at_guard via check_state n*8)'
-      fit_guard: 'pelt.py fit_pelt: _collect_series pre-pass check_batch/check_state; n=1e6 + tight -> MLE'
+      container_state: 'pelt.py PELTModel.state_nbytes: fixed 256B (validation-only;
+        DP runs in detect())'
+      detect_concat: 'pelt.py _collect_series: np.concatenate(vals) = n*f64 transient
+        (single-series)'
+      detect_dp: 'pelt.py pelt(): DP array over n (intrinsic; refuse_at_guard via
+        check_state n*8)'
+      fit_guard: 'pelt.py fit_pelt: _collect_series pre-pass check_batch/check_state;
+        n=1e6 + tight -> MLE'
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
@@ -4351,11 +4965,14 @@ subtypes:
     min_ram_formula: 3 * 2 * min_size * f64 + row_size + 256
     n_scalability: constant
     streaming_strategy:
-      fit: container only (256B); _collect_series pre-pass validates n_series and refuses at tight guard. Streaming via _iter_filtered_batches; W_eff = max_window or min(n, W_max from guard).
+      fit: container only (256B); _collect_series pre-pass validates n_series and
+        refuses at tight guard. Streaming via _iter_filtered_batches; W_eff = max_window
+        or min(n, W_max from guard).
       predict: report positions.
     primitive_reuse: []
     ooc_status: achieved
-    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation loss: DP horizon capped at W; changepoints beyond W not detected.'
+    ooc_strategy: 'Pattern #2 window. W_eff=max_window from guard (axis=n); truncation
+      loss: DP horizon capped at W; changepoints beyond W not detected.'
   metrics:
   - name: auprc
     combination: anchor

@@ -3,7 +3,8 @@ name: Data Science outside ML (EDA / cleaning / feature engineering / validation
 subtypes:
 - id: O1
   name: EDA / descriptive statistics
-  description: 'Summarize a dataset: per-column statistics, distributions, frequencies — aggregate-first, no row materialization.'
+  description: 'Summarize a dataset: per-column statistics, distributions, frequencies
+    — aggregate-first, no row materialization.'
   real_life:
   - Quick profile of a new table
   - Report-ready summary statistics
@@ -15,7 +16,8 @@ subtypes:
     - describe
     - hist
     - value_counts
-    note: Descriptive-statistics primitives; no cross-library accuracy leaderboard exists.
+    note: Descriptive-statistics primitives; no cross-library accuracy leaderboard
+      exists.
   models:
   - name: Describe
     tier: baseline
@@ -26,7 +28,8 @@ subtypes:
       verified_by_agent: true
     roles:
     - linear_signal
-    purpose: 'Per-column count/mean/std/min/max/quantiles computed by a Reduce over chunks. Inductive bias: none — pure descriptive summary; no model.'
+    purpose: 'Per-column count/mean/std/min/max/quantiles computed by a Reduce over
+      chunks. Inductive bias: none — pure descriptive summary; no model.'
     real_life_examples:
     - New-table profiling
     - Feature sanity before fit
@@ -44,7 +47,8 @@ subtypes:
       n_datasets: 2
       metric: fit_time_s
       value: 9.2618
-      note: 'CADW-native: describe fit_time_s=0.4961 @n=10k, 9.2618 @n=100k (d=11, single-chunk; eda.json). NOT comparable to external.'
+      note: 'CADW-native: describe fit_time_s=0.4961 @n=10k, 9.2618 @n=100k (d=11,
+        single-chunk; eda.json). NOT comparable to external.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/eda.json
       algorithm: cadw.CadwDataFrame.describe
@@ -55,7 +59,8 @@ subtypes:
       n_datasets: 2
       metric: peak_rss_mb
       value: 7.13
-      note: 'CADW-native: peak_mb=3.46 @n=10k, 7.13 @n=100k (eda.json). NOT comparable to external.'
+      note: 'CADW-native: peak_mb=3.46 @n=10k, 7.13 @n=100k (eda.json). NOT comparable
+        to external.'
     cadw_module: cadw.dataframe
     cadw_function: describe
     input_api: df
@@ -82,7 +87,8 @@ subtypes:
       verified_by_agent: true
     roles:
     - representation
-    purpose: 'Binned per-column histogram via a Shuffle+Reduce over chunk-wise partial counts. Inductive bias: fixed-width bins; no model.'
+    purpose: 'Binned per-column histogram via a Shuffle+Reduce over chunk-wise partial
+      counts. Inductive bias: fixed-width bins; no model.'
     real_life_examples:
     - Distribution plots
     - Skew detection
@@ -100,7 +106,8 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: binning is a preprocessing primitive; no accuracy leaderboard applies.'
+      note: 'no_public_benchmark: binning is a preprocessing primitive; no accuracy
+        leaderboard applies.'
     cadw_module: cadw.plot_accessor
     cadw_function: hist
     input_api: df
@@ -126,7 +133,8 @@ subtypes:
       verified_by_agent: true
     roles:
     - probabilistic
-    purpose: 'Per-category frequency via groupby+Reduce. Inductive bias: none — counts only.'
+    purpose: 'Per-category frequency via groupby+Reduce. Inductive bias: none — counts
+      only.'
     real_life_examples:
     - Cardinality check
     - Top-K category report
@@ -144,7 +152,8 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: frequency counting has no accuracy benchmark. CADW multi-chunk value_counts hits BUG-1 (see .pingis/audits/v0.9.48_bugs.md).'
+      note: 'no_public_benchmark: frequency counting has no accuracy benchmark. CADW
+        multi-chunk value_counts hits BUG-1 (see .pingis/audits/v0.9.48_bugs.md).'
     cadw_module: cadw.dataframe
     cadw_function: value_counts
     input_api: df
@@ -173,7 +182,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - representation
-    purpose: Full dataset profile (missingness, cardinality, correlations, distributions) in one pass; external library, not shipped.
+    purpose: Full dataset profile (missingness, cardinality, correlations, distributions)
+      in one pass; external library, not shipped.
     real_life_examples:
     - Automatic EDA report
     - Data-quality hand-off
@@ -191,7 +201,9 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: no EDA-profiling leaderboard exists. Official docs URL https://ydata-profiling.ydata.ai/docs/master/ returned status=404 (fetch_failed); the algorithm source is the GitHub repo.'
+      note: 'no_public_benchmark: no EDA-profiling leaderboard exists. Official docs
+        URL https://ydata-profiling.ydata.ai/docs/master/ returned status=404 (fetch_failed);
+        the algorithm source is the GitHub repo.'
   metrics:
   - name: fit_time_s
     combination: anchor
@@ -206,7 +218,8 @@ subtypes:
   - name: accuracy
     combination: diagnostic
     direction: higher
-    responsibility: Accuracy metric placeholder for binning preprocessing; no meaningful leaderboard.
+    responsibility: Accuracy metric placeholder for binning preprocessing; no meaningful
+      leaderboard.
     special: Reported as null; semantics noted.
   ensemble_recommendation:
   - roles:
@@ -215,10 +228,12 @@ subtypes:
     - Describe
     - Hist
     max_per_role: 3
-    note: Layer the external profiler on top of CADW primitives for a richer report while keeping compute in the frame.
+    note: Layer the external profiler on top of CADW primitives for a richer report
+      while keeping compute in the frame.
 - id: O2
   name: Data cleaning / imputation
-  description: Fill missing values without leaking information across the split; preserve distributional shape.
+  description: Fill missing values without leaking information across the split; preserve
+    distributional shape.
   real_life:
   - Sensor dropouts in telemetry
   - Survey non-response
@@ -229,7 +244,8 @@ subtypes:
     metrics:
     - rmse
     - accuracy
-    note: Imputation primitives; no cross-library leaderboard. RMSE of imputed vs true values is the standard proxy.
+    note: Imputation primitives; no cross-library leaderboard. RMSE of imputed vs
+      true values is the standard proxy.
   models:
   - name: SimpleImputer
     tier: baseline
@@ -240,7 +256,9 @@ subtypes:
       verified_by_agent: true
     roles:
     - linear_signal
-    purpose: 'Replace missing values with a column statistic (mean/median/mode) computed by Reduce. Inductive bias: missing-at-random per column; destroys inter-column correlation.'
+    purpose: 'Replace missing values with a column statistic (mean/median/mode) computed
+      by Reduce. Inductive bias: missing-at-random per column; destroys inter-column
+      correlation.'
     real_life_examples:
     - Filling numeric gaps quickly
     - Pre-model baseline
@@ -258,7 +276,8 @@ subtypes:
       n_datasets: null
       metric: rmse
       value: null
-      note: 'no_public_benchmark: SimpleImputer is a reference primitive; no published per-dataset RMSE table exists.'
+      note: 'no_public_benchmark: SimpleImputer is a reference primitive; no published
+        per-dataset RMSE table exists.'
     cadw_module: cadw.dataframe
     cadw_function: fillna
     input_api: df
@@ -289,7 +308,9 @@ subtypes:
       status: verified
     roles:
     - local_structure
-    purpose: 'Impute from k nearest neighbours in feature space. Inductive bias: local similarity predicts missing values; O(n²) naive, requires blocking. Deferred per .pingis/impl/REPORT.md §4 (memory model proved by N/KernelDensity).'
+    purpose: 'Impute from k nearest neighbours in feature space. Inductive bias: local
+      similarity predicts missing values; O(n²) naive, requires blocking. Deferred
+      per .pingis/impl/REPORT.md §4 (memory model proved by N/KernelDensity).'
     real_life_examples:
     - Filling correlated sensor gaps
     - Recommendation-style fill
@@ -307,7 +328,8 @@ subtypes:
       n_datasets: null
       metric: rmse
       value: null
-      note: 'no_public_benchmark: KNNImputer docs example numbers are illustrative, not a benchmark ranking.'
+      note: 'no_public_benchmark: KNNImputer docs example numbers are illustrative,
+        not a benchmark ranking.'
     cadw_function: fit_knn_imputer
     cadw_module: cadw.ml.knn_imputer
     input_api: df
@@ -328,24 +350,38 @@ subtypes:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: 256 + fit_nan_counts + col names (CW-1)'
       state_ooc: 'test_state_constant_in_n: state invariant for n in {50, 500} (CW-2)'
-      sklearn_parity: test_sklearn_parity_uniform (k=1,3,5) max diff < 1e-9 (CW-3); test_sklearn_parity_distance (k=1,3,5) max diff < 1e-9 (CW-4); test_distance_weights_duplicates = 3.5 (CW-7, P8a X3)
-      all_nan_drop: test_all_nan_column_dropped + warning (CW-5); test_only_one_donor_column fill=5.0 (CW-6)
-      transform_new: test_transform_new_data 5 rows (CW-8); test_all_rows_missing_one_col sklearn parity (CW-11)
-      release: test_transform_requires_train_state (CW-9); test_release_idempotent (CW-10)
+      sklearn_parity: test_sklearn_parity_uniform (k=1,3,5) max diff < 1e-9 (CW-3);
+        test_sklearn_parity_distance (k=1,3,5) max diff < 1e-9 (CW-4); test_distance_weights_duplicates
+        = 3.5 (CW-7, P8a X3)
+      all_nan_drop: test_all_nan_column_dropped + warning (CW-5); test_only_one_donor_column
+        fill=5.0 (CW-6)
+      transform_new: test_transform_new_data 5 rows (CW-8); test_all_rows_missing_one_col
+        sklearn parity (CW-11)
+      release: test_transform_requires_train_state (CW-9); test_release_idempotent
+        (CW-10)
       cells_passed: 12/12
       runtime_sec: ~8
-      fit_transient_note: 'Per-donor-chunk transient: O(batch * donor_chunk * d * f64 * 2) for nan_sq_dists; donor_chunk bounded by x_chunk (batch_size default). Not part of state (ram_formula = persistent state only).'
+      fit_transient_note: 'Per-donor-chunk transient: O(batch * donor_chunk * d *
+        f64 * 2) for nan_sq_dists; donor_chunk bounded by x_chunk (batch_size default).
+        Not part of state (ram_formula = persistent state only).'
     streaming_strategy:
-      fit: X -> memmap (keep NaN); detect all-NaN cols -> drop. State O(model) (path + col names + nan_counts).
-      transform: Per-column kNN among donors (nan_sq_dists partial-distance, chunked X); top-k merge; _get_weights (uniform/distance); masked weighted avg. Output via Dataset.from_batches (OOC in n).
+      fit: X -> memmap (keep NaN); detect all-NaN cols -> drop. State O(model) (path
+        + col names + nan_counts).
+      transform: Per-column kNN among donors (nan_sq_dists partial-distance, chunked
+        X); top-k merge; _get_weights (uniform/distance); masked weighted avg. Output
+        via Dataset.from_batches (OOC in n).
     primitive_reuse:
     - nan_sq_dists
     - spill_dir
     - memmap
     migration_target: null
-    notes: 'v0.9.199: fit + transform verified (component-wise DEC-033, sklearn KNNImputer parity). uniform: max diff 0.0; distance: 1.4e-13. All-NaN cols dropped (sklearn behavior). Requires release_train_state(). Nan_euclidean: partial-distance with d/n_common scaling (sklearn parity, P6/P8b).'
+    notes: 'v0.9.199: fit + transform verified (component-wise DEC-033, sklearn KNNImputer
+      parity). uniform: max diff 0.0; distance: 1.4e-13. All-NaN cols dropped (sklearn
+      behavior). Requires release_train_state(). Nan_euclidean: partial-distance with
+      d/n_common scaling (sklearn parity, P6/P8b).'
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module: cadw.ml.knn_imputer.'
+    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module:
+      cadw.ml.knn_imputer.'
   - name: IterativeImputer
     tier: sota
     depends_on: []
@@ -355,7 +391,8 @@ subtypes:
     roles:
     - linear_signal
     - representation
-    purpose: 'Iteratively regress each feature on the others (MICE / EM-like). Inductive bias: linear cross-feature structure; captures correlations SimpleImputer loses.'
+    purpose: 'Iteratively regress each feature on the others (MICE / EM-like). Inductive
+      bias: linear cross-feature structure; captures correlations SimpleImputer loses.'
     real_life_examples:
     - Clinical multi-feature gaps
     - Survey with correlated items
@@ -374,15 +411,19 @@ subtypes:
       n_datasets: null
       metric: rmse
       value: null
-      note: 'no_public_benchmark: IterativeImputer ships no per-dataset RMSE table; it is the reference MICE implementation.'
+      note: 'no_public_benchmark: IterativeImputer ships no per-dataset RMSE table;
+        it is the reference MICE implementation.'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Iteratively regress each feature on the others (MICE / EM-like). Inductive bias: linear cross-featur... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Iteratively regress each feature
+      on the others (MICE / EM-like). Inductive bias: linear cross-featur... Pattern
+      chosen on implementation (ROADMAP §OOC by primitive).'
   metrics:
   - name: rmse
     combination: anchor
     direction: lower
     responsibility: RMSE of imputed vs held-out true values.
-    special: Only comparable within the same missingness mask and split; MCAR vs MAR matters.
+    special: Only comparable within the same missingness mask and split; MCAR vs MAR
+      matters.
   - name: accuracy
     combination: diagnostic
     direction: higher
@@ -395,10 +436,12 @@ subtypes:
     models:
     - SimpleImputer
     max_per_role: 2
-    note: Use SimpleImputer as the fast fallback; escalate to KNNImputer only for small-n correlated gaps.
+    note: Use SimpleImputer as the fast fallback; escalate to KNNImputer only for
+      small-n correlated gaps.
 - id: O3
   name: Feature engineering / encoding
-  description: 'Transform raw columns into model-ready features: categorical encoders, binning, polynomial expansions.'
+  description: 'Transform raw columns into model-ready features: categorical encoders,
+    binning, polynomial expansions.'
   real_life:
   - Categorical columns to one-hot
   - Continuous variables to bins
@@ -408,7 +451,8 @@ subtypes:
     url: https://www.openml.org/search?type=benchmark
     metrics:
     - accuracy
-    note: Feature encoding is evaluated through downstream accuracy; OpenML suites (CC18/CTR23) provide the tabular tasks.
+    note: Feature encoding is evaluated through downstream accuracy; OpenML suites
+      (CC18/CTR23) provide the tabular tasks.
   models:
   - name: OneHotEncoder
     cadw_function: fit_one_hot_encoder
@@ -431,26 +475,38 @@ subtypes:
 
       '
     primitive_reuse:
+    - external_sort
     - sort
+    - spill_dir
     fit_batched: true
     predict_batched: true
-    ram_formula: total_categories * 200 + n_cats_cols * 128 + 256 + batch * total_categories * f64 + 4.0 * batch * row_size
+    ram_formula: total_categories * 200 + n_cats_cols * 128 + 256 + batch * total_categories
+      * f64 + 4.0 * batch * row_size
     formula_evidence:
-      vocab: 'cadw/ml/one_hot_encoder.py -- _collect_unique_column: Python list of unique categories; sys.getsizeof per item 28-80 B, budget 200 B/cat upper bound'
-      pointer_arrays: cadw/ml/one_hot_encoder.py -- OneHotEncoderModel.categories_[c] = np.ndarray(object, len(cats))
+      vocab: 'cadw/ml/one_hot_encoder.py -- _collect_unique_column: Python list of
+        unique categories; sys.getsizeof per item 28-80 B, budget 200 B/cat upper
+        bound'
+      pointer_arrays: cadw/ml/one_hot_encoder.py -- OneHotEncoderModel.categories_[c]
+        = np.ndarray(object, len(cats))
       header: cadw/ml/one_hot_encoder.py -- _HEADER_BYTES=256
-      transform: 'cadw/ml/one_hot_encoder.py -- transform_batches: np.zeros((n, total)) f64'
-      batch_term: cadw/ml/one_hot_encoder.py -- to_pylist per cat col + per-row dict lookup
-    min_ram_formula: total_categories * 200 + n_cats_cols * 128 + 256 + 1 * total_categories * f64 + 4.0 * 1 * row_size
+      transform: 'cadw/ml/one_hot_encoder.py -- transform_batches: np.zeros((n, total))
+        f64'
+      batch_term: cadw/ml/one_hot_encoder.py -- to_pylist per cat col + per-row dict
+        lookup
+    min_ram_formula: total_categories * 200 + n_cats_cols * 128 + 256 + 1 * total_categories
+      * f64 + 4.0 * 1 * row_size
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: sys.getsizeof-based, categories exact'
-      state_ooc: 'test_state_nbytes_exact: state(n=500) ~= state(n=5000) within 64B (same categories)'
-      formula_sanity: 'SKIPPED (DEC-034: Python-object state noisy vs 200 B/cat upper bound)'
+      state_ooc: 'test_state_nbytes_exact: state(n=500) ~= state(n=5000) within 64B
+        (same categories)'
+      formula_sanity: 'SKIPPED (DEC-034: Python-object state noisy vs 200 B/cat upper
+        bound)'
       guard: 'test_guard_refuses_at_tight: 10k cats + 0.005 MB -> MemoryLimitExceeded'
-      correctness: test_transform_shape_and_one_hot + test_transform_handle_unknown_ignore + test_transform_handle_unknown_error
+      correctness: test_transform_shape_and_one_hot + test_transform_handle_unknown_ignore
+        + test_transform_handle_unknown_error
       cells_passed: 4/4 (OOC sanity skipped)
       runtime_sec: ~2
     tier: baseline
@@ -461,7 +517,9 @@ subtypes:
       status: verified
     roles:
     - representation
-    purpose: 'Expand a categorical column to one binary indicator per category. Inductive bias: categories are independent; high cardinality explodes dimensionality. Reference impl in .pingis/impl/O/one_hot_encoder.py (smoke 9/9, REPORT.md §6).'
+    purpose: 'Expand a categorical column to one binary indicator per category. Inductive
+      bias: categories are independent; high cardinality explodes dimensionality.
+      Reference impl in .pingis/impl/O/one_hot_encoder.py (smoke 9/9, REPORT.md §6).'
     real_life_examples:
     - Small-cardinality categoricals
     - Linear model preprocessing
@@ -480,9 +538,11 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: encoding is a preprocessing step; OpenML leaderboards rank full pipelines, not encoders alone.'
+      note: 'no_public_benchmark: encoding is a preprocessing step; OpenML leaderboards
+        rank full pipelines, not encoders alone.'
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state total_categories:1, n_cats_cols:1; independent of n. Module: cadw.ml.one_hot_encoder.'
+    ooc_strategy: 'Pattern #1 batch-layer. state total_categories:1, n_cats_cols:1;
+      independent of n. Module: cadw.ml.one_hot_encoder.'
   - name: KBinsDiscretizer
     tier: baseline
     depends_on: []
@@ -491,7 +551,9 @@ subtypes:
       described_only: true
     roles:
     - representation
-    purpose: 'Bin a continuous column into k quantile/uniform bins. Inductive bias: piecewise-constant effect of the feature; can help non-linear models and regularize. Deferred per .pingis/impl/REPORT.md §4 (proved by O/OneHotEncoder).'
+    purpose: 'Bin a continuous column into k quantile/uniform bins. Inductive bias:
+      piecewise-constant effect of the feature; can help non-linear models and regularize.
+      Deferred per .pingis/impl/REPORT.md §4 (proved by O/OneHotEncoder).'
     real_life_examples:
     - Age buckets
     - Income deciles
@@ -512,7 +574,9 @@ subtypes:
       value: null
       note: 'no_public_benchmark: binning has no standalone accuracy leaderboard.'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Bin a continuous column into k quantile/uniform bins. Inductive bias: piecewise-constant effect of t... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Bin a continuous column into
+      k quantile/uniform bins. Inductive bias: piecewise-constant effect of t... Pattern
+      chosen on implementation (ROADMAP §OOC by primitive).'
   - name: PolynomialFeatures
     tier: sota
     depends_on: []
@@ -522,7 +586,9 @@ subtypes:
     roles:
     - nonlinear_interactions
     - representation
-    purpose: 'Expand features to degree-k polynomial terms, adding cross-products. Inductive bias: interaction structure is multiplicative; explodes d^k without regularization.'
+    purpose: 'Expand features to degree-k polynomial terms, adding cross-products.
+      Inductive bias: interaction structure is multiplicative; explodes d^k without
+      regularization.'
     real_life_examples:
     - Linear model with interactions
     - Physics formula recovery
@@ -541,9 +607,12 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: polynomial expansion is a preprocessing transform; no standalone leaderboard.'
+      note: 'no_public_benchmark: polynomial expansion is a preprocessing transform;
+        no standalone leaderboard.'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Expand features to degree-k polynomial terms, adding cross-products. Inductive bias: interaction str... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Expand features to degree-k
+      polynomial terms, adding cross-products. Inductive bias: interaction str...
+      Pattern chosen on implementation (ROADMAP §OOC by primitive).'
   - name: EncodeCategorical
     tier: baseline
     not_a_model: true
@@ -553,7 +622,10 @@ subtypes:
       verified_by_agent: true
     roles:
     - representation
-    purpose: 'Map each unique category to a dense int32 id, sorted for determinism. Pass 1: pc.value_counts per batch, union in a Python set (O(K) RAM). Pass 2: pc.index_in streaming over batches (O(batch) per batch). Inductive bias: none — pure representation; reverse_maps is O(K) by contract.'
+    purpose: 'Map each unique category to a dense int32 id, sorted for determinism.
+      Pass 1: pc.value_counts per batch, union in a Python set (O(K) RAM). Pass 2:
+      pc.index_in streaming over batches (O(batch) per batch). Inductive bias: none
+      — pure representation; reverse_maps is O(K) by contract.'
     real_life_examples:
     - Categorical to tree/linear feature
     - Deterministic id assignment across runs
@@ -568,7 +640,9 @@ subtypes:
     state_class: O(K)
     state_type: aggregation
     bounded_state: false
-    tier1_core_exception: reverse_maps is list[unique_values] (public API contract, O(K) by design); Pass 2 encoding is O(batch). K <= state_limit works (default ~70 MB). v0.9.102 targets lazy reverse_maps (SpillMap on disk).
+    tier1_core_exception: reverse_maps is list[unique_values] (public API contract,
+      O(K) by design); Pass 2 encoding is O(batch). K <= state_limit works (default
+      ~70 MB). v0.9.102 targets lazy reverse_maps (SpillMap on disk).
     n_scalability: refuse_at_guard
     streaming_strategy:
       fit: Pass 1 uniques in a Python set (O(K)); Pass 2 pc.index_in streaming (O(batch)).
@@ -586,7 +660,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - local_structure
-    purpose: Out-of-fold target statistic encoding; local (per-category) mean with smoothing.
+    purpose: Out-of-fold target statistic encoding; local (per-category) mean with
+      smoothing.
     real_life_examples:
     - High-cardinality categorical
     - Leakage-safe encoding
@@ -606,7 +681,9 @@ subtypes:
       value: null
       note: 'no_public_benchmark: target encoding quality = downstream proxy'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Out-of-fold target statistic encoding; local (per-category) mean with smoothing... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Out-of-fold target statistic
+      encoding; local (per-category) mean with smoothing... Pattern chosen on implementation
+      (ROADMAP §OOC by primitive).'
   metrics:
   - name: accuracy
     combination: anchor
@@ -616,7 +693,8 @@ subtypes:
   ensemble_recommendation: []
 - id: O4
   name: Feature selection
-  description: Rank and drop features by relevance, redundancy or stability before modeling.
+  description: Rank and drop features by relevance, redundancy or stability before
+    modeling.
   real_life:
   - High-dimensional genomics / wide tables
   - Reducing training cost for GBDT
@@ -626,13 +704,15 @@ subtypes:
     url: https://www.openml.org/search?type=benchmark
     metrics:
     - accuracy
-    note: Feature selection is evaluated through downstream accuracy on tabular suites; no standalone leaderboard.
+    note: Feature selection is evaluated through downstream accuracy on tabular suites;
+      no standalone leaderboard.
   - name: cadw_internal
     url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
     metrics:
     - fit_time_s
     - peak_rss_mb
-    note: CADW measured fit time and peak RSS of the selection algorithms; NOT comparable to external accuracy.
+    note: CADW measured fit time and peak RSS of the selection algorithms; NOT comparable
+      to external accuracy.
   models:
   - name: MutualInfoSelect
     cadw_module: cadw.ml.feature_select
@@ -642,15 +722,18 @@ subtypes:
     predict_batched: true
     ram_formula: d * f64 + 512 + 2.0 * batch * row_size
     formula_evidence:
-      source: 'feature_select.py:38-50 -- _collect: Xs/ys append (AP2), mg.check_state(n*(d*8+8)) per batch'
-      state: 'feature_select.py:139-140 -- FeatureSelectorModel.state_nbytes: scores_.nbytes + 512'
+      source: 'feature_select.py:38-50 -- _collect: Xs/ys append (AP2), mg.check_state(n*(d*8+8))
+        per batch'
+      state: 'feature_select.py:139-140 -- FeatureSelectorModel.state_nbytes: scores_.nbytes
+        + 512'
     min_ram_formula: d * f64 + 512 + 2.0 * 1 * row_size
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: bounded_by_domain (DEC-011)
       state_check: test_*_state_formula_exact
-      state_ooc: 'test_feature_select_ooc_peak_does_not_grow_with_n: ratio <3.0 for 5x n'
+      state_ooc: 'test_feature_select_ooc_peak_does_not_grow_with_n: ratio <3.0 for
+        5x n'
       note: 'bounded_by_domain (DEC-011): fit transient O(n*d), guard refuses at state_limit.'
       cells_passed: 3/3
       runtime_sec: ~1
@@ -666,6 +749,7 @@ subtypes:
       predict: transform(df) -> stream select(selected_) per batch; O(batch*d).
     primitive_reuse:
     - reduce
+    - spill_dir
     tier: baseline
     tier_level: tier1_core
     implementation_status:
@@ -674,7 +758,9 @@ subtypes:
     roles:
     - linear_signal
     - probabilistic
-    purpose: 'Rank features by mutual information to the target (binned for continuous). Inductive bias: any monotone or non-monotone dependence is detected; no assumption of linearity.'
+    purpose: 'Rank features by mutual information to the target (binned for continuous).
+      Inductive bias: any monotone or non-monotone dependence is detected; no assumption
+      of linearity.'
     real_life_examples:
     - Genomic feature triage
     - Text n-gram pruning
@@ -693,7 +779,8 @@ subtypes:
       n_datasets: 2
       metric: fit_time_s
       value: 3.962
-      note: 'CADW-native: mutual_info fit_s=1.508 @n=10k, 3.962 @n=50k, d=20 (feature_select.json). NOT comparable to external.'
+      note: 'CADW-native: mutual_info fit_s=1.508 @n=10k, 3.962 @n=50k, d=20 (feature_select.json).
+        NOT comparable to external.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/feature_select.json
       algorithm: cadw.ml.feature_select.fit_feature_select (mutual_info)
@@ -704,7 +791,8 @@ subtypes:
       n_datasets: 2
       metric: peak_rss_mb
       value: 13.7
-      note: 'CADW-native: mutual_info peak_mb=85.0 @n=10k, 13.7 @n=50k (feature_select.json; higher at small n due to fixed overheads). NOT comparable to external.'
+      note: 'CADW-native: mutual_info peak_mb=85.0 @n=10k, 13.7 @n=50k (feature_select.json;
+        higher at small n due to fixed overheads). NOT comparable to external.'
     - benchmark: OpenML_Benchmarks
       benchmark_url: https://scikit-learn.org/stable/modules/feature_selection.html
       algorithm: sklearn.feature_selection.mutual_info_classif
@@ -715,11 +803,13 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: sklearn docs describe mutual_info_classif but publish no cross-dataset accuracy leaderboard for the selector.'
+      note: 'no_public_benchmark: sklearn docs describe mutual_info_classif but publish
+        no cross-dataset accuracy leaderboard for the selector.'
     depends_on: []
     transient_factor: 1.0
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state n:1, d:1; independent of n. Module: cadw.ml.feature_select.'
+    ooc_strategy: 'Pattern #1 batch-layer. state n:1, d:1; independent of n. Module:
+      cadw.ml.feature_select.'
   - name: VarianceThreshold
     cadw_module: cadw.ml.feature_select
     cadw_function: fit_feature_select
@@ -728,7 +818,8 @@ subtypes:
     predict_batched: true
     ram_formula: d * f64 + 512 + 2.0 * batch * row_size
     formula_evidence:
-      source: feature_select.py:38-50 -- _collect (AP2) + _variance_selector (numpy var axis=0)
+      source: feature_select.py:38-50 -- _collect (AP2) + _variance_selector (numpy
+        var axis=0)
       state: 'feature_select.py:139-140 -- state_nbytes: scores_.nbytes + 512'
     min_ram_formula: d * f64 + 512 + 2.0 * 1 * row_size
     min_ram_evidence:
@@ -736,7 +827,8 @@ subtypes:
     measurement:
       verification_mode: bounded_by_domain (DEC-011)
       state_check: test_*_state_formula_exact
-      state_ooc: 'test_feature_select_ooc_peak_does_not_grow_with_n: ratio <3.0 for 5x n'
+      state_ooc: 'test_feature_select_ooc_peak_does_not_grow_with_n: ratio <3.0 for
+        5x n'
       note: bounded_by_domain (DEC-011).
       cells_passed: 3/3
       runtime_sec: ~1
@@ -752,6 +844,7 @@ subtypes:
       predict: transform(df) -> per-batch select; O(batch*d).
     primitive_reuse:
     - reduce
+    - spill_dir
     tier: baseline
     tier_level: tier1_core
     implementation_status:
@@ -759,7 +852,8 @@ subtypes:
       status: verified
     roles:
     - linear_signal
-    purpose: 'Drop features whose variance is below a threshold. Inductive bias: low variance means low information; catches constants and near-constants cheaply.'
+    purpose: 'Drop features whose variance is below a threshold. Inductive bias: low
+      variance means low information; catches constants and near-constants cheaply.'
     real_life_examples:
     - Drop constant columns
     - Cheap pre-filter
@@ -777,11 +871,13 @@ subtypes:
       n_datasets: 2
       metric: fit_time_s
       value: 0.032
-      note: 'CADW-native: variance fit_s=0.003 @n=10k, 0.032 @n=50k (feature_select.json). NOT comparable to external.'
+      note: 'CADW-native: variance fit_s=0.003 @n=10k, 0.032 @n=50k (feature_select.json).
+        NOT comparable to external.'
     depends_on: []
     transient_factor: 1.0
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state n:1, d:1; independent of n. Module: cadw.ml.feature_select.'
+    ooc_strategy: 'Pattern #1 batch-layer. state n:1, d:1; independent of n. Module:
+      cadw.ml.feature_select.'
   - name: BorutaSelect
     cadw_module: cadw.ml.feature_select
     cadw_function: fit_feature_select
@@ -790,17 +886,21 @@ subtypes:
     predict_batched: true
     ram_formula: 2 * d * f64 + 512 + 2.0 * batch * row_size
     formula_evidence:
-      source: 'feature_select.py:38-50 -- _collect (AP2) + _boruta_selector: Xa = hstack(X, shadows) 2d, GBDT fit'
+      source: 'feature_select.py:38-50 -- _collect (AP2) + _boruta_selector: Xa =
+        hstack(X, shadows) 2d, GBDT fit'
       state: 'feature_select.py:139-140 -- state_nbytes: scores_.nbytes + 512'
     min_ram_formula: 2 * d * f64 + 512 + 2.0 * 1 * row_size
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      subsample_note: 'v0.9.174 S2b-2b: subsample cap 20000 rows (precedent S2b-2a chains/meta/uplift). Boruta iter loop needs full X|shadows in RAM; HStack per iter 2*d*n. Cap fixes OOC.'
+      subsample_note: 'v0.9.174 S2b-2b: subsample cap 20000 rows (precedent S2b-2a
+        chains/meta/uplift). Boruta iter loop needs full X|shadows in RAM; HStack
+        per iter 2*d*n. Cap fixes OOC.'
       verification_mode: bounded_by_domain (DEC-011)
       state_check: test_*_state_formula_exact
       state_ooc: test_*_state_independent_of_n
-      note: bounded_by_domain (DEC-011); fit peak higher (shadows + GBDT) but n*d*8 dominates.
+      note: bounded_by_domain (DEC-011); fit peak higher (shadows + GBDT) but n*d*8
+        dominates.
       cells_passed: 3/3
       runtime_sec: ~1
     bounded_state: true
@@ -811,10 +911,12 @@ subtypes:
     state_type: aggregation
     n_scalability: constant
     streaming_strategy:
-      fit: single stream _collect + Boruta iterations with shadow features + GBDT fit per iter.
+      fit: single stream _collect + Boruta iterations with shadow features + GBDT
+        fit per iter.
       predict: transform(df) -> per-batch select; O(batch*d).
     primitive_reuse:
     - reduce
+    - spill_dir
     tier: sota
     tier_level: tier2_wrapper
     implementation_status:
@@ -822,7 +924,9 @@ subtypes:
       status: verified
     roles:
     - nonlinear_interactions
-    purpose: 'Shadow-feature wrapper: repeated GBDT fits compare real vs shuffled shadow features; selects only those that beat all shadows. Inductive bias: relevance detectable by tree ensembles; stable, expensive.'
+    purpose: 'Shadow-feature wrapper: repeated GBDT fits compare real vs shuffled
+      shadow features; selects only those that beat all shadows. Inductive bias: relevance
+      detectable by tree ensembles; stable, expensive.'
     real_life_examples:
     - Tabular feature triage
     - Genomic relevance
@@ -841,11 +945,13 @@ subtypes:
       n_datasets: 3
       metric: fit_time_s
       value: 8.355
-      note: 'CADW-native: boruta fit_s=4.642 @n=2k, 5.394 @n=5k, 8.355 @n=10k; n_selected=2 of d=20 (feature_select.json). NOT comparable to external.'
+      note: 'CADW-native: boruta fit_s=4.642 @n=2k, 5.394 @n=5k, 8.355 @n=10k; n_selected=2
+        of d=20 (feature_select.json). NOT comparable to external.'
     depends_on: []
     transient_factor: 1.0
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state n:1, d:1; independent of n. Module: cadw.ml.feature_select.'
+    ooc_strategy: 'Pattern #1 batch-layer. state n:1, d:1; independent of n. Module:
+      cadw.ml.feature_select.'
   metrics:
   - name: accuracy
     combination: anchor
@@ -871,7 +977,8 @@ subtypes:
     note: Always start with VarianceThreshold (near-free); layer MutualInfo on survivors.
 - id: O5
   name: Validation / data quality
-  description: Assert schema and statistical contracts on incoming batches before fitting or scoring.
+  description: Assert schema and statistical contracts on incoming batches before
+    fitting or scoring.
   real_life:
   - Pipeline entry validation
   - Schema drift detection
@@ -891,7 +998,8 @@ subtypes:
       described_only: true
     roles:
     - calibration
-    purpose: 'Declarative dataframe schema (dtypes, ranges, unique, custom checks). Inductive bias: a fixed contract; no learning.'
+    purpose: 'Declarative dataframe schema (dtypes, ranges, unique, custom checks).
+      Inductive bias: a fixed contract; no learning.'
     real_life_examples:
     - Parquet-load schema guard
     - Statistical range asserts
@@ -909,9 +1017,12 @@ subtypes:
       n_datasets: null
       metric: validation_rate
       value: null
-      note: 'no_public_benchmark: schema validators have no accuracy benchmark; correctness is binary by construction.'
+      note: 'no_public_benchmark: schema validators have no accuracy benchmark; correctness
+        is binary by construction.'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Declarative dataframe schema (dtypes, ranges, unique, custom checks). Inductive bias: a fixed contra... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Declarative dataframe schema
+      (dtypes, ranges, unique, custom checks). Inductive bias: a fixed contra... Pattern
+      chosen on implementation (ROADMAP §OOC by primitive).'
   - name: GreatExpectationsSuite
     tier: sota
     depends_on: []
@@ -921,7 +1032,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - calibration
-    purpose: 'Suite of declarative expectations over data (types, ranges, distributions) with data-docs generation. Inductive bias: fixed contract suite, no learning.'
+    purpose: 'Suite of declarative expectations over data (types, ranges, distributions)
+      with data-docs generation. Inductive bias: fixed contract suite, no learning.'
     real_life_examples:
     - Batch pipeline contracts
     - Data-doc generation
@@ -939,7 +1051,8 @@ subtypes:
       n_datasets: null
       metric: validation_rate
       value: null
-      note: 'no_public_benchmark: validator libraries publish no benchmark ranking; value is correctness of the contract.'
+      note: 'no_public_benchmark: validator libraries publish no benchmark ranking;
+        value is correctness of the contract.'
   metrics:
   - name: validation_rate
     combination: anchor
@@ -972,7 +1085,8 @@ subtypes:
       n_splits: 1
     state_class: O(1)
     state_type: elementwise
-    streaming_strategy: 'fit: thin wrapper over cadw.cv.KFold(stratify_by=); state is
+    streaming_strategy: 'fit: thin wrapper over cadw.cv.KFold(stratify_by=); state
+      is
 
       only (n_splits, stratify_col, seed) params. No per-row state.
 
@@ -988,7 +1102,8 @@ subtypes:
     formula_evidence:
       params: 'cadw/ml/stratified_split.py -- StratifiedSplitModel: 3 dataclass fields'
       header: cadw/ml/stratified_split.py -- _HEADER_BYTES=128
-      batch_term: 'cadw/cv.py -- KFold.split: per-batch filter(_iter_filtered_batches) + splitmix64'
+      batch_term: 'cadw/cv.py -- KFold.split: per-batch filter(_iter_filtered_batches)
+        + splitmix64'
     min_ram_formula: 128 + 4.0 * 1 * row_size + 512
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
@@ -1010,7 +1125,9 @@ subtypes:
       status: verified
     roles:
     - probabilistic
-    purpose: 'Split preserving class proportions in each fold. Inductive bias: class is the stratifier; correct when the target is the source of imbalance. Reference impl in .pingis/impl/O/stratified_split.py (smoke 9/9, REPORT.md §6).'
+    purpose: 'Split preserving class proportions in each fold. Inductive bias: class
+      is the stratifier; correct when the target is the source of imbalance. Reference
+      impl in .pingis/impl/O/stratified_split.py (smoke 9/9, REPORT.md §6).'
     real_life_examples:
     - Cross-val on imbalanced target
     - Holdout with matching priors
@@ -1029,9 +1146,11 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: splitter is not a model; accuracy depends entirely on the downstream estimator.'
+      note: 'no_public_benchmark: splitter is not a model; accuracy depends entirely
+        on the downstream estimator.'
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state n_splits:1; independent of n. Module: cadw.ml.stratified_split.'
+    ooc_strategy: 'Pattern #1 batch-layer. state n_splits:1; independent of n. Module:
+      cadw.ml.stratified_split.'
   - name: ReservoirSample
     cadw_function: fit_reservoir_sample
     cadw_module: cadw.ml.reservoir_sample
@@ -1043,7 +1162,8 @@ subtypes:
       d: 1
     state_class: O(model)
     state_type: aggregation
-    streaming_strategy: 'fit: single streaming pass via reservoir_sample (Algorithm R).
+    streaming_strategy: 'fit: single streaming pass via reservoir_sample (Algorithm
+      R).
 
       State (k'', d) f64 sample matrix. n-independent by construction
 
@@ -1058,8 +1178,10 @@ subtypes:
     ram_formula: k * d * f64 + 256 + 4.0 * batch * row_size
     formula_evidence:
       sample: 'cadw/ops/sampling.py -- reservoir_sample: np.empty((k, d)) f64'
-      header: 'cadw/ml/reservoir_sample.py -- ReservoirSampleModel.state_nbytes(): +256'
-      batch_term: 'cadw/ops/sampling.py -- reservoir_sample: column_stack + mask + rng draws'
+      header: 'cadw/ml/reservoir_sample.py -- ReservoirSampleModel.state_nbytes():
+        +256'
+      batch_term: 'cadw/ops/sampling.py -- reservoir_sample: column_stack + mask +
+        rng draws'
     min_ram_formula: k * d * f64 + 256 + 4.0 * 1 * row_size
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
@@ -1080,7 +1202,9 @@ subtypes:
       status: verified
     roles:
     - probabilistic
-    purpose: 'Uniform sample of k items from a stream in one pass, O(k) state. Inductive bias: uniform inclusion; unbiased but ignores strata. Reference impl in .pingis/impl/O/reservoir.py (smoke 9/9, REPORT.md §6).'
+    purpose: 'Uniform sample of k items from a stream in one pass, O(k) state. Inductive
+      bias: uniform inclusion; unbiased but ignores strata. Reference impl in .pingis/impl/O/reservoir.py
+      (smoke 9/9, REPORT.md §6).'
     real_life_examples:
     - Sample from a log stream
     - Streaming EDA
@@ -1098,9 +1222,11 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: sampling scheme has no accuracy benchmark; correctness is proven analytically.'
+      note: 'no_public_benchmark: sampling scheme has no accuracy benchmark; correctness
+        is proven analytically.'
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module: cadw.ml.reservoir_sample.'
+    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module:
+      cadw.ml.reservoir_sample.'
   - name: SMOTE
     tier: sota
     depends_on:
@@ -1113,7 +1239,9 @@ subtypes:
     roles:
     - nonlinear_interactions
     - probabilistic
-    purpose: 'Synthesize minority-class points along kNN segments. Inductive bias: minority manifold is locally linear; effective on low-dim dense features, harmful on high-dim sparse.'
+    purpose: 'Synthesize minority-class points along kNN segments. Inductive bias:
+      minority manifold is locally linear; effective on low-dim dense features, harmful
+      on high-dim sparse.'
     real_life_examples:
     - Rare-event classification
     - Fraud oversampling
@@ -1132,7 +1260,8 @@ subtypes:
       n_datasets: null
       metric: auc
       value: null
-      note: 'no_public_benchmark: imbalanced-learn docs page has usage examples but no cross-dataset AUC leaderboard for SMOTE.'
+      note: 'no_public_benchmark: imbalanced-learn docs page has usage examples but
+        no cross-dataset AUC leaderboard for SMOTE.'
   - name: WeightedSample
     tier: baseline
     depends_on:
@@ -1143,7 +1272,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - linear_signal
-    purpose: Importance-weighted sampling (IPW / class-weight); linear weights per row.
+    purpose: Importance-weighted sampling (IPW / class-weight); linear weights per
+      row.
     real_life_examples:
     - Covariate shift correction
     - Reweighted CV
@@ -1162,7 +1292,9 @@ subtypes:
       value: null
       note: 'no_public_benchmark: sampling utility; downstream metric'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Importance-weighted sampling (IPW / class-weight); linear weights per row... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Importance-weighted sampling
+      (IPW / class-weight); linear weights per row... Pattern chosen on implementation
+      (ROADMAP §OOC by primitive).'
   metrics:
   - name: auc
     combination: anchor
@@ -1177,7 +1309,8 @@ subtypes:
   ensemble_recommendation: []
 - id: O7
   name: Hyperparameter tuning / AutoML
-  description: Search a hyperparameter space under a CV budget; AutoML wraps the whole pipeline.
+  description: Search a hyperparameter space under a CV budget; AutoML wraps the whole
+    pipeline.
   real_life:
   - Tune GBDT depth/lr on tabular
   - AutoML baseline for a new task
@@ -1187,7 +1320,8 @@ subtypes:
     url: https://www.openml.org/search?type=benchmark
     metrics:
     - accuracy
-    note: Hparam search is evaluated via downstream accuracy; the OpenML AutoML benchmark (AMLB) is the reference suite.
+    note: Hparam search is evaluated via downstream accuracy; the OpenML AutoML benchmark
+      (AMLB) is the reference suite.
   models:
   - name: GridSearch
     tier: baseline
@@ -1199,7 +1333,10 @@ subtypes:
       described_only: true
     roles:
     - linear_signal
-    purpose: 'Exhaustive grid over a discrete parameter space with CV scoring. Inductive bias: none — it is a search strategy; guarantees finding the best grid point but scales exponentially. Deferred per .pingis/impl/REPORT.md §4 (orchestration wrapper; no new memory model).'
+    purpose: 'Exhaustive grid over a discrete parameter space with CV scoring. Inductive
+      bias: none — it is a search strategy; guarantees finding the best grid point
+      but scales exponentially. Deferred per .pingis/impl/REPORT.md §4 (orchestration
+      wrapper; no new memory model).'
     real_life_examples:
     - Small discrete grids
     - Reproducible baselines
@@ -1219,7 +1356,9 @@ subtypes:
       value: null
       note: 'no_public_benchmark: search strategy is not a model; accuracy is downstream.'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Exhaustive grid over a discrete parameter space with CV scoring. Inductive bias: none — it is a sear... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Exhaustive grid over a discrete
+      parameter space with CV scoring. Inductive bias: none — it is a sear... Pattern
+      chosen on implementation (ROADMAP §OOC by primitive).'
   - name: RandomizedSearch
     tier: baseline
     depends_on:
@@ -1230,7 +1369,10 @@ subtypes:
       described_only: true
     roles:
     - probabilistic
-    purpose: 'Sample N random parameter configurations from declared distributions. Inductive bias: random coverage of the space, best when only a few hyperparameters matter (Bergstra & Bengio 2012). Deferred per .pingis/impl/REPORT.md §4 (orchestration wrapper; no new memory model).'
+    purpose: 'Sample N random parameter configurations from declared distributions.
+      Inductive bias: random coverage of the space, best when only a few hyperparameters
+      matter (Bergstra & Bengio 2012). Deferred per .pingis/impl/REPORT.md §4 (orchestration
+      wrapper; no new memory model).'
     real_life_examples:
     - Large continuous spaces
     - Budget-limited tuning
@@ -1249,9 +1391,12 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: original Bergstra & Bengio paper reports per-experiment gains, not a cross-dataset accuracy table.'
+      note: 'no_public_benchmark: original Bergstra & Bengio paper reports per-experiment
+        gains, not a cross-dataset accuracy table.'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Sample N random parameter configurations from declared distributions. Inductive bias: random coverag... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Sample N random parameter configurations
+      from declared distributions. Inductive bias: random coverag... Pattern chosen
+      on implementation (ROADMAP §OOC by primitive).'
   - name: OptunaTPE
     tier: sota
     depends_on: []
@@ -1262,7 +1407,9 @@ subtypes:
     roles:
     - probabilistic
     - representation
-    purpose: 'Sequential model-based search; Tree-structured Parzen Estimator models p(x|y) and proposes the next promising trial. Inductive bias: smooth response surface; sample-efficient but needs a budget.'
+    purpose: 'Sequential model-based search; Tree-structured Parzen Estimator models
+      p(x|y) and proposes the next promising trial. Inductive bias: smooth response
+      surface; sample-efficient but needs a budget.'
     real_life_examples:
     - Production AutoML
     - Budgeted tuning
@@ -1281,7 +1428,8 @@ subtypes:
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: Optuna docs do not publish a cross-dataset leaderboard; TPE is the standard reference for BO-based search.'
+      note: 'no_public_benchmark: Optuna docs do not publish a cross-dataset leaderboard;
+        TPE is the standard reference for BO-based search.'
   metrics:
   - name: accuracy
     combination: anchor
@@ -1291,7 +1439,8 @@ subtypes:
   ensemble_recommendation: []
 - id: O8
   name: Explainability (XAI)
-  description: Attribute a fitted model's prediction to its input features for debugging, trust, and compliance.
+  description: Attribute a fitted model's prediction to its input features for debugging,
+    trust, and compliance.
   real_life:
   - Feature importance for stakeholders
   - Debugging model regressions
@@ -1302,7 +1451,8 @@ subtypes:
     metrics:
     - auc
     - fidelity
-    note: XAI methods are evaluated on fidelity/sanity checks; no cross-dataset AUC leaderboard.
+    note: XAI methods are evaluated on fidelity/sanity checks; no cross-dataset AUC
+      leaderboard.
   models:
   - name: PermutationImportance
     tier: baseline
@@ -1312,7 +1462,9 @@ subtypes:
       verified_in_cadw: true
     roles:
     - calibration
-    purpose: 'Shuffle one feature at a time and measure the drop in a chosen metric. Inductive bias: model-agnostic, captures any dependence; noisy under correlated features.'
+    purpose: 'Shuffle one feature at a time and measure the drop in a chosen metric.
+      Inductive bias: model-agnostic, captures any dependence; noisy under correlated
+      features.'
     real_life_examples:
     - Model debug on tabular
     - Feature triage
@@ -1331,7 +1483,10 @@ subtypes:
       n_datasets: null
       metric: auc
       value: null
-      note: 'no_public_benchmark + cadw_measured_without_bench: sklearn docs page has usage but no cross-dataset fidelity leaderboard; CADW implements permutation_importance (cadw.ml.importance) but no .pingis/benches/importance.json exists — reproduce before ranking.'
+      note: 'no_public_benchmark + cadw_measured_without_bench: sklearn docs page
+        has usage but no cross-dataset fidelity leaderboard; CADW implements permutation_importance
+        (cadw.ml.importance) but no .pingis/benches/importance.json exists — reproduce
+        before ranking.'
     cadw_module: cadw.ml.importance
     cadw_function: permutation_importance
     input_api: df
@@ -1359,7 +1514,8 @@ subtypes:
     roles:
     - calibration
     - representation
-    purpose: 'Shapley-value attributions with the tree-exact algorithm for GBDT. Inductive bias: additive feature attribution; exact for trees, O(T·L) per row.'
+    purpose: 'Shapley-value attributions with the tree-exact algorithm for GBDT. Inductive
+      bias: additive feature attribution; exact for trees, O(T·L) per row.'
     real_life_examples:
     - Explaining GBDT predictions
     - Regulatory attribution
@@ -1378,7 +1534,8 @@ subtypes:
       n_datasets: null
       metric: auc
       value: null
-      note: 'no_public_benchmark: SHAP paper (Lundberg & Lee 2017) is a theoretical/methodological paper; no cross-dataset accuracy leaderboard.'
+      note: 'no_public_benchmark: SHAP paper (Lundberg & Lee 2017) is a theoretical/methodological
+        paper; no cross-dataset accuracy leaderboard.'
   - name: Anchors
     tier: sota
     depends_on: []
@@ -1412,21 +1569,25 @@ subtypes:
     combination: anchor
     direction: higher
     responsibility: Downstream model AUC (XAI is evaluated indirectly via model sanity).
-    special: XAI has no ground-truth metric; report fidelity against a held-out baseline where possible.
+    special: XAI has no ground-truth metric; report fidelity against a held-out baseline
+      where possible.
   - name: fidelity
     combination: diagnostic
     direction: higher
-    responsibility: Agreement between attribution and a held-out black-box (for LIME-style local surrogates).
+    responsibility: Agreement between attribution and a held-out black-box (for LIME-style
+      local surrogates).
   ensemble_recommendation:
   - roles:
     - calibration
     models:
     - PermutationImportance
     max_per_role: 2
-    note: Permutation is model-agnostic and cheap; use SHAPTreeExplainer for exact per-row attributions on GBDT.
+    note: Permutation is model-agnostic and cheap; use SHAPTreeExplainer for exact
+      per-row attributions on GBDT.
 - id: O9
   name: Fairness / bias
-  description: Measure group-level disparity in model outcomes or errors; audit before deployment.
+  description: Measure group-level disparity in model outcomes or errors; audit before
+    deployment.
   real_life:
   - Credit/lending decision audit
   - Hiring model parity check
@@ -1438,13 +1599,15 @@ subtypes:
     - dp_diff
     - eo_diff
     - fit_time_s
-    note: CADW measured per-group DP and EO on synthetic frames; NOT comparable to external fairness rankings (which are dataset-specific).
+    note: CADW measured per-group DP and EO on synthetic frames; NOT comparable to
+      external fairness rankings (which are dataset-specific).
   - name: sklearn_reference
     url: https://fairlearn.org/main/user_guide/fairness_in_machine_learning.html
     metrics:
     - dp_diff
     - eo_diff
-    note: Fairness metrics have no universal leaderboard; Fairlearn docs define DP/EO but publish no cross-dataset ranking.
+    note: Fairness metrics have no universal leaderboard; Fairlearn docs define DP/EO
+      but publish no cross-dataset ranking.
   models:
   - name: FairnessMetrics
     tier: baseline
@@ -1454,7 +1617,8 @@ subtypes:
       verified_in_cadw: true
     roles:
     - calibration
-    purpose: 'Group-wise TPR/FPR and positive-rate disparities via Reduce. Inductive bias: sensitive groups are the audit unit; metrics are statistical, no model.'
+    purpose: 'Group-wise TPR/FPR and positive-rate disparities via Reduce. Inductive
+      bias: sensitive groups are the audit unit; metrics are statistical, no model.'
     real_life_examples:
     - Loan-approval audit
     - Hiring pipeline check
@@ -1474,7 +1638,8 @@ subtypes:
       n_datasets: 2
       metric: dp_diff
       value: 0.0096
-      note: 'CADW-native: dp=0.0096 @n=100k (8 groups), 0.0052 @n=1M (fairness.json). NOT comparable to external.'
+      note: 'CADW-native: dp=0.0096 @n=100k (8 groups), 0.0052 @n=1M (fairness.json).
+        NOT comparable to external.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/fairness.json
       algorithm: cadw.ml.fairness.fairness_metrics
@@ -1485,7 +1650,8 @@ subtypes:
       n_datasets: 2
       metric: eo_diff
       value: 0.0166
-      note: 'CADW-native: eo=0.0166 @n=100k, 0.0085 @n=1M (fairness.json). NOT comparable to external.'
+      note: 'CADW-native: eo=0.0166 @n=100k, 0.0085 @n=1M (fairness.json). NOT comparable
+        to external.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/fairness.json
       algorithm: cadw.ml.fairness.fairness_metrics
@@ -1496,7 +1662,8 @@ subtypes:
       n_datasets: 2
       metric: fit_time_s
       value: 0.098
-      note: 'CADW-native: fairness metrics time_s=0.029 @n=100k, 0.098 @n=1M (fairness.json). NOT comparable to external.'
+      note: 'CADW-native: fairness metrics time_s=0.029 @n=100k, 0.098 @n=1M (fairness.json).
+        NOT comparable to external.'
     cadw_module: cadw.ml.fairness
     cadw_function: fairness_metrics
     input_api: df
@@ -1524,7 +1691,9 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - calibration
-    purpose: 'Reductions to parity constraints on top of any estimator. Inductive bias: enforce group-parity by constrained optimization; trades accuracy for parity.'
+    purpose: 'Reductions to parity constraints on top of any estimator. Inductive
+      bias: enforce group-parity by constrained optimization; trades accuracy for
+      parity.'
     real_life_examples:
     - Constrained logistic regression
     - Fair ranking
@@ -1543,12 +1712,14 @@ subtypes:
       n_datasets: null
       metric: dp_diff
       value: null
-      note: 'no_public_benchmark: Fairlearn docs define parity but publish no cross-dataset ranking; tradeoff accuracy-vs-parity is problem-specific.'
+      note: 'no_public_benchmark: Fairlearn docs define parity but publish no cross-dataset
+        ranking; tradeoff accuracy-vs-parity is problem-specific.'
   metrics:
   - name: dp_diff
     combination: anchor
     direction: lower
-    responsibility: Difference in positive-prediction rate across groups (demographic parity).
+    responsibility: Difference in positive-prediction rate across groups (demographic
+      parity).
     special: Reporting-dependent; always report per-group counts.
   - name: eo_diff
     combination: diagnostic
@@ -1565,10 +1736,12 @@ subtypes:
     models:
     - FairnessMetrics
     max_per_role: 2
-    note: Audit with FairnessMetrics; if disparity is unacceptable, wrap with FairlearnParity (accepting the accuracy cost).
+    note: Audit with FairnessMetrics; if disparity is unacceptable, wrap with FairlearnParity
+      (accepting the accuracy cost).
 - id: O10
   name: Drift detection
-  description: Detect distribution shifts between a reference batch and a current batch, per feature.
+  description: Detect distribution shifts between a reference batch and a current
+    batch, per feature.
   real_life:
   - Production model monitoring
   - Post-deploy data-health check
@@ -1581,7 +1754,8 @@ subtypes:
     - ks_p
     - chi2_p
     - drift_share
-    note: Evidently documentation; no cross-dataset accuracy benchmark for drift detectors exists.
+    note: Evidently documentation; no cross-dataset accuracy benchmark for drift detectors
+      exists.
   - name: cadw_internal
     url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
     metrics:
@@ -1598,7 +1772,8 @@ subtypes:
     predict_batched: true
     ram_formula: '256'
     formula_evidence:
-      source: drift.py:127-129 -- DriftABModel(kind='drift', config); state_nbytes() = 256
+      source: drift.py:127-129 -- DriftABModel(kind='drift', config); state_nbytes()
+        = 256
       state: drift.py:DriftABModel.state_nbytes -- kind='drift' -> return 256
     min_ram_formula: 256 + 512
     min_ram_evidence:
@@ -1616,9 +1791,13 @@ subtypes:
     state_type: aggregation
     n_scalability: constant
     streaming_strategy:
-      fit: 'lazy container: store method/col/reference_col; comparison computed at score() call.'
-      predict: DriftABModel.compare() reads df via _iter_filtered_batches; per-batch ks/psi; O(batch).
-    primitive_reuse: []
+      fit: 'lazy container: store method/col/reference_col; comparison computed at
+        score() call.'
+      predict: DriftABModel.compare() reads df via _iter_filtered_batches; per-batch
+        ks/psi; O(batch).
+    primitive_reuse:
+    - external_sort
+    - spill_dir
     tier: baseline
     tier_level: tier1_core
     implementation_status:
@@ -1626,7 +1805,8 @@ subtypes:
       status: verified
     roles:
     - calibration
-    purpose: 'KS, chi2, PSI per feature computed with Reduce stats. Inductive bias: independent per-feature drift; misses multivariate drift.'
+    purpose: 'KS, chi2, PSI per feature computed with Reduce stats. Inductive bias:
+      independent per-feature drift; misses multivariate drift.'
     real_life_examples:
     - Batch feature drift
     - Pre-retrain check
@@ -1645,7 +1825,8 @@ subtypes:
       n_datasets: 3
       metric: psi
       value: 0.0856
-      note: 'CADW-native: psi=0.1079 @n=10k, 0.0888 @n=100k, 0.0856 @n=1M (drift.json). NOT comparable to external.'
+      note: 'CADW-native: psi=0.1079 @n=10k, 0.0888 @n=100k, 0.0856 @n=1M (drift.json).
+        NOT comparable to external.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/drift.json
       algorithm: cadw.ml.drift.fit_drift
@@ -1656,11 +1837,13 @@ subtypes:
       n_datasets: 3
       metric: ks_p
       value: 0.0
-      note: 'CADW-native: ks_p=4.45e-82 @n=10k, 0.0 @n=100k and 1M (drift.json; synthetic shifted distribution). NOT comparable to external.'
+      note: 'CADW-native: ks_p=4.45e-82 @n=10k, 0.0 @n=100k and 1M (drift.json; synthetic
+        shifted distribution). NOT comparable to external.'
     depends_on: []
     transient_factor: 1.0
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state O(model); independent of n. Module: cadw.ml.drift.'
+    ooc_strategy: 'Pattern #1 batch-layer. state O(model); independent of n. Module:
+      cadw.ml.drift.'
   - name: EvidentlyDrift
     tier: sota
     depends_on:
@@ -1674,7 +1857,9 @@ subtypes:
     roles:
     - calibration
     - representation
-    purpose: 'Suite of per-feature drift metrics (PSI/KS/Chi2/Wasserstein) with a reported share-of-drifted-columns. Inductive bias: univariate drift per column; aggregates to a dashboard.'
+    purpose: 'Suite of per-feature drift metrics (PSI/KS/Chi2/Wasserstein) with a
+      reported share-of-drifted-columns. Inductive bias: univariate drift per column;
+      aggregates to a dashboard.'
     real_life_examples:
     - Full observability suite
     - Data + target drift
@@ -1692,7 +1877,8 @@ subtypes:
       n_datasets: null
       metric: psi
       value: null
-      note: 'fetch_ok_no_number: https://docs.evidentlyai.com/introduction (Evidently docs); no cross-dataset drift-detector leaderboard published.'
+      note: 'fetch_ok_no_number: https://docs.evidentlyai.com/introduction (Evidently
+        docs); no cross-dataset drift-detector leaderboard published.'
   - name: ADWIN
     tier: sota
     depends_on:
@@ -1705,7 +1891,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - probabilistic
-    purpose: 'ADWIN (Bifet & Gavalda 2007): adaptive window with statistical change detection.'
+    purpose: 'ADWIN (Bifet & Gavalda 2007): adaptive window with statistical change
+      detection.'
     real_life_examples:
     - Streaming concept drift
     - Sensor regime change
@@ -1728,7 +1915,8 @@ subtypes:
   - name: psi
     combination: anchor
     direction: lower
-    responsibility: Population Stability Index between reference and current per-feature bins; <0.1 typically stable, >0.25 shifted.
+    responsibility: Population Stability Index between reference and current per-feature
+      bins; <0.1 typically stable, >0.25 shifted.
     special: Threshold is domain-specific; report the binning scheme.
   - name: ks_p
     combination: diagnostic
@@ -1748,10 +1936,12 @@ subtypes:
     models:
     - DriftStats
     max_per_role: 2
-    note: Use DriftStats for lightweight in-process monitoring; EvidentlyDrift for a full dashboard with data-drift and target-drift reports.
+    note: Use DriftStats for lightweight in-process monitoring; EvidentlyDrift for
+      a full dashboard with data-drift and target-drift reports.
 - id: O11
   name: A/B testing / statistical tests
-  description: Compare two variants with correct uncertainty; decide when a difference is real.
+  description: Compare two variants with correct uncertainty; decide when a difference
+    is real.
   real_life:
   - A/B test on conversion
   - CUPED adjustment for pre-period covariates
@@ -1763,7 +1953,8 @@ subtypes:
     - p_value
     - power
     - ci_width
-    note: A/B tests have no cross-dataset leaderboard; the reference implementations are statsmodels and scipy.stats.
+    note: A/B tests have no cross-dataset leaderboard; the reference implementations
+      are statsmodels and scipy.stats.
   - name: cadw_internal
     url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
     metrics:
@@ -1781,7 +1972,9 @@ subtypes:
       verified_by_agent: true
     roles:
     - probabilistic
-    purpose: 'Two-proportion z-test on the conversion rate. Inductive bias: normal approximation to the binomial; valid when both groups have >5 successes and >5 failures.'
+    purpose: 'Two-proportion z-test on the conversion rate. Inductive bias: normal
+      approximation to the binomial; valid when both groups have >5 successes and
+      >5 failures.'
     real_life_examples:
     - Conversion A/B
     - Click-through difference
@@ -1799,7 +1992,8 @@ subtypes:
       n_datasets: 3
       metric: t_p
       value: 0.0
-      note: 'CADW-native: welch_t p=1.1e-120 @n=10k, 0.0 @n=100k and 1M (drift.json). NOT comparable to external.'
+      note: 'CADW-native: welch_t p=1.1e-120 @n=10k, 0.0 @n=100k and 1M (drift.json).
+        NOT comparable to external.'
     - benchmark: sklearn_reference
       benchmark_url: https://www.statsmodels.org/stable/generated/statsmodels.stats.proportion.proportions_ztest.html
       algorithm: statsmodels.stats.proportion.proportions_ztest
@@ -1810,7 +2004,8 @@ subtypes:
       n_datasets: null
       metric: p_value
       value: null
-      note: 'no_public_benchmark: proportions_ztest is a reference implementation; no cross-dataset leaderboard exists.'
+      note: 'no_public_benchmark: proportions_ztest is a reference implementation;
+        no cross-dataset leaderboard exists.'
     cadw_module: cadw.ml.drift
     cadw_function: fit_ab_test
     input_api: df
@@ -1827,10 +2022,13 @@ subtypes:
       fit: streaming per-arm success/total counts.
       predict: returns z-stat and p-value (output).
     primitive_reuse:
+    - external_sort
     - reduce
+    - spill_dir
     ram_formula: 2 * (3 * f64 + 6 * dict_entry_bytes) + 256
     formula_evidence:
-      state_per_arm: 'drift.py:237 — _ArmStatsOp.state_nbytes: 3*f64 + 6*dict_entry_bytes per arm'
+      state_per_arm: 'drift.py:237 — _ArmStatsOp.state_nbytes: 3*f64 + 6*dict_entry_bytes
+        per arm'
       state_header: 'drift.py:152 — DriftABModel.state_nbytes: +256 header'
       num_arms: drift.py:155 — arms_=2 (binary treatment)
     min_ram_formula: 2 * (3 * f64 + 6 * dict_entry_bytes) + 256
@@ -1841,14 +2039,17 @@ subtypes:
       state_check: 'test_state_nbytes_exact (t): 1696 bit-exact'
       state_ooc: 'test_state_independent_of_n (t): state(n=500)==state(n=5000)'
       tight_guard: 'test_tight_guard_raises (t): MemoryLimitExceeded'
-      batch_invariant: 'test_batch_size_invariant (t): bit-identical at batch=100 vs 700'
+      batch_invariant: 'test_batch_size_invariant (t): bit-identical at batch=100
+        vs 700'
       reference: 'test_t_streaming_matches_scipy: |stat-scipy|<1e-6, |p-scipy|<1e-6'
       cells_passed: 17/17
       runtime_sec: ~4
       date: '2026-11-05'
-      note: O(1) state; combined RSS matrix unmeasurable (baseline>>state, DEC-034). Component-wise per DEC-033.
+      note: O(1) state; combined RSS matrix unmeasurable (baseline>>state, DEC-034).
+        Component-wise per DEC-033.
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state O(model); independent of n. Module: cadw.ml.drift.'
+    ooc_strategy: 'Pattern #1 batch-layer. state O(model); independent of n. Module:
+      cadw.ml.drift.'
   - name: MannWhitneyU
     tier: baseline
     tier_level: tier1_core
@@ -1858,7 +2059,9 @@ subtypes:
       verified_by_agent: true
     roles:
     - probabilistic
-    purpose: 'Rank-based two-sample test; robust to non-normal revenue/conversion distributions. Inductive bias: distributions differ in location; no normality assumption.'
+    purpose: 'Rank-based two-sample test; robust to non-normal revenue/conversion
+      distributions. Inductive bias: distributions differ in location; no normality
+      assumption.'
     real_life_examples:
     - Skewed revenue test
     - Ordinal rating A/B
@@ -1876,7 +2079,8 @@ subtypes:
       n_datasets: 3
       metric: mw_p
       value: 0.0
-      note: 'CADW-native: mw_p=1.22e-115 @n=10k, 0.0 @n=100k and 1M (drift.json). NOT comparable to external.'
+      note: 'CADW-native: mw_p=1.22e-115 @n=10k, 0.0 @n=100k and 1M (drift.json).
+        NOT comparable to external.'
     - benchmark: sklearn_reference
       benchmark_url: https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.mannwhitneyu.html
       algorithm: scipy.stats.mannwhitneyu
@@ -1907,9 +2111,11 @@ subtypes:
       predict: returns U-stat and p-value (output).
     primitive_reuse:
     - external_sort
+    - spill_dir
     ram_formula: 5 * f64 + 256
     formula_evidence:
-      rank_scan_state: 'drift.py:352-355 — _mann_whitney_ooc: r0,r1,n0,n1,rank_pos,cur_val = 5*f64'
+      rank_scan_state: 'drift.py:352-355 — _mann_whitney_ooc: r0,r1,n0,n1,rank_pos,cur_val
+        = 5*f64'
       state_header: 'drift.py:152 — DriftABModel.state_nbytes: +256 header'
       note_old: prior draft said [reduce, external_sort]; mw uses ONLY external_sort
     min_ram_formula: 5 * f64 + 256
@@ -1925,9 +2131,11 @@ subtypes:
       cells_passed: 17/17
       runtime_sec: ~4
       date: '2026-11-05'
-      note: Sort-buffer peak via SortMemoryModel (O(budget), not O(n)); OOC across n. state O(1).
+      note: Sort-buffer peak via SortMemoryModel (O(budget), not O(n)); OOC across
+        n. state O(1).
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module: cadw.ml.drift.'
+    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module:
+      cadw.ml.drift.'
   - name: CUPED
     tier: sota
     tier_level: tier1_core
@@ -1938,7 +2146,9 @@ subtypes:
     roles:
     - calibration
     - probabilistic
-    purpose: 'Deng et al. 2013 — variance reduction via a pre-period covariate; regress out its correlation with the metric. Inductive bias: linear relation between pre- and post-period; gives tighter CIs at fixed sample size.'
+    purpose: 'Deng et al. 2013 — variance reduction via a pre-period covariate; regress
+      out its correlation with the metric. Inductive bias: linear relation between
+      pre- and post-period; gives tighter CIs at fixed sample size.'
     real_life_examples:
     - Pre/post A/B on revenue
     - Variance reduction on CTR
@@ -1956,7 +2166,8 @@ subtypes:
       n_datasets: 3
       metric: cuped_theta
       value: 0.8
-      note: 'CADW-native: cuped_theta=0.7978 @n=10k, 0.7999 @n=100k, 0.8 @n=1M (drift.json; synthetic covariate correlated with metric). NOT comparable to external.'
+      note: 'CADW-native: cuped_theta=0.7978 @n=10k, 0.7999 @n=100k, 0.8 @n=1M (drift.json;
+        synthetic covariate correlated with metric). NOT comparable to external.'
     cadw_module: cadw.ml.drift
     cadw_function: fit_ab_test
     input_api: df
@@ -1974,10 +2185,13 @@ subtypes:
       fit: streaming XTX / XTY covariate adjustment Reduce.
       predict: returns adjusted ATE (output).
     primitive_reuse:
+    - external_sort
     - reduce
+    - spill_dir
     ram_formula: 2 * (6 * f64 + 6 * dict_entry_bytes) + 256
     formula_evidence:
-      state_per_arm: 'drift.py:290 — _CupedStatsOp.state_nbytes: 6*f64 + 6*dict_entry_bytes per arm'
+      state_per_arm: 'drift.py:290 — _CupedStatsOp.state_nbytes: 6*f64 + 6*dict_entry_bytes
+        per arm'
       state_header: 'drift.py:152 — DriftABModel.state_nbytes: +256 header'
       num_arms: drift.py:155 — arms_=2 (binary treatment)
     min_ram_formula: 2 * (6 * f64 + 6 * dict_entry_bytes) + 256
@@ -1993,7 +2207,8 @@ subtypes:
       cells_passed: 17/17
       runtime_sec: ~4
       date: '2026-11-05'
-      note: Per-arm 6-tuple state (n,sy,sy2,sx,sxy,sx2) is O(1) in n. Not O(d^2) — XTX model is per-arm scalars, not covariance matrix.
+      note: Per-arm 6-tuple state (n,sy,sy2,sx,sxy,sx2) is O(1) in n. Not O(d^2) —
+        XTX model is per-arm scalars, not covariance matrix.
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state d:2; independent of n. Module: cadw.ml.drift.'
   - name: SequentialTest
@@ -2031,8 +2246,10 @@ subtypes:
   - name: p_value
     combination: anchor
     direction: lower
-    responsibility: p-value of the two-sample test; lower means stronger evidence against the null.
-    special: Never compare p-values across experiments; the decision threshold is a design choice.
+    responsibility: p-value of the two-sample test; lower means stronger evidence
+      against the null.
+    special: Never compare p-values across experiments; the decision threshold is
+      a design choice.
   - name: power
     combination: diagnostic
     direction: higher
@@ -2040,7 +2257,8 @@ subtypes:
   - name: ci_width
     combination: diagnostic
     direction: lower
-    responsibility: Width of the confidence interval on the effect; CUPED shrinks this.
+    responsibility: Width of the confidence interval on the effect; CUPED shrinks
+      this.
   - name: cuped_theta
     combination: diagnostic
     direction: target
@@ -2061,4 +2279,5 @@ subtypes:
     - ProportionsZTest
     - CUPED
     max_per_role: 2
-    note: Use CUPED on top of ProportionsZTest when a pre-period covariate is available; drop to MannWhitneyU when the metric is heavy-tailed.
+    note: Use CUPED on top of ProportionsZTest when a pre-period covariate is available;
+      drop to MannWhitneyU when the metric is heavy-tailed.

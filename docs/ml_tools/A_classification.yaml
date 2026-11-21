@@ -1,12 +1,3 @@
-# A — Classification & Regression
-# 7 subtypes: A1 binary, A2 multiclass, A3 regression, A4 multilabel,
-# A5 ordinal, A6 imbalanced, A7 quantile.
-#
-# v0.9.44a-fix1: pr_auc anchor -> pareto_axis (single anchor: roc_auc);
-# A7 ensemble cleared (models are described_only, not recommendable).
-# Comments beyond this header were dropped by the yaml round-trip and
-# will be restored in v0.9.44b.
-
 section: A
 name: Classification & Regression
 subtypes:
@@ -61,7 +52,8 @@ subtypes:
       metric: roc_auc
       value: 0.78
       std: null
-      note: median across AMLB binary tasks; ranking only [legacy v0.9.44, migrated v0.9.50]
+      note: median across AMLB binary tasks; ranking only [legacy v0.9.44, migrated
+        v0.9.50]
     state_class: O(d²)
     bounded_state_dims:
       d: 2
@@ -93,7 +85,8 @@ subtypes:
     depends_on: []
     ram_formula: n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 256
     formula_evidence:
-      trees: gbdt.py:_build_tree -- tree = dict[int, tuple(feat,thr,left,right,gain)|None] + leaf_values dict; ~250 B/node measured
+      trees: gbdt.py:_build_tree -- tree = dict[int, tuple(feat,thr,left,right,gain)|None]
+        + leaf_values dict; ~250 B/node measured
       minmax: gbdt.py:_MinMaxOp -- mn_, mx_ = 2 * d * f64
       header: gbdt.py:_STATE_HEADER_BYTES=256
       state_nbytes: gbdt.py:GBDTClassifier.state_nbytes -- _deep_nbytes per tree
@@ -101,10 +94,13 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      fit_transient_note: 'S1 audit: fit transient = pred/grad/hess (n × 90 B); persistent trees bounded. Refactor planned v0.9.168+ (SpillDir memmap for grad/hess/pred → truly O(batch)).'
+      fit_transient_note: 'S1 audit: fit transient = pred/grad/hess (n × 90 B); persistent
+        trees bounded. Refactor planned v0.9.168+ (SpillDir memmap for grad/hess/pred
+        → truly O(batch)).'
       verification_mode: component-wise (DEC-033)
       state_check: 'test_*_state_within_upper_bound: actual ∈ [0.20, 1.0] of upper_bound'
-      state_ooc: 'test_*_state_independent_of_n: same params, n=1k vs n=10k -> ratio <= 3.0'
+      state_ooc: 'test_*_state_independent_of_n: same params, n=1k vs n=10k -> ratio
+        <= 3.0'
       guard_refuse: 'test_*_guard_refuses: n=200 + 0.001 MB -> MemoryLimitExceeded'
       correctness: test_*_classification/regression/multiclass existing suites green
       cells_passed: 3/3
@@ -117,16 +113,23 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 100000
-      reason: 'S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir memmap. Persistent state = trees (bounded, state_nbytes exact). Refactor planned v0.9.168+.'
+      reason: 'S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in
+        SpillDir memmap. Persistent state = trees (bounded, state_nbytes exact). Refactor
+        planned v0.9.168+.'
     state_class: O(model)
     state_type: iterative
     n_scalability: constant
-    tier1_core_exception: 'Tree-ensemble state is bounded by {n_estimators: 1, max_depth: 1, d: 1}; iter per tree: hist reduce state ~ S*F*B*f64; peak ~ batch*histsize. n-independent (trees do not grow with n).'
+    tier1_core_exception: 'Tree-ensemble state is bounded by {n_estimators: 1, max_depth:
+      1, d: 1}; iter per tree: hist reduce state ~ S*F*B*f64; peak ~ batch*histsize.
+      n-independent (trees do not grow with n).'
     streaming_strategy:
-      fit: 'per-tree Reduce over histograms (S nodes × F features × B bins); iter per tree: hist reduce state ~ S*F*B*f64; peak ~ batch*histsize.'
-      predict: per-batch _iter_filtered_batches -> stacked X -> tree descend; O(batch × trees).
+      fit: 'per-tree Reduce over histograms (S nodes × F features × B bins); iter
+        per tree: hist reduce state ~ S*F*B*f64; peak ~ batch*histsize.'
+      predict: per-batch _iter_filtered_batches -> stacked X -> tree descend; O(batch
+        × trees).
     primitive_reuse:
     - reduce
+    - spill_dir
     tier: sota
     tier_level: tier1_core
     implementation_status:
@@ -157,13 +160,24 @@ subtypes:
       note: median across AMLB binary tasks [legacy v0.9.44, migrated v0.9.50]
     transient_factor: 1.0
     ooc_status: debt
-    ooc_strategy: 'Plan: Round-by-round SpillArray: grad/hess/pred to SpillDir memmap (precedent LambdaMART v0.9.87-P2b-full-... Target: v0.9.180+. Current bound: S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir memm. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent intrinsic for current gbdt: partial memmap (v0.9.172, DEC-065) leaks dirty pages to RSS at ~20-24 B/row; true OOC requires posix_fadvise/direct I/O refactor (deferred DEC-065 v0.9.173+). Multiclass additionally has cur_leaf_c = np.zeros(n_total) (gbdt.py:127) unmemmapped.
-      
-      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47). Promote target v0.9.222-224 (tests + wire + CW).
-      
+    ooc_strategy: 'Plan: Round-by-round SpillArray: grad/hess/pred to SpillDir memmap
+      (precedent LambdaMART v0.9.87-P2b-full-... Target: v0.9.180+. Current bound:
+      S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir
+      memm. Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent intrinsic for current gbdt: partial memmap (v0.9.172,
+      DEC-065) leaks dirty pages to RSS at ~20-24 B/row; true OOC requires posix_fadvise/direct
+      I/O refactor (deferred DEC-065 v0.9.173+). Multiclass additionally has cur_leaf_c
+      = np.zeros(n_total) (gbdt.py:127) unmemmapped.
+
+
+      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x
+      at n=50k-200k, verified v0.9.221 P46/P47). Promote target v0.9.222-224 (tests
+      + wire + CW).
+
+
       bounded_by_domain n<=1e5 honest: ~2 MB at 1e5 with 24 B/row.
+
+      '
   - name: BernoulliNB
     tier: baseline
     tier_level: tier1_core
@@ -219,7 +233,8 @@ subtypes:
     primitive_reuse:
     - reduce
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state d:1, C:1; independent of n. Module: cadw.ml.naive_bayes.'
+    ooc_strategy: 'Pattern #1 batch-layer. state d:1, C:1; independent of n. Module:
+      cadw.ml.naive_bayes.'
   - name: NaiveBayes_multinomial
     tier: baseline
     tier_level: tier1_core
@@ -259,7 +274,8 @@ subtypes:
       C: 1
     ram_formula: 2 * batch * row_size + 2 * C * d * f64
     formula_evidence:
-      batch_term: naive_bayes.py:_MultinomialStatsOp.update -- X + X[valid]; a=2.0 (iter-3 A2)
+      batch_term: naive_bayes.py:_MultinomialStatsOp.update -- X + X[valid]; a=2.0
+        (iter-3 A2)
       state_term: state 8+8d per class; finalize 2*C*d*f64 (n_c, feature_sum)
       guard: naive_bayes.py:_MultinomialStatsOp.batch_memory_factor = 3.0
     min_ram_formula: 2 * 1 * row_size + 2 * C * d * f64 + 512
@@ -274,7 +290,8 @@ subtypes:
     primitive_reuse:
     - reduce
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state d:1, C:1; independent of n. Module: cadw.ml.naive_bayes.'
+    ooc_strategy: 'Pattern #1 batch-layer. state d:1, C:1; independent of n. Module:
+      cadw.ml.naive_bayes.'
   metrics:
   - name: roc_auc
     combination: anchor
@@ -285,12 +302,14 @@ subtypes:
     combination: pareto_axis
     direction: higher
     responsibility: Discrimination under class imbalance.
-    special: Only use as anchor when positive_rate<0.05; not comparable to roc_auc numerically.
+    special: Only use as anchor when positive_rate<0.05; not comparable to roc_auc
+      numerically.
   - name: brier
     combination: pareto_axis
     direction: lower
     responsibility: Calibration + discrimination mixed; safest for probability use.
-    special: Decompose to (reliability, resolution, uncertainty) to see where loss comes from.
+    special: Decompose to (reliability, resolution, uncertainty) to see where loss
+      comes from.
   - name: logloss
     combination: diagnostic
     direction: lower
@@ -381,7 +400,8 @@ subtypes:
     bounded_state: true
     n_scalability: constant
     streaming_strategy:
-      fit: batch-wise XTX / XTy Reduce; softmax Newton/L-BFGS; C-class state C*d² is param (C fixed).
+      fit: batch-wise XTX / XTy Reduce; softmax Newton/L-BFGS; C-class state C*d²
+        is param (C fixed).
       predict: per-batch softmax.
     primitive_reuse:
     - reduce
@@ -394,20 +414,27 @@ subtypes:
     fit_batched: true
     predict_batched: true
     depends_on: []
-    ram_formula: n_estimators * n_classes * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + n_classes * f64 + 256
+    ram_formula: n_estimators * n_classes * (2**(max_depth+1) - 1) * 500 + 2 * d *
+      f64 + n_classes * f64 + 256
     formula_evidence:
-      trees: gbdt.py:_fit_boosting_multiclass -- trees_ = list[round] of list[class] tree dict
+      trees: gbdt.py:_fit_boosting_multiclass -- trees_ = list[round] of list[class]
+        tree dict
       minmax: gbdt.py:_MinMaxOp -- mn_, mx_ = 2*d*f64
       header: gbdt.py:_STATE_HEADER_BYTES=256 + K*8 base_prediction
-      state_nbytes: gbdt.py:GBDTMulticlassClassifier.state_nbytes -- _trees_nbytes + base_pred
-    min_ram_formula: n_estimators * n_classes * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + n_classes * f64 + 256
+      state_nbytes: gbdt.py:GBDTMulticlassClassifier.state_nbytes -- _trees_nbytes
+        + base_pred
+    min_ram_formula: n_estimators * n_classes * (2**(max_depth+1) - 1) * 500 + 2 *
+      d * f64 + n_classes * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      fit_transient_note: 'S1 audit: fit transient = pred/grad/hess (n × 90 B); persistent trees bounded. Refactor planned v0.9.168+ (SpillDir memmap for grad/hess/pred → truly O(batch)).'
+      fit_transient_note: 'S1 audit: fit transient = pred/grad/hess (n × 90 B); persistent
+        trees bounded. Refactor planned v0.9.168+ (SpillDir memmap for grad/hess/pred
+        → truly O(batch)).'
       verification_mode: component-wise (DEC-033)
       state_check: 'test_*_state_within_upper_bound: actual ∈ [0.20, 1.0] of upper_bound'
-      state_ooc: 'test_*_state_independent_of_n: same params, n=1k vs n=10k -> ratio <= 3.0'
+      state_ooc: 'test_*_state_independent_of_n: same params, n=1k vs n=10k -> ratio
+        <= 3.0'
       guard_refuse: 'test_*_guard_refuses: n=200 + 0.001 MB -> MemoryLimitExceeded'
       correctness: test_*_classification/regression/multiclass existing suites green
       cells_passed: 3/3
@@ -421,16 +448,23 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 100000
-      reason: 'S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir memmap. Persistent state = trees (bounded, state_nbytes exact). Refactor planned v0.9.168+.'
+      reason: 'S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in
+        SpillDir memmap. Persistent state = trees (bounded, state_nbytes exact). Refactor
+        planned v0.9.168+.'
     state_class: O(model)
     state_type: iterative
     n_scalability: constant
-    tier1_core_exception: 'Tree-ensemble state is bounded by {n_estimators: 1, n_classes: 1, max_depth: 1, d: 1}; iter per round: K hist reduces; peak ~ K*batch*histsize. n-independent (trees do not grow with n).'
+    tier1_core_exception: 'Tree-ensemble state is bounded by {n_estimators: 1, n_classes:
+      1, max_depth: 1, d: 1}; iter per round: K hist reduces; peak ~ K*batch*histsize.
+      n-independent (trees do not grow with n).'
     streaming_strategy:
-      fit: 'per-tree Reduce over histograms (S nodes × F features × B bins); iter per round: K hist reduces; peak ~ K*batch*histsize.'
-      predict: per-batch _iter_filtered_batches -> stacked X -> tree descend; O(batch × trees).
+      fit: 'per-tree Reduce over histograms (S nodes × F features × B bins); iter
+        per round: K hist reduces; peak ~ K*batch*histsize.'
+      predict: per-batch _iter_filtered_batches -> stacked X -> tree descend; O(batch
+        × trees).
     primitive_reuse:
     - reduce
+    - spill_dir
     tier: sota
     tier_level: tier1_core
     implementation_status:
@@ -459,13 +493,24 @@ subtypes:
       note: '[legacy v0.9.44, migrated v0.9.50]'
     transient_factor: 1.0
     ooc_status: debt
-    ooc_strategy: 'Plan: Round-by-round SpillArray: grad/hess/pred to SpillDir memmap (precedent LambdaMART v0.9.87-P2b-full-... Target: v0.9.180+. Current bound: S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir memm. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent intrinsic for current gbdt: partial memmap (v0.9.172, DEC-065) leaks dirty pages to RSS at ~20-24 B/row; true OOC requires posix_fadvise/direct I/O refactor (deferred DEC-065 v0.9.173+). Multiclass additionally has cur_leaf_c = np.zeros(n_total) (gbdt.py:127) unmemmapped.
-      
-      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47). Promote target v0.9.222-224 (tests + wire + CW).
-      
+    ooc_strategy: 'Plan: Round-by-round SpillArray: grad/hess/pred to SpillDir memmap
+      (precedent LambdaMART v0.9.87-P2b-full-... Target: v0.9.180+. Current bound:
+      S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir
+      memm. Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent intrinsic for current gbdt: partial memmap (v0.9.172,
+      DEC-065) leaks dirty pages to RSS at ~20-24 B/row; true OOC requires posix_fadvise/direct
+      I/O refactor (deferred DEC-065 v0.9.173+). Multiclass additionally has cur_leaf_c
+      = np.zeros(n_total) (gbdt.py:127) unmemmapped.
+
+
+      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x
+      at n=50k-200k, verified v0.9.221 P46/P47). Promote target v0.9.222-224 (tests
+      + wire + CW).
+
+
       bounded_by_domain n<=1e5 honest: ~2 MB at 1e5 with 24 B/row.
+
+      '
   - name: CADWBoost
     tier: sota
     depends_on: []
@@ -475,11 +520,10 @@ subtypes:
       status: verified
     roles:
     - nonlinear_interactions
-    purpose: 'Full gradient booster (CatBoost symmetric + LightGBM leaf-wise +
-      XGBoost hist binning + EFB + 9 losses + DART + GOSS + NGBoost + SHAP).
-      Promoted v0.9.223 from internal audit prototype (v0.9.221 pilot: TRUE
-      OOC ratio 0.41x at n=50k-200k; 5/5 bench better than cadw.ml.gbdt
-      leaf_wise -12%..-68%; 34 tests).'
+    purpose: 'Full gradient booster (CatBoost symmetric + LightGBM leaf-wise + XGBoost
+      hist binning + EFB + 9 losses + DART + GOSS + NGBoost + SHAP). Promoted v0.9.223
+      from internal audit prototype (v0.9.221 pilot: TRUE OOC ratio 0.41x at n=50k-200k;
+      5/5 bench better than cadw.ml.gbdt leaf_wise -12%..-68%; 34 tests).'
     real_life_examples:
     - Best-tabular regression where cadw.ml.gbdt underfits
     - Multiclass with class imbalance (focal loss)
@@ -504,30 +548,35 @@ subtypes:
     state_type: iterative
     n_scalability: constant
     ooc_status: achieved
-    ram_formula: "n_estimators * (2 ** max_depth) * 500 + 20000 * (d + 1) * f64 + 400000 + 256"
-    min_ram_formula: "20000 * (d + 1) * f64 + 400000 + 256"
+    ram_formula: n_estimators * (2 ** max_depth) * 500 + 20000 * (d + 1) * f64 + 400000
+      + 256
+    min_ram_formula: 20000 * (d + 1) * f64 + 400000 + 256
     formula_evidence:
-      trees: "cadwboost/tree.py -- tree nodes: split(feature, threshold, default_left) + values (leaf); ~500 B/node conservative"
-      fit_batch: "cadwboost/ooc.py -- MAX_OOC_BATCH=20000; batch transient = MAX_OOC_BATCH * (d+1) * f64"
-      reservoir: "cadwboost/ooc.py -- MAX_OOC_SAMPLE=50000; reservoir = 50000 * d * f64 = 400000 B at d=1"
-      header: "cadwboost/model.py -- model header = 256 B"
+      trees: 'cadwboost/tree.py -- tree nodes: split(feature, threshold, default_left)
+        + values (leaf); ~500 B/node conservative'
+      fit_batch: cadwboost/ooc.py -- MAX_OOC_BATCH=20000; batch transient = MAX_OOC_BATCH
+        * (d+1) * f64
+      reservoir: cadwboost/ooc.py -- MAX_OOC_SAMPLE=50000; reservoir = 50000 * d *
+        f64 = 400000 B at d=1
+      header: cadwboost/model.py -- model header = 256 B
     min_ram_evidence:
-      fit_batch: "cadwboost/ooc.py -- MAX_OOC_BATCH=20000 minimum one batch"
-      reservoir: "cadwboost/ooc.py -- MAX_OOC_SAMPLE=50000 minimum for quantile binning"
-      header: "cadwboost/model.py -- 256 B model+guard header"
+      fit_batch: cadwboost/ooc.py -- MAX_OOC_BATCH=20000 minimum one batch
+      reservoir: cadwboost/ooc.py -- MAX_OOC_SAMPLE=50000 minimum for quantile binning
+      header: cadwboost/model.py -- 256 B model+guard header
     streaming_strategy:
-      fit: "SpillDir memmap codes+y+pred; reservoir binning (50k sample); MAX_OOC_BATCH=20k cap; per-level histograms (state O(2^level * d * n_bins))."
-      predict: "per-batch tree traversal; O(batch * n_estimators * max_depth) compute."
+      fit: SpillDir memmap codes+y+pred; reservoir binning (50k sample); MAX_OOC_BATCH=20k
+        cap; per-level histograms (state O(2^level * d * n_bins)).
+      predict: per-batch tree traversal; O(batch * n_estimators * max_depth) compute.
     primitive_reuse:
     - reduce
     - spill_dir
     - memmap
     measurement:
-      verification_mode: "component-wise (DEC-033)"
-      ooc_ratio: "P46/P47: peak ratio n=200k/n=50k = 0.41x (<2.0)"
-      tests: "tests/test_cadwboost_{baseline,losses,cw}.py: 34 passed"
-      bench: "docs/audits/v0.9.222_cadwboost_bench.md: 5/5 better than gbdt with leaf_wise"
-      cells_passed: "all"
+      verification_mode: component-wise (DEC-033)
+      ooc_ratio: 'P46/P47: peak ratio n=200k/n=50k = 0.41x (<2.0)'
+      tests: 'tests/test_cadwboost_{baseline,losses,cw}.py: 34 passed'
+      bench: 'docs/audits/v0.9.222_cadwboost_bench.md: 5/5 better than gbdt with leaf_wise'
+      cells_passed: all
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: docs/ml_tools/cadwboost_design.md
@@ -540,9 +589,8 @@ subtypes:
       metric: rmse
       value: 0.099
       std: null
-      note: 'Promoted v0.9.223. 5/5 better than cadw.ml.gbdt (leaf_wise:
-        -12% to -68% RMSE); OOC ratio 0.41x. See v0.9.222_cadwboost_bench.md.'
-
+      note: 'Promoted v0.9.223. 5/5 better than cadw.ml.gbdt (leaf_wise: -12% to -68%
+        RMSE); OOC ratio 0.41x. See v0.9.222_cadwboost_bench.md.'
   - name: GaussianNB
     tier: baseline
     tier_level: tier1_core
@@ -581,8 +629,10 @@ subtypes:
       C: 1
     ram_formula: 2 * batch * row_size + 3 * C * d * f64
     formula_evidence:
-      batch_term: naive_bayes.py:update -- _stack_numeric + X[valid]; a=2.0 (iter-3 A2)
-      state_term: 'state dict: 8+16d per class (loop); finalize allocates n_c/mean/var (3*C*d*f64) -- iter-4'
+      batch_term: naive_bayes.py:update -- _stack_numeric + X[valid]; a=2.0 (iter-3
+        A2)
+      state_term: 'state dict: 8+16d per class (loop); finalize allocates n_c/mean/var
+        (3*C*d*f64) -- iter-4'
       guard: naive_bayes.py:_GaussianStatsOp.batch_memory_factor = 3.0
     min_ram_formula: 2 * 1 * row_size + 3 * C * d * f64 + 512
     min_ram_evidence:
@@ -597,7 +647,8 @@ subtypes:
     primitive_reuse:
     - reduce
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state d:1, C:1; independent of n. Module: cadw.ml.naive_bayes.'
+    ooc_strategy: 'Pattern #1 batch-layer. state d:1, C:1; independent of n. Module:
+      cadw.ml.naive_bayes.'
   metrics:
   - name: accuracy
     combination: anchor
@@ -668,13 +719,15 @@ subtypes:
       metric: rmse
       value: 0.42
       std: null
-      note: normalised RMSE median across AMLB regression tasks [legacy v0.9.44, migrated v0.9.50]
+      note: normalised RMSE median across AMLB regression tasks [legacy v0.9.44, migrated
+        v0.9.50]
     state_class: O(d²)
     bounded_state_dims:
       d: 2
     ram_formula: 2 * batch * row_size + 2 * d * d * f64
     formula_evidence:
-      batch_term: linear.py:245-246 -- X from _stack_numeric; X[mask] copy; a=1.92 (iter-1)
+      batch_term: linear.py:245-246 -- X from _stack_numeric; X[mask] copy; a=1.92
+        (iter-1)
       state_term: linear.py:88 -- xtx + X.T@X creates 2*d^2 (old + new); b=1.0
       guard: linear.py:XTXOp.batch_memory_factor = 3.0 (2*batch + allocator)
     min_ram_formula: 2 * 1 * row_size + 2 * d * d * f64 + 512
@@ -788,7 +841,8 @@ subtypes:
       d: 2
     ram_formula: 2 * batch * row_size + 2 * d * d * f64
     formula_evidence:
-      delegation: linear.py:658 -- fit_elasticnet returns fit_linear(..., penalty='elasticnet'); same XTXOp path
+      delegation: linear.py:658 -- fit_elasticnet returns fit_linear(..., penalty='elasticnet');
+        same XTXOp path
       batch_term: same as fit_linear (XTXOp); a=1.92
       state_term: same XTXOp; iter-2 D confirms l1==closed
       guard: linear.py:XTXOp.batch_memory_factor = 3.0
@@ -797,7 +851,8 @@ subtypes:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
       verification_mode: delegated to fit_linear (v0.9.107 verified)
-      reference: test_elasticnet_l1_ratio_0_equals_ridge + test_elasticnet_l1_ratio_1_equals_lasso (test_linear_lasso.py)
+      reference: test_elasticnet_l1_ratio_0_equals_ridge + test_elasticnet_l1_ratio_1_equals_lasso
+        (test_linear_lasso.py)
       cells_passed: delegated (formula identical to fit_linear)
       date: '2026-11-05'
     transient_factor: 2.0
@@ -820,7 +875,8 @@ subtypes:
     depends_on: []
     ram_formula: n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 256
     formula_evidence:
-      trees: gbdt.py:_build_tree -- tree = dict[int, tuple|None] + leaf_values dict; ~250 B/node
+      trees: gbdt.py:_build_tree -- tree = dict[int, tuple|None] + leaf_values dict;
+        ~250 B/node
       minmax: gbdt.py:_MinMaxOp -- mn_, mx_ = 2*d*f64
       header: gbdt.py:_STATE_HEADER_BYTES=256
       state_nbytes: gbdt.py:GBDTRegressor.state_nbytes -- _deep_nbytes per tree
@@ -828,10 +884,13 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      fit_transient_note: 'S1 audit: fit transient = pred/grad/hess (n × 90 B); persistent trees bounded. Refactor planned v0.9.168+ (SpillDir memmap for grad/hess/pred → truly O(batch)).'
+      fit_transient_note: 'S1 audit: fit transient = pred/grad/hess (n × 90 B); persistent
+        trees bounded. Refactor planned v0.9.168+ (SpillDir memmap for grad/hess/pred
+        → truly O(batch)).'
       verification_mode: component-wise (DEC-033)
       state_check: 'test_*_state_within_upper_bound: actual ∈ [0.20, 1.0] of upper_bound'
-      state_ooc: 'test_*_state_independent_of_n: same params, n=1k vs n=10k -> ratio <= 3.0'
+      state_ooc: 'test_*_state_independent_of_n: same params, n=1k vs n=10k -> ratio
+        <= 3.0'
       guard_refuse: 'test_*_guard_refuses: n=200 + 0.001 MB -> MemoryLimitExceeded'
       correctness: test_*_classification/regression/multiclass existing suites green
       cells_passed: 3/3
@@ -844,16 +903,23 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 100000
-      reason: 'S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir memmap. Persistent state = trees (bounded, state_nbytes exact). Refactor planned v0.9.168+.'
+      reason: 'S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in
+        SpillDir memmap. Persistent state = trees (bounded, state_nbytes exact). Refactor
+        planned v0.9.168+.'
     state_class: O(model)
     state_type: iterative
     n_scalability: constant
-    tier1_core_exception: 'Tree-ensemble state is bounded by {n_estimators: 1, max_depth: 1, d: 1}; iter per tree: hist reduce; peak ~ batch*histsize. n-independent (trees do not grow with n).'
+    tier1_core_exception: 'Tree-ensemble state is bounded by {n_estimators: 1, max_depth:
+      1, d: 1}; iter per tree: hist reduce; peak ~ batch*histsize. n-independent (trees
+      do not grow with n).'
     streaming_strategy:
-      fit: 'per-tree Reduce over histograms (S nodes × F features × B bins); iter per tree: hist reduce; peak ~ batch*histsize.'
-      predict: per-batch _iter_filtered_batches -> stacked X -> tree descend; O(batch × trees).
+      fit: 'per-tree Reduce over histograms (S nodes × F features × B bins); iter
+        per tree: hist reduce; peak ~ batch*histsize.'
+      predict: per-batch _iter_filtered_batches -> stacked X -> tree descend; O(batch
+        × trees).
     primitive_reuse:
     - reduce
+    - spill_dir
     tier: sota
     tier_level: tier1_core
     evaluation_scope: both
@@ -894,16 +960,28 @@ subtypes:
       metric: rmse
       value: 1.0970246900316962
       std: null
-      note: M2 parity on synthetic_amlb_regression_like DGP; ref(sklearn.GradientBoostingRegressor)=1.0498, verdict=consistent
+      note: M2 parity on synthetic_amlb_regression_like DGP; ref(sklearn.GradientBoostingRegressor)=1.0498,
+        verdict=consistent
     transient_factor: 1.0
     ooc_status: debt
-    ooc_strategy: 'Plan: Round-by-round SpillArray: grad/hess/pred to SpillDir memmap (precedent LambdaMART v0.9.87-P2b-full-... Target: v0.9.180+. Current bound: S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir memm. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent intrinsic for current gbdt: partial memmap (v0.9.172, DEC-065) leaks dirty pages to RSS at ~20-24 B/row; true OOC requires posix_fadvise/direct I/O refactor (deferred DEC-065 v0.9.173+). Multiclass additionally has cur_leaf_c = np.zeros(n_total) (gbdt.py:127) unmemmapped.
-      
-      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47). Promote target v0.9.222-224 (tests + wire + CW).
-      
+    ooc_strategy: 'Plan: Round-by-round SpillArray: grad/hess/pred to SpillDir memmap
+      (precedent LambdaMART v0.9.87-P2b-full-... Target: v0.9.180+. Current bound:
+      S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir
+      memm. Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent intrinsic for current gbdt: partial memmap (v0.9.172,
+      DEC-065) leaks dirty pages to RSS at ~20-24 B/row; true OOC requires posix_fadvise/direct
+      I/O refactor (deferred DEC-065 v0.9.173+). Multiclass additionally has cur_leaf_c
+      = np.zeros(n_total) (gbdt.py:127) unmemmapped.
+
+
+      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x
+      at n=50k-200k, verified v0.9.221 P46/P47). Promote target v0.9.222-224 (tests
+      + wire + CW).
+
+
       bounded_by_domain n<=1e5 honest: ~2 MB at 1e5 with 24 B/row.
+
+      '
   - name: GaussianProcessRegressor
     tier: sota
     depends_on:
@@ -916,7 +994,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - probabilistic
-    purpose: GP regression with kernel prior; credible intervals. Top-1 on small-n tabular regression.
+    purpose: GP regression with kernel prior; credible intervals. Top-1 on small-n
+      tabular regression.
     real_life_examples:
     - Small-n regression with uncertainty
     - Bayesian optimization surrogate
@@ -977,17 +1056,21 @@ subtypes:
     tier_level: tier1_core
     ram_formula: 2 * d * f64 + 512 + 2.0 * batch * row_size
     formula_evidence:
-      per_estimator: 'chains.py -- ChainsModel.state_nbytes = sum(GBDTModel.state_nbytes()) + 512; each GBDT: ~d^2 nodes * f64'
+      per_estimator: 'chains.py -- ChainsModel.state_nbytes = sum(GBDTModel.state_nbytes())
+        + 512; each GBDT: ~d^2 nodes * f64'
       header: chains.py -- label_cols list + feature_cols list + params dict = 512
     min_ram_formula: 2 * d * f64 + 512 + 2.0 * 1 * row_size
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      subsample_note: Subsample cap 20000 rows (S2b-2a); state = sum(GBDT trees) + d.
+      subsample_note: Subsample cap 20000 rows (S2b-2a); state = sum(GBDT trees) +
+        d.
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact sum + 512 (n_est, d, L parametrized)'
-      state_independent_of_n: 'test_state_independent_of_n: bounded ratio <=1.5 (GBDT data-dependent nodes)'
-      formula_sanity: 'test_formula_small_scale: 2*n*d*8 vstack + n_est*1.5MB GBDT / measured [0.5, 2.0]'
+      state_independent_of_n: 'test_state_independent_of_n: bounded ratio <=1.5 (GBDT
+        data-dependent nodes)'
+      formula_sanity: 'test_formula_small_scale: 2*n*d*8 vstack + n_est*1.5MB GBDT
+        / measured [0.5, 2.0]'
       peak_linear: 'test_peak_grows_linearly_with_n: ratio < 15 at 10x n'
       bounded_domain: 'test_guard_refuses_at_domain_bound: n=1e6 + 10MB -> MemoryLimitExceeded'
       tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via _FakeMB'
@@ -1033,6 +1116,7 @@ subtypes:
       predict: per-batch stack of L sigmoids.
     primitive_reuse:
     - reduce
+    - spill_array
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state d:1; independent of n. Module: cadw.ml.chains.'
   - name: ClassifierChains
@@ -1040,17 +1124,21 @@ subtypes:
     tier_level: tier1_core
     ram_formula: 2 * d * f64 + 512 + 2.0 * batch * row_size
     formula_evidence:
-      per_estimator: 'chains.py -- ChainsModel.state_nbytes = sum(GBDTModel.state_nbytes()) + 512; each GBDT: ~d^2 nodes * f64'
+      per_estimator: 'chains.py -- ChainsModel.state_nbytes = sum(GBDTModel.state_nbytes())
+        + 512; each GBDT: ~d^2 nodes * f64'
       header: chains.py -- label_cols list + feature_cols list + params dict = 512
     min_ram_formula: 2 * d * f64 + 512 + 2.0 * 1 * row_size
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      subsample_note: Subsample cap 20000 rows (S2b-2a); state = sum(GBDT trees) + d.
+      subsample_note: Subsample cap 20000 rows (S2b-2a); state = sum(GBDT trees) +
+        d.
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact sum + 512 (n_est, d, L parametrized)'
-      state_independent_of_n: 'test_state_independent_of_n: bounded ratio <=1.5 (GBDT data-dependent nodes)'
-      formula_sanity: 'test_formula_small_scale: 2*n*d*8 vstack + n_est*1.5MB GBDT / measured [0.5, 2.0]'
+      state_independent_of_n: 'test_state_independent_of_n: bounded ratio <=1.5 (GBDT
+        data-dependent nodes)'
+      formula_sanity: 'test_formula_small_scale: 2*n*d*8 vstack + n_est*1.5MB GBDT
+        / measured [0.5, 2.0]'
       peak_linear: 'test_peak_grows_linearly_with_n: ratio < 15 at 10x n'
       bounded_domain: 'test_guard_refuses_at_domain_bound: n=1e6 + 10MB -> MemoryLimitExceeded'
       tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via _FakeMB'
@@ -1097,6 +1185,7 @@ subtypes:
       predict: per-batch chained prediction.
     primitive_reuse:
     - reduce
+    - spill_array
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state d:1; independent of n. Module: cadw.ml.chains.'
   - name: ML-kNN
@@ -1115,31 +1204,47 @@ subtypes:
     predict_batched: false
     n_scalability: constant
     bounded_state: true
-    bounded_state_dims: {max_samples: 1, d: 1, L: 1, k: 1}
+    bounded_state_dims:
+      max_samples: 1
+      d: 1
+      L: 1
+      k: 1
     state_class: O(model)
     state_type: aggregation
-    ram_formula: max_samples * (d + L) * f64 + max_samples * (k + 1) * f64 + max_samples * k * L * f64 + max_samples * L * f64 + L * (k + 1) * f64 * 2 + L * f64 + 2.5 * batch * row_size + 256
-    min_ram_formula: (k + 1) * (d + L) * f64 + (k + 1) * (k + 1) * f64 + (k + 1) * k * L * f64 + (k + 1) * L * f64 + L * (k + 1) * f64 * 2 + L * f64 + 2.5 * 1 * row_size + 256
+    ram_formula: max_samples * (d + L) * f64 + max_samples * (k + 1) * f64 + max_samples
+      * k * L * f64 + max_samples * L * f64 + L * (k + 1) * f64 * 2 + L * f64 + 2.5
+      * batch * row_size + 256
+    min_ram_formula: (k + 1) * (d + L) * f64 + (k + 1) * (k + 1) * f64 + (k + 1) *
+      k * L * f64 + (k + 1) * L * f64 + L * (k + 1) * f64 * 2 + L * f64 + 2.5 * 1
+      * row_size + 256
     formula_evidence:
-      train_state: 'knn_multilabel.py -- train_X_(n_train, d) + train_Y_(n_train, L); n_train=min(max_samples, n_seen)'
-      phase1_transient: 'knn_multilabel.py -- nbr_idx(n_train, k+1) + neighbor_Y(n_train, k, L) + C(n_train, L) during _build_conditional_tables'
-      cond_tables: 'knn_multilabel.py -- prior_(L) + P_pos_(L, k+1) + P_neg_(L, k+1)'
-      header: 'knn_multilabel.py -- MLkNNModel.state_nbytes() +256'
-      batch_term: 'knn_multilabel.py -- mg.check_batch(extra_factor=2.5) in _checked_batches'
+      train_state: knn_multilabel.py -- train_X_(n_train, d) + train_Y_(n_train, L);
+        n_train=min(max_samples, n_seen)
+      phase1_transient: knn_multilabel.py -- nbr_idx(n_train, k+1) + neighbor_Y(n_train,
+        k, L) + C(n_train, L) during _build_conditional_tables
+      cond_tables: knn_multilabel.py -- prior_(L) + P_pos_(L, k+1) + P_neg_(L, k+1)
+      header: knn_multilabel.py -- MLkNNModel.state_nbytes() +256
+      batch_term: knn_multilabel.py -- mg.check_batch(extra_factor=2.5) in _checked_batches
     min_ram_evidence:
-      derived_from: 'ram_formula with max_samples=k+1 (min for self+k), batch=1 (auto-migrate v0.9.177)'
+      derived_from: ram_formula with max_samples=k+1 (min for self+k), batch=1 (auto-migrate
+        v0.9.177)
     measurement:
-      verification_mode: 'component-wise (DEC-033)'
+      verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact across (n_train,d,L,k)'
       state_bounded: 'test_state_independent_of_n: identical at n>=max_samples'
       ooc: 'test_ooc_batch_fixed: median-of-3, ratio < 4.0'
-      correctness: 'test_reference_parity (vectorized==slow per-sample loop) + test_hamming_loss (<0.30 on synthetic 3-label)'
-      cells_passed: '5/5 (CW-1, CW-2, CW-5, ref-parity, hamming)'
-      runtime_sec: '~20'
-      note: 'Bayesian prior + Laplace-smoothed conditional tables (paper eq.3-4). Exact kNN, no SGD. Train_y_ from reservoir is float64 (0.0/1.0). predict materializes n x L int64 output — guard.check_state(n_total*L*8) before np.empty (predict_batched: false).'
+      correctness: test_reference_parity (vectorized==slow per-sample loop) + test_hamming_loss
+        (<0.30 on synthetic 3-label)
+      cells_passed: 5/5 (CW-1, CW-2, CW-5, ref-parity, hamming)
+      runtime_sec: ~20
+      note: 'Bayesian prior + Laplace-smoothed conditional tables (paper eq.3-4).
+        Exact kNN, no SGD. Train_y_ from reservoir is float64 (0.0/1.0). predict materializes
+        n x L int64 output — guard.check_state(n_total*L*8) before np.empty (predict_batched:
+        false).'
     roles:
     - probabilistic
-    purpose: Multi-label kNN with Bayesian prior (Zhang & Zhou 2007). Label posterior from neighbour counts.
+    purpose: Multi-label kNN with Bayesian prior (Zhang & Zhou 2007). Label posterior
+      from neighbour counts.
     real_life_examples:
     - Multi-label text tagging
     - Gene function prediction
@@ -1159,13 +1264,19 @@ subtypes:
       value: null
       note: 'no_public_benchmark: ML-kNN per-dataset; no unified multilabel LB'
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state max_samples*(d+L)*f64 + L*(k+1)*f64*2 + L*f64 + 256; fit peak O(max_samples) constant (Phase 1) + O(batch*row_size) transient (reservoir); predict O(batch) per chunk but n-sized output. Module: cadw.ml.knn_multilabel.'
+    ooc_strategy: 'Pattern #1 batch-layer. state max_samples*(d+L)*f64 + L*(k+1)*f64*2
+      + L*f64 + 256; fit peak O(max_samples) constant (Phase 1) + O(batch*row_size)
+      transient (reservoir); predict O(batch) per chunk but n-sized output. Module:
+      cadw.ml.knn_multilabel.'
+    primitive_reuse:
+    - knn_query
   metrics:
   - name: subset_accuracy
     combination: anchor
     direction: higher
     responsibility: Exact-match accuracy per row.
-    special: Strict — one wrong label fails the row; use hamming_loss when labels are numerous.
+    special: Strict — one wrong label fails the row; use hamming_loss when labels
+      are numerous.
   - name: hamming_loss
     combination: pareto_axis
     direction: lower
@@ -1205,12 +1316,16 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      subsample_note: Full streaming L-BFGS-B over all batches (no row cap); state = beta(d) + theta(K-1) + 512.
+      subsample_note: Full streaming L-BFGS-B over all batches (no row cap); state
+        = beta(d) + theta(K-1) + 512.
       verification_mode: component-wise (DEC-033)
-      state_check: 'test_state_nbytes_exact: bit-exact, (d,K) parametrized (5/3, 10/4, 20/5)'
+      state_check: 'test_state_nbytes_exact: bit-exact, (d,K) parametrized (5/3, 10/4,
+        20/5)'
       state_independent_of_n: 'test_state_independent_of_n: state(n=2k)==state(n=10k)'
-      formula_sanity: 'test_formula_small_scale: predicted+5MB baseline / measured in [0.5,2.0]'
-      peak_linear: 'test_peak_grows_linearly_with_n: ratio < 15 at 10x n (n=3k vs 30k)'
+      formula_sanity: 'test_formula_small_scale: predicted+5MB baseline / measured
+        in [0.5,2.0]'
+      peak_linear: 'test_peak_grows_linearly_with_n: ratio < 15 at 10x n (n=3k vs
+        30k)'
       bounded_domain: 'test_guard_refuses_at_domain_bound: n=1e6 + 10MB guard -> MemoryLimitExceeded'
       tight_guard: 'test_tight_guard_raises: MemoryLimitExceeded via _FakeMB'
       cells_passed: 5/5
@@ -1256,6 +1371,8 @@ subtypes:
       predict: per-row cumulative P(y<=k) from fitted thresholds.
     primitive_reuse:
     - reduce
+    - spill_array
+    - spill_buffer
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state d:1; independent of n. Module: cadw.ml.ordinal.'
   - name: GBDT_threshold
@@ -1286,16 +1403,21 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: GBDT on cumulative logits; SOTA when relations are nonlinear... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: GBDT on cumulative logits; SOTA
+      when relations are nonlinear... Pattern chosen on implementation (ROADMAP §OOC
+      by primitive).'
   - name: OrderedProbitBayesian
     tier: sota
     tier_level: tier2_wrapper
     ooc_status: achieved
-    ooc_strategy: 'Dual method. sghmc (default): SGHMC over marginal (β,a)-posterior; mini-batch gradient O(batch*d); achieved OOC. gibbs: exact Albert-Chib z-augmentation; O(n) per iter, full data (bounded_by_domain n<=1e5).'
+    ooc_strategy: 'Dual method. sghmc (default): SGHMC over marginal (β,a)-posterior;
+      mini-batch gradient O(batch*d); achieved OOC. gibbs: exact Albert-Chib z-augmentation;
+      O(n) per iter, full data (bounded_by_domain n<=1e5).'
     bounded_by_domain:
       axis: n
       bound: 100000
-      reason: "method in {'gibbs', 'nuts'}: intrinsic O(n); sghmc/srvr-hmc OOC at any n"
+      reason: 'method in {''gibbs'', ''nuts''}: intrinsic O(n); sghmc/srvr-hmc OOC
+        at any n'
     depends_on:
     - cadw.ops.mcmc.sgmcmc
     - cadw.ops.numeric.norm_cdf
@@ -1310,30 +1432,45 @@ subtypes:
     predict_batched: false
     n_scalability: constant
     bounded_state: true
-    bounded_state_dims: {d: 1, n_classes: 1, n_samples: 1}
+    bounded_state_dims:
+      d: 1
+      n_classes: 1
+      n_samples: 1
     state_class: O(model)
     state_type: aggregation
-    ram_formula: n_samples * (d + n_classes) * f64 + d * f64 + n_classes * f64 + 3.0 * batch * row_size + 256
-    min_ram_formula: 1 * (d + n_classes) * f64 + d * f64 + n_classes * f64 + 3.0 * 1 * row_size + 256
+    ram_formula: n_samples * (d + n_classes) * f64 + d * f64 + n_classes * f64 + 3.0
+      * batch * row_size + 256
+    min_ram_formula: 1 * (d + n_classes) * f64 + d * f64 + n_classes * f64 + 3.0 *
+      1 * row_size + 256
     formula_evidence:
-      samples_state: 'ordered_probit.py -- coef_samples_(n_samples,d) + cutpoints_samples_(n_samples,K-1); O(n_samples*(d+K-1))'
-      mean_state: 'ordered_probit.py -- coef_mean_(d) + cutpoints_mean_(K-1)'
-      header: 'ordered_probit.py -- OrderedProbitModel.state_nbytes +256'
-      batch_term: 'ordered_probit.py -- check_batch(extra_factor=3.0) in sgmcmc / gibbs iterations'
+      samples_state: ordered_probit.py -- coef_samples_(n_samples,d) + cutpoints_samples_(n_samples,K-1);
+        O(n_samples*(d+K-1))
+      mean_state: ordered_probit.py -- coef_mean_(d) + cutpoints_mean_(K-1)
+      header: ordered_probit.py -- OrderedProbitModel.state_nbytes +256
+      batch_term: ordered_probit.py -- check_batch(extra_factor=3.0) in sgmcmc / gibbs
+        iterations
     min_ram_evidence:
-      derived_from: 'ram_formula with n_samples=1, batch=1 (auto-migrate v0.9.177)'
+      derived_from: ram_formula with n_samples=1, batch=1 (auto-migrate v0.9.177)
     measurement:
-      verification_mode: 'component-wise (DEC-033)'
-      state_check: 'test_state_nbytes_exact (d, n_classes, n_samples)'
+      verification_mode: component-wise (DEC-033)
+      state_check: test_state_nbytes_exact (d, n_classes, n_samples)
       state_bounded: 'test_state_independent_of_n: identical at n=500/2000/5000'
-      guard: 'test_guard_refuses_at_tight'
-      correctness: 'test_recovers_ordered_classes (synthetic 3-class); test_cutpoints_monotone (structural); test_sghmc_vs_gibbs_agree (mean cutpoints within tol)'
-      cells_passed: '6/6 (sghmc) + 4/4 (gibbs at n<=1e5)'
-      runtime_sec: 'sghmc ~10; gibbs ~20'
-      note: 'Quad method. sghmc (default): Chen 2014 + Springer 2016 reference (P63/P64: Gaussian mean=1.989 std=0.031; ordered probit coef_err=0.032 cp_err=0.112). gibbs (opt-in): Albert-Chib 1993 exact (P46: coef_err=0.087). srvr-hmc (v0.9.229-b): Zou 2019 variance-reduced (P76: Gaussian mean=1.994 std=0.036; primitive== reference). nuts (v0.9.229-c): Hoffman 2014 (P82: Gaussian mean=1.991 std=0.029; first-try pass). Hyperparameters: V_hat=I, C=20*I, lr=0.01 (sghmc); gamma=20, L=10, B=100 (srvr-hmc); lr=0.1, depth=8 (nuts).'
+      guard: test_guard_refuses_at_tight
+      correctness: test_recovers_ordered_classes (synthetic 3-class); test_cutpoints_monotone
+        (structural); test_sghmc_vs_gibbs_agree (mean cutpoints within tol)
+      cells_passed: 6/6 (sghmc) + 4/4 (gibbs at n<=1e5)
+      runtime_sec: sghmc ~10; gibbs ~20
+      note: 'Quad method. sghmc (default): Chen 2014 + Springer 2016 reference (P63/P64:
+        Gaussian mean=1.989 std=0.031; ordered probit coef_err=0.032 cp_err=0.112).
+        gibbs (opt-in): Albert-Chib 1993 exact (P46: coef_err=0.087). srvr-hmc (v0.9.229-b):
+        Zou 2019 variance-reduced (P76: Gaussian mean=1.994 std=0.036; primitive==
+        reference). nuts (v0.9.229-c): Hoffman 2014 (P82: Gaussian mean=1.991 std=0.029;
+        first-try pass). Hyperparameters: V_hat=I, C=20*I, lr=0.01 (sghmc); gamma=20,
+        L=10, B=100 (srvr-hmc); lr=0.1, depth=8 (nuts).'
     roles:
     - probabilistic
-    purpose: 'Bayesian ordered probit: latent Gaussian + cutpoints; full posterior over thresholds.'
+    purpose: 'Bayesian ordered probit: latent Gaussian + cutpoints; full posterior
+      over thresholds.'
     real_life_examples:
     - Ordinal survey responses
     - Severity grading
@@ -1450,7 +1587,8 @@ subtypes:
     depends_on: []
     ram_formula: n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 256
     formula_evidence:
-      trees: gbdt.py:_grad_hess -- weight w = where(y>0.5, pos_weight, 1.0); tree build identical
+      trees: gbdt.py:_grad_hess -- weight w = where(y>0.5, pos_weight, 1.0); tree
+        build identical
       minmax: gbdt.py:_MinMaxOp -- mn_, mx_ = 2*d*f64
       header: gbdt.py:_STATE_HEADER_BYTES=256
       state_nbytes: gbdt.py:GBDTClassifier.state_nbytes -- _deep_nbytes per tree
@@ -1458,10 +1596,13 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      fit_transient_note: 'S1 audit: fit transient = pred/grad/hess (n × 90 B); persistent trees bounded. Refactor planned v0.9.168+ (SpillDir memmap for grad/hess/pred → truly O(batch)).'
+      fit_transient_note: 'S1 audit: fit transient = pred/grad/hess (n × 90 B); persistent
+        trees bounded. Refactor planned v0.9.168+ (SpillDir memmap for grad/hess/pred
+        → truly O(batch)).'
       verification_mode: component-wise (DEC-033)
       state_check: 'test_*_state_within_upper_bound: actual ∈ [0.20, 1.0] of upper_bound'
-      state_ooc: 'test_*_state_independent_of_n: same params, n=1k vs n=10k -> ratio <= 3.0'
+      state_ooc: 'test_*_state_independent_of_n: same params, n=1k vs n=10k -> ratio
+        <= 3.0'
       guard_refuse: 'test_*_guard_refuses: n=200 + 0.001 MB -> MemoryLimitExceeded'
       correctness: test_*_classification/regression/multiclass existing suites green
       cells_passed: 3/3
@@ -1474,16 +1615,23 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 100000
-      reason: 'S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir memmap. Persistent state = trees (bounded, state_nbytes exact). Refactor planned v0.9.168+.'
+      reason: 'S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in
+        SpillDir memmap. Persistent state = trees (bounded, state_nbytes exact). Refactor
+        planned v0.9.168+.'
     state_class: O(model)
     state_type: iterative
     n_scalability: constant
-    tier1_core_exception: 'Tree-ensemble state is bounded by {n_estimators: 1, max_depth: 1, d: 1}; iter per tree: weighted hist reduce. n-independent (trees do not grow with n).'
+    tier1_core_exception: 'Tree-ensemble state is bounded by {n_estimators: 1, max_depth:
+      1, d: 1}; iter per tree: weighted hist reduce. n-independent (trees do not grow
+      with n).'
     streaming_strategy:
-      fit: 'per-tree Reduce over histograms (S nodes × F features × B bins); iter per tree: weighted hist reduce.'
-      predict: per-batch _iter_filtered_batches -> stacked X -> tree descend; O(batch × trees).
+      fit: 'per-tree Reduce over histograms (S nodes × F features × B bins); iter
+        per tree: weighted hist reduce.'
+      predict: per-batch _iter_filtered_batches -> stacked X -> tree descend; O(batch
+        × trees).
     primitive_reuse:
     - reduce
+    - spill_dir
     tier: sota
     tier_level: tier1_core
     implementation_status:
@@ -1513,13 +1661,24 @@ subtypes:
       note: '[legacy v0.9.44, migrated v0.9.50]'
     transient_factor: 1.0
     ooc_status: debt
-    ooc_strategy: 'Plan: Round-by-round SpillArray: grad/hess/pred to SpillDir memmap (precedent LambdaMART v0.9.87-P2b-full-... Target: v0.9.180+. Current bound: S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir memm. Guard refuses above state_limit.'
-    ooc_alternative: |
-      Permanent intrinsic for current gbdt: partial memmap (v0.9.172, DEC-065) leaks dirty pages to RSS at ~20-24 B/row; true OOC requires posix_fadvise/direct I/O refactor (deferred DEC-065 v0.9.173+). Multiclass additionally has cur_leaf_c = np.zeros(n_total) (gbdt.py:127) unmemmapped.
-      
-      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47). Promote target v0.9.222-224 (tests + wire + CW).
-      
+    ooc_strategy: 'Plan: Round-by-round SpillArray: grad/hess/pred to SpillDir memmap
+      (precedent LambdaMART v0.9.87-P2b-full-... Target: v0.9.180+. Current bound:
+      S1 audit: fit transient pred/grad/hess (n × 90 B) in RAM; codes in SpillDir
+      memm. Guard refuses above state_limit.'
+    ooc_alternative: 'Permanent intrinsic for current gbdt: partial memmap (v0.9.172,
+      DEC-065) leaks dirty pages to RSS at ~20-24 B/row; true OOC requires posix_fadvise/direct
+      I/O refactor (deferred DEC-065 v0.9.173+). Multiclass additionally has cur_leaf_c
+      = np.zeros(n_total) (gbdt.py:127) unmemmapped.
+
+
+      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x
+      at n=50k-200k, verified v0.9.221 P46/P47). Promote target v0.9.222-224 (tests
+      + wire + CW).
+
+
       bounded_by_domain n<=1e5 honest: ~2 MB at 1e5 with 24 B/row.
+
+      '
   - name: RUSBoost
     tier: sota
     depends_on:
@@ -1554,8 +1713,10 @@ subtypes:
   - name: pr_auc
     combination: anchor
     direction: higher
-    responsibility: Discrimination of the rare class; prefers models that rank positives high.
-    special: Much lower than roc_auc when imbalance is strong; use only pr_auc comparisons for this subtype.
+    responsibility: Discrimination of the rare class; prefers models that rank positives
+      high.
+    special: Much lower than roc_auc when imbalance is strong; use only pr_auc comparisons
+      for this subtype.
   - name: roc_auc
     combination: diagnostic
     direction: higher
@@ -1604,27 +1765,29 @@ subtypes:
     predict_batched: false
     n_scalability: constant
     bounded_state: true
-    bounded_state_dims: {d: 1}
+    bounded_state_dims:
+      d: 1
     state_class: O(d)
     state_type: aggregation
     ram_formula: d * f64 + f64 + 3.0 * batch * row_size + 256
     min_ram_formula: d * f64 + f64 + 3.0 * 1 * row_size + 256
     formula_evidence:
-      coef_state: 'quantile_linear.py -- coef_ = np.zeros(d); d*f64'
-      intercept_state: 'quantile_linear.py -- intercept_ = 0.0; f64'
-      header: 'quantile_linear.py -- QuantileLinearModel.state_nbytes() +256'
-      batch_term: 'quantile_linear.py -- check_batch(extra_factor=3.0)'
+      coef_state: quantile_linear.py -- coef_ = np.zeros(d); d*f64
+      intercept_state: quantile_linear.py -- intercept_ = 0.0; f64
+      header: quantile_linear.py -- QuantileLinearModel.state_nbytes() +256
+      batch_term: quantile_linear.py -- check_batch(extra_factor=3.0)
     min_ram_evidence:
-      derived_from: 'ram_formula with batch=1 (auto-migrate v0.9.177)'
+      derived_from: ram_formula with batch=1 (auto-migrate v0.9.177)
     measurement:
-      verification_mode: 'component-wise (DEC-033)'
+      verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: d*f64 + f64 + 256 (bit-exact)'
       state_bounded: 'test_state_independent_of_n: identical across n'
       ooc: 'test_ooc_batch_fixed: median-of-3, ratio < 4.0'
-      correctness: 'test_pinball_coverage (q=0.1/0.5/0.9) + test_correctness_median_linear'
-      cells_passed: '5/5 (CW-1, CW-2, CW-5, correctness x2)'
-      runtime_sec: '~15'
-      note: 'SGD approximate (not exact LP like sklearn.QuantileRegressor); coef tolerance 15%, coverage tolerance 10-15%.'
+      correctness: test_pinball_coverage (q=0.1/0.5/0.9) + test_correctness_median_linear
+      cells_passed: 5/5 (CW-1, CW-2, CW-5, correctness x2)
+      runtime_sec: ~15
+      note: SGD approximate (not exact LP like sklearn.QuantileRegressor); coef tolerance
+        15%, coverage tolerance 10-15%.
     roles:
     - linear_signal
     purpose: Linear quantile regression (pinball loss); fast baseline.
@@ -1645,10 +1808,11 @@ subtypes:
       metric: rmse
       value: 0.5
       std: null
-      note: pinball loss, not rmse; use for ranking only [legacy v0.9.44, migrated v0.9.50]
+      note: pinball loss, not rmse; use for ranking only [legacy v0.9.44, migrated
+        v0.9.50]
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state d*f64 + f64 + 256; fit peak O(batch*d) via _iter_filtered_batches. Module: cadw.ml.quantile_linear.'
-
+    ooc_strategy: 'Pattern #1 batch-layer. state d*f64 + f64 + 256; fit peak O(batch*d)
+      via _iter_filtered_batches. Module: cadw.ml.quantile_linear.'
   - name: GBDT_pinball
     tier: sota
     depends_on:
@@ -1679,7 +1843,9 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: GBDT with pinball loss; SOTA for nonlinear quantile regression... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: GBDT with pinball loss; SOTA
+      for nonlinear quantile regression... Pattern chosen on implementation (ROADMAP
+      §OOC by primitive).'
   - name: CQR
     tier: sota
     depends_on:
@@ -1691,7 +1857,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - probabilistic
-    purpose: Conformalized Quantile Regression (Romano 2019); finite-sample coverage guarantee.
+    purpose: Conformalized Quantile Regression (Romano 2019); finite-sample coverage
+      guarantee.
     real_life_examples:
     - Risk-sensitive point + interval forecast
     - Inventory quantile planning
