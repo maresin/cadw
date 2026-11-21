@@ -83,53 +83,59 @@ class GeoAggModel:
         return {"lat_col": self.lat_col_, "lon_col": self.lon_col_,
                 "params": self.params_}
 
-    def _collect(self, df, mg):
-        lats, lons = [], []
-        for b in df._iter_filtered_batches():
-            mg.check_batch(b, name="geo.collect", extra_factor=3.0)
-            lats.append(b.column(self.lat_col_).cast(pa.float64(), safe=False)
-                        .to_numpy(zero_copy_only=False))
-            lons.append(b.column(self.lon_col_).cast(pa.float64(), safe=False)
-                        .to_numpy(zero_copy_only=False))
-        return np.concatenate(lats), np.concatenate(lons)
-
-    def hex_aggregate(self, df, *, value_col=None, agg="count", memory_guard=None):
-        """Group points by hex cell and aggregate an optional value column."""
-        mg = memory_guard or df._memory_guard
-        lat, lon = self._collect(df, mg)
-        if lat.size == 0:
-            raise ValueError("geo.hex_aggregate: empty input")
-        q, r = hex_cell(lat, lon, self.params_["cell_size_m"],
-                        self.params_["origin_lat"], self.params_["origin_lon"])
-        keys = np.column_stack([q, r])
-        if value_col is None or agg == "count":
-            uniq, counts = np.unique(keys, axis=0, return_counts=True)
-            return uniq, counts.astype(np.float64)
-        vals = []
-        for b in df._iter_filtered_batches():
-            mg.check_batch(b, name="geo.values", extra_factor=3.0)
-            vals.append(b.column(value_col).cast(pa.float64(), safe=False)
-                        .to_numpy(zero_copy_only=False))
-        v = np.concatenate(vals)
-        if v.size != lat.size:
-            raise ValueError("geo.hex_aggregate: value length mismatch")
-        uniq, inv = np.unique(keys, axis=0, return_inverse=True)
-        out = np.zeros(uniq.shape[0], dtype=np.float64)
-        if agg == "sum":
-            np.add.at(out, inv, v)
-        elif agg == "mean":
-            cnt = np.zeros_like(out)
-            np.add.at(out, inv, v); np.add.at(cnt, inv, 1.0)
-            out = out / np.maximum(cnt, 1.0)
-        else:
+    def hex_aggregate(self, df, *, value_col=None, agg="count", memory_guard=None, batch_size=None):
+        """Group points by hex cell in a single streaming pass (O(K_cells) RAM)."""
+        if agg not in ("count", "sum", "mean"):
             raise ValueError(f"geo.hex_aggregate: agg must be 'count', 'sum' or 'mean'; got {agg!r}")
+        mg = memory_guard or df._memory_guard
+        if batch_size is None and mg is not None and hasattr(mg, "get_batch_rows"):
+            row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
+            batch_size = mg.get_batch_rows(row_size_bytes=row_size, expansion_factor=3.0, state_bytes=2048)
+
+        acc: dict[tuple[int, int], list[float]] = {}
+        n_total = 0
+        need_val = (value_col is not None and agg != "count")
+        for b in df._iter_filtered_batches(batch_size=batch_size):
+            mg.check_batch(b, name="geo.hex_aggregate", extra_factor=3.0)
+            lat = b.column(self.lat_col_).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+            lon = b.column(self.lon_col_).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+            if lat.size == 0:
+                continue
+            n_total += int(lat.size)
+            q, r = hex_cell(lat, lon, self.params_["cell_size_m"],
+                            self.params_["origin_lat"], self.params_["origin_lon"])
+            vals = (b.column(value_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+                    if need_val else None)
+            for i in range(int(lat.size)):
+                key = (int(q[i]), int(r[i]))
+                st = acc.get(key)
+                if st is None:
+                    st = [0.0, 0.0]
+                    acc[key] = st
+                    if mg is not None and hasattr(mg, "check_state"):
+                        mg.check_state(len(acc) * 96 + 512, name="geo.hex_cells")
+                st[0] += 1.0
+                if vals is not None:
+                    st[1] += float(vals[i])
+
+        if n_total == 0:
+            raise ValueError("geo.hex_aggregate: empty input")
+        keys_sorted = sorted(acc.keys())
+        uniq = np.asarray(keys_sorted, dtype=np.int64)
+        if not need_val:
+            out = np.asarray([acc[k][0] for k in keys_sorted], dtype=np.float64)
+        elif agg == "sum":
+            out = np.asarray([acc[k][1] for k in keys_sorted], dtype=np.float64)
+        else:
+            out = np.asarray([acc[k][1] / max(acc[k][0], 1.0) for k in keys_sorted], dtype=np.float64)
         return uniq, out
 
 
 def fit_geo_agg(df, lat_col, lon_col, *, cell_size_m=1000.0,
                 origin_lat=None, origin_lon=None,
+                batch_size=None,
                 memory_guard: Optional[MemoryGuard] = None):
-    """Fit a geo-aggregation config (cell size and origin)."""
+    """Fit a geo-aggregation config (cell size and origin) in O(1) RAM."""
     if lat_col not in df._columns:
         raise KeyError(f"fit_geo_agg: column {lat_col!r} not in {df._columns}")
     if lon_col not in df._columns:
@@ -137,26 +143,32 @@ def fit_geo_agg(df, lat_col, lon_col, *, cell_size_m=1000.0,
     if cell_size_m <= 0:
         raise ValueError(f"fit_geo_agg: cell_size_m must be > 0; got {cell_size_m}")
     mg = memory_guard or df._memory_guard
+    if mg is not None and hasattr(mg, "check_state"):
+        mg.check_state(256, name="geo.model")
     if origin_lat is None or origin_lon is None:
-        lats, lons = [], []
-        for b in df._iter_filtered_batches():
+        if batch_size is None and mg is not None and hasattr(mg, "get_batch_rows"):
+            row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
+            batch_size = mg.get_batch_rows(row_size_bytes=row_size, expansion_factor=3.0, state_bytes=256)
+        sum_lat = 0.0
+        sum_lon = 0.0
+        n_rows = 0
+        for b in df._iter_filtered_batches(batch_size=batch_size):
             mg.check_batch(b, name="geo.fit", extra_factor=3.0)
-            lats.append(b.column(lat_col).cast(pa.float64(), safe=False)
-                        .to_numpy(zero_copy_only=False))
-            lons.append(b.column(lon_col).cast(pa.float64(), safe=False)
-                        .to_numpy(zero_copy_only=False))
-        la = np.concatenate(lats) if lats else np.zeros(0)
-        lo = np.concatenate(lons) if lons else np.zeros(0)
-        if la.size == 0:
+            la = b.column(lat_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+            lo = b.column(lon_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+            if np.isnan(la).any() or np.isnan(lo).any():
+                raise ValueError("fit_geo_agg: nulls in lat/lon")
+            sum_lat += float(np.sum(la))
+            sum_lon += float(np.sum(lo))
+            n_rows += int(la.size)
+        if n_rows == 0:
             raise ValueError("fit_geo_agg: empty input")
-        if np.isnan(la).any() or np.isnan(lo).any():
-            raise ValueError("fit_geo_agg: nulls in lat/lon")
-        origin_lat = float(la.mean())
-        origin_lon = float(lo.mean())
+        origin_lat = float(sum_lat / n_rows)
+        origin_lon = float(sum_lon / n_rows)
     model = GeoAggModel(lat_col, lon_col,
                         {"cell_size_m": float(cell_size_m),
                          "origin_lat": float(origin_lat),
                          "origin_lon": float(origin_lon)})
     log_fit("geo_agg", state_bytes=model.state_nbytes())
-    mg.check_state(model.state_nbytes(), name="geo.model")
+    mg.check_state(512, name="geo.model")
     return model

@@ -1205,7 +1205,7 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      subsample_note: Subsample cap 20000 rows (S2b-2a); state = beta(d) + theta(K-1) + 512.
+      subsample_note: Full streaming L-BFGS-B over all batches (no row cap); state = beta(d) + theta(K-1) + 512.
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact, (d,K) parametrized (5/3, 10/4, 20/5)'
       state_independent_of_n: 'test_state_independent_of_n: state(n=2k)==state(n=10k)'

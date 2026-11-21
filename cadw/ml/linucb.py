@@ -71,6 +71,7 @@ class LinUCBModel:
                 batch_size: "int | None" = None):
         """Per-row UCB scores, shape (n, n_arms)."""
         mg = memory_guard or df._memory_guard
+        mg.check_state(int(df.count()) * self.n_arms_ * 8 + self.state_nbytes(), name="linucb.predict")
         al = float(self.params_["alpha"] if alpha is None else alpha)
         # v0.9.110b: derive batch_size (OOC; model state loaded once, not
         # per batch -> state_bytes=0). expansion_factor=3.0 matches

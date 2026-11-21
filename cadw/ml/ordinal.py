@@ -48,22 +48,41 @@ def _pack(beta, theta):
     return np.concatenate([beta, [theta[0]], np.log(gaps)])
 
 
-def _neg_loglik(params, X, y, d, K):
+def _nll_and_grad_batch(params, X, y_idx, d, K):
     beta, theta = _unpack(params, d, K)
     eta = X @ beta
     z = theta[None, :] - eta[:, None]
     P = _sigmoid(z)
     eps = 1e-12
-    P = np.clip(P, eps, 1 - eps)
-    probs = np.empty((X.shape[0], K))
-    probs[:, 0] = P[:, 0]
+    P_c = np.clip(P, eps, 1.0 - eps)
+    probs = np.empty((X.shape[0], K), dtype=np.float64)
+    probs[:, 0] = P_c[:, 0]
     for k in range(1, K - 1):
-        probs[:, k] = P[:, k] - P[:, k - 1]
-    probs[:, K - 1] = 1.0 - P[:, K - 2]
-    probs = np.clip(probs, eps, 1.0)
-    nll = -float(np.sum(np.log(probs[np.arange(X.shape[0]), y.astype(np.int64)])))
-    # add a tiny penalty on the log-gaps so extreme thresholds are avoided
-    return nll
+        probs[:, k] = P_c[:, k] - P_c[:, k - 1]
+    probs[:, K - 1] = 1.0 - P_c[:, K - 2]
+    probs_c = np.clip(probs, eps, 1.0)
+    rows = np.arange(X.shape[0])
+    p_yi = probs_c[rows, y_idx]
+    nll = -float(np.sum(np.log(p_yi)))
+
+    inv_p = -1.0 / p_yi
+    dP = np.zeros_like(P)
+    m_le = y_idx < (K - 1)
+    dP[rows[m_le], y_idx[m_le]] += inv_p[m_le]
+    m_gt = y_idx > 0
+    dP[rows[m_gt], y_idx[m_gt] - 1] -= inv_p[m_gt]
+
+    dZ = dP * P * (1.0 - P)
+    g_beta = -(X.T @ np.sum(dZ, axis=1))
+    g_theta = np.sum(dZ, axis=0)
+    g_theta0 = float(np.sum(g_theta))
+    if K > 2:
+        gaps = np.exp(params[d + 1:])
+        g_log_gaps = gaps * np.cumsum(g_theta[1:][::-1])[::-1]
+        grad = np.concatenate([g_beta, [g_theta0], g_log_gaps])
+    else:
+        grad = np.concatenate([g_beta, [g_theta0]])
+    return nll, grad
 
 
 def _predict_proba_np(X, beta, theta):
@@ -79,29 +98,21 @@ def _predict_proba_np(X, beta, theta):
     return np.clip(probs, 0.0, 1.0)
 
 
-def _collect(df, cols, y_col, mg, batch_size=None, max_rows=None):
-    Xs, ys = [], []
+def _scan_classes(df, cols, y_col, mg, batch_size=None):
     n = 0
-    cap = max_rows
+    uniq = set()
     for b in df._iter_filtered_batches(batch_size=batch_size):
-        if cap is not None and n >= cap:
-            break
-        if cap is not None:
-            take = min(b.num_rows, cap - n)
-        else:
-            take = b.num_rows
-        if take < b.num_rows:
-            b = b.slice(0, take)
-        mg.check_batch(b, name="ordinal.pass1", extra_factor=3.0)
-        # v0.9.90-S3 (G2): pre-check BEFORE append.
-        n += b.num_rows
-        mg.check_state(n * (len(cols) * 8 + 8), name="ordinal.state")
-        Xs.append(_stack_numeric(b, cols))
-        ys.append(b.column(y_col).cast(pa.float64(), safe=False)
-                  .to_numpy(zero_copy_only=False))
+        mg.check_batch(b, name="ordinal.scan", extra_factor=3.0)
+        X_b = _stack_numeric(b, cols)
+        y_b = b.column(y_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+        if np.isnan(X_b).any() or np.isnan(y_b).any():
+            raise ValueError("fit_ordinal_logit: nulls in features or outcome")
+        n += int(y_b.size)
+        for v in np.unique(y_b):
+            uniq.add(float(v))
     if n == 0:
         raise ValueError("ordinal: empty input")
-    return np.vstack(Xs), np.concatenate(ys)
+    return n, np.array(sorted(uniq), dtype=np.float64)
 
 
 class OrdinalLogitModel:
@@ -209,7 +220,7 @@ def fit_ordinal_logit(df, X_cols, y_col, *, max_iter=200, tol=1e-6,
                       max_samples: Optional[int] = None,
                       memory_guard: Optional[MemoryGuard] = None,
                       batch_size=None):
-    """Fit a proportional-odds ordinal logit on integer-coded ordered classes."""
+    """Fit a proportional-odds ordinal logit via streaming L-BFGS-B (OOC)."""
     cols = [X_cols] if isinstance(X_cols, str) else list(X_cols)
     if not cols:
         raise ValueError("fit_ordinal_logit: X_cols must be non-empty")
@@ -217,30 +228,40 @@ def fit_ordinal_logit(df, X_cols, y_col, *, max_iter=200, tol=1e-6,
         if c not in df._columns:
             raise KeyError(f"fit_ordinal_logit: column {c!r} not in {df._columns}")
     mg = memory_guard or df._memory_guard
-    n_total = df.count()
-    cap = int(max_samples) if max_samples is not None else 20000
-    if max_samples is None and n_total > cap:
-        import warnings
-        warnings.warn(
-            f"fit_ordinal_logit: subsampling to {cap} rows (n={n_total}). "
-            f"Pass max_samples=N to override.",
-            stacklevel=2,
-        )
-    X, y = _collect(df, cols, y_col, mg, batch_size=batch_size, max_rows=cap)
-    if np.isnan(X).any() or np.isnan(y).any():
-        raise ValueError("fit_ordinal_logit: nulls in features or outcome")
-    classes = np.unique(y)
+    if batch_size is None and mg is not None and hasattr(mg, "get_batch_rows"):
+        row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
+        batch_size = mg.get_batch_rows(row_size_bytes=row_size, expansion_factor=4.0,
+                                       state_bytes=len(cols) * 8 + 512)
+    n_total, classes = _scan_classes(df, cols, y_col, mg, batch_size=batch_size)
     if classes.size < 2:
         raise ValueError(f"fit_ordinal_logit: need >= 2 ordered classes; got {classes.size}")
-    K = classes.size
-    y_idx = np.searchsorted(classes, y)
-    d = X.shape[1]
-    # init: zero beta, evenly spaced thresholds
+    K = int(classes.size)
+    d = len(cols)
+    cap = int(max_samples) if max_samples is not None else None
+
+    def _loss_and_grad(params):
+        tot_nll = 0.0
+        tot_grad = np.zeros_like(params, dtype=np.float64)
+        seen = 0
+        for b in df._iter_filtered_batches(batch_size=batch_size):
+            if cap is not None and seen >= cap:
+                break
+            if cap is not None and seen + b.num_rows > cap:
+                b = b.slice(0, cap - seen)
+            mg.check_batch(b, name="ordinal.step", extra_factor=4.0)
+            X_b = _stack_numeric(b, cols)
+            y_b = b.column(y_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+            y_idx = np.searchsorted(classes, y_b)
+            nll_b, grad_b = _nll_and_grad_batch(params, X_b, y_idx, d, K)
+            tot_nll += nll_b
+            tot_grad += grad_b
+            seen += int(b.num_rows)
+        return tot_nll, tot_grad
+
     theta0 = np.linspace(-1.0, 1.0, K - 1) if K > 2 else np.array([0.0])
     params0 = _pack(np.zeros(d), theta0)
     from scipy.optimize import minimize
-    res = minimize(_neg_loglik, params0, args=(X, y_idx, d, K),
-                   method="L-BFGS-B",
+    res = minimize(_loss_and_grad, params0, jac=True, method="L-BFGS-B",
                    options={"maxiter": int(max_iter), "ftol": tol, "gtol": tol})
     beta, theta = _unpack(res.x, d, K)
     model = OrdinalLogitModel(beta, theta, classes, cols,
