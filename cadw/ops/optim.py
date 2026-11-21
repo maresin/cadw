@@ -334,3 +334,104 @@ def random_search(
         "best_score": best_score,
         "results": results,
     }
+
+
+import pyarrow as _pa
+from cadw.ops.reduce import ReduceOp as _ReduceOp
+from cadw.ops.batch import column_to_float64 as _col_f64
+
+
+def _stack_and_validate_binary(batch: _pa.RecordBatch, feature_cols, target_col):
+    X = np.column_stack([_col_f64(batch, c) for c in feature_cols])
+    y = _col_f64(batch, target_col)
+    mask = ~np.isnan(X).any(axis=1) & ~np.isnan(y) & ((y == 0.0) | (y == 1.0))
+    return X[mask], y[mask]
+
+
+class LogisticGradOp(_ReduceOp):
+
+    def batch_memory_factor(self) -> float:
+        # 3*batch (X_parts + X + X_masked in _stack_and_validate)
+        # + 1*batch allocator; hess adds 4*d^2 separately
+        return 4.0
+
+
+    def __init__(
+        self,
+        feature_cols: Sequence[str],
+        target_col: str,
+        beta: np.ndarray,
+    ) -> None:
+        if not feature_cols:
+            raise ValueError("LogisticGradOp: feature_cols must be non-empty")
+        self.feature_cols = list(feature_cols)
+        self.target_col = target_col
+        self.d = len(self.feature_cols) + 1  # + intercept
+        self.beta = np.asarray(beta, dtype=np.float64)
+        if self.beta.shape != (self.d,):
+            raise ValueError(
+                f"LogisticGradOp: beta shape {self.beta.shape}, "
+                f"expected ({self.d},)"
+            )
+
+    def init(self):
+        return (
+            0,                                # n_valid
+            np.zeros(self.d, dtype=np.float64),
+            np.zeros((self.d, self.d), dtype=np.float64),
+            0.0,                              # log-likelihood
+        )
+
+    def update(self, state, batch):
+        n, grad, hess, ll = state
+        X, y = _stack_and_validate_binary(batch, self.feature_cols, self.target_col)
+        if X.shape[0] == 0:
+            return state
+        X_aug = np.column_stack([np.ones(X.shape[0]), X])  # (B, d)
+        # O2b (v0.9.107, DEC-019): X no longer needed once X_aug exists.
+        # Frees 1× batch × d; peak in update drops 3× -> 2× batch.
+        # Measured: coef a 3.05 -> 2.0.
+        del X
+        z = X_aug @ self.beta                              # (B,)
+        # Numerically stable sigmoid
+        p = 0.5 * (1.0 + np.tanh(0.5 * z))                 # (B,)
+        w = p * (1.0 - p)                                  # (B,)
+        # Grad / hess
+        grad_new = X_aug.T @ (p - y)
+        hess_new = (X_aug * w[:, None]).T @ X_aug
+        # Log-likelihood (clip for numerical stability)
+        eps = 1e-15
+        p_clip = np.clip(p, eps, 1.0 - eps)
+        ll_new = float(
+            (y * np.log(p_clip) + (1.0 - y) * np.log(1.0 - p_clip)).sum()
+        )
+        return (
+            n + X_aug.shape[0],   # was X.shape[0] (O2b: X released)
+            grad + grad_new,
+            hess + hess_new,
+            ll + ll_new,
+        )
+
+    def merge(self, a, b):
+        return (
+            a[0] + b[0],
+            a[1] + b[1],
+            a[2] + b[2],
+            a[3] + b[3],
+        )
+
+    def state_nbytes(self, state):
+        n, grad, hess, ll = state
+        return int(grad.nbytes + hess.nbytes + 8 + 8)
+
+    def estimate_state_nbytes(self):
+        d = self.d
+        return 8 + 8 * d + 8 * d * d + 8
+
+    def finalize(self, state):
+        n, grad, hess, ll = state
+        return {
+            "n": int(n), "grad": grad, "hess": hess, "ll": float(ll),
+        }
+
+

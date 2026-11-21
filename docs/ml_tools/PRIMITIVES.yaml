@@ -1054,3 +1054,121 @@ primitives:
   notes: "v0.9.146; v0.9.203 + sigma param for SM which (None -> 0.0; sklearn -1e-5)."
   ooc_usage: 'Intrinsic O(n^2); direct call only n<=2000. Alternative: caller chunking (consumers: KernelPCA, GPR, Nystroem; see each caller''s batching pattern).'
 
+
+
+- name: batch_to_float64_matrix
+  cadw_function: cadw.ops.batch.batch_to_float64_matrix
+  module: cadw.ops.batch
+  layer: leaf
+  status: verified
+  bounded_state: false
+  ram_formula: "batch * d * f64 + 128"
+  min_ram_formula: "1 * 1 * f64 + 128"
+  formula_evidence:
+    alloc: "batch.py -- np.column_stack over d float64 batch columns: batch*d*f64"
+  streaming_variant: null
+  consumers: [EuclideanKMeansZ, ML models batch extraction]
+  notes: "v0.9.244: shared RecordBatch -> contiguous (n_rows, d) float64 matrix helper extracted from model modules."
+  ooc_usage: "Per-batch conversion O(batch*d); caller bounds batch via MemoryGuard."
+
+
+- name: resolve_batch_size
+  cadw_function: cadw.ops.batch.resolve_batch_size
+  module: cadw.ops.batch
+  layer: leaf
+  status: verified
+  bounded_state: false
+  ram_formula: "128"
+  min_ram_formula: "128"
+  formula_evidence:
+    alloc: "batch.py -- scalar integer calculation via mg.get_batch_rows: 128"
+  streaming_variant: null
+  consumers: [CalibratedModel, ML models batch sizing]
+  notes: "v0.9.244: shared MemoryGuard batch_size derivation helper."
+  ooc_usage: "O(1) scalar derivation."
+
+
+- name: softmax
+  cadw_function: cadw.ops.numeric.softmax
+  module: cadw.ops.numeric
+  layer: leaf
+  status: verified
+  bounded_state: false
+  ram_formula: "batch * k * f64 * 2 + 128"
+  min_ram_formula: "1 * 2 * f64 * 2 + 128"
+  formula_evidence:
+    alloc: "numeric.py -- shifted exp + normalized output (batch, k): batch*k*f64*2"
+  streaming_variant: null
+  consumers: [LogisticRegression, GBDT_multiclass]
+  notes: "v0.9.244: numerically stable softmax extracted into cadw.ops.numeric."
+  ooc_usage: "Elementwise/rowwise per-batch transform O(batch*k)."
+
+
+- name: mase
+  cadw_function: cadw.ops.metrics.mase
+  module: cadw.ops.metrics
+  layer: leaf
+  status: verified
+  bounded_state: false
+  ram_formula: "128"
+  min_ram_formula: "128"
+  formula_evidence:
+    alloc: "metrics.py -- scalar mean abs diff ratio: 128"
+  streaming_variant: null
+  consumers: [TimeSeries forecasters evaluation]
+  notes: "v0.9.244: Mean Absolute Scaled Error extracted into cadw.ops.metrics."
+  ooc_usage: "O(1) scalar metric over prediction horizon."
+
+
+- name: XTXOp
+  cadw_function: cadw.ops.linalg.XTXOp
+  module: cadw.ops.linalg
+  layer: batch
+  status: verified
+  bounded_state: true
+  bounded_state_dims:
+    d: 1
+  ram_formula: "d * d * f64 + d * f64 * 2 + 256"
+  min_ram_formula: "1 * 1 * f64 + 1 * f64 * 2 + 256"
+  formula_evidence:
+    alloc: "linalg.py -- Gram matrix X^T X (d, d) + X^T y (d,) + sum_x (d,): d*d*f64 + 2*d*f64 + 256"
+  streaming_variant: null
+  consumers: [Ridge, LinearRegressor, OLS]
+  notes: "v0.9.245: extracted from cadw.ml.linear into cadw.ops.linalg as shared batch-layer Gram matrix primitive."
+  ooc_usage: "Single-pass reduce(XTXOp) with O(d^2) bounded state."
+
+
+- name: CenterReduceOp
+  cadw_function: cadw.ops.linalg.CenterReduceOp
+  module: cadw.ops.linalg
+  layer: batch
+  status: verified
+  bounded_state: true
+  bounded_state_dims:
+    d: 1
+  ram_formula: "d * f64 * 2 + 64"
+  min_ram_formula: "1 * f64 * 2 + 64"
+  formula_evidence:
+    alloc: "linalg.py -- sum_x (d,) + sum_y scalar: 2*d*f64 + 64"
+  streaming_variant: null
+  consumers: [Ridge (SGD path), LinearRegressor]
+  notes: "v0.9.245: extracted from cadw.ml.linear into cadw.ops.linalg."
+  ooc_usage: "Single-pass reduce(CenterReduceOp) with O(d) bounded state."
+
+
+- name: LogisticGradOp
+  cadw_function: cadw.ops.optim.LogisticGradOp
+  module: cadw.ops.optim
+  layer: batch
+  status: verified
+  bounded_state: true
+  bounded_state_dims:
+    d: 1
+  ram_formula: "d * f64 + 64"
+  min_ram_formula: "1 * f64 + 64"
+  formula_evidence:
+    alloc: "optim.py -- gradient vector (d,) + loss/count scalars: d*f64 + 64"
+  streaming_variant: null
+  consumers: [LogisticRegression]
+  notes: "v0.9.245: extracted from cadw.ml.logistic into cadw.ops.optim as shared batch-layer gradient primitive."
+  ooc_usage: "Single-pass reduce(LogisticGradOp) per L-BFGS / GD step with O(d) bounded state."

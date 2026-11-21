@@ -45,14 +45,7 @@ _MERGE_FAN_IN_DEFAULT = 4
 _SORT_READ_BATCH_DEFAULT = 500
 
 
-def _stack_X(batch, X_cols: Sequence[str]) -> np.ndarray:
-    d = len(X_cols)
-    b_n = batch.num_rows
-    X = np.empty((b_n, d), dtype=np.float64)
-    for j, c in enumerate(X_cols):
-        X[:, j] = batch.column(c).to_numpy(zero_copy_only=False).astype(
-            np.float64, copy=False)
-    return X
+from cadw.ops.batch import batch_to_float64_matrix as _stack_X
 
 
 def _iter_query_groups(sorted_path, qid_col, cols, mg):

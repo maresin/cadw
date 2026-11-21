@@ -299,15 +299,18 @@ class OneHotEncoder(Transformer):
                 + len(self._categorical_cols) * 128 + 256)
 
     def estimate_state_bytes(self, dc):
-        # Pre-fit: use compile() cache if available
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
         if self._model is not None:
             n_cats = sum(len(v) for v in self._model.categories_.values())
+            d = len(self._model.categories_)
         else:
             pre = getattr(self, "_pre_fit_categories", None)
-            if pre is None:
-                return 0
-            n_cats = sum(len(v) for v in pre.values())
-        return n_cats * 200 + len(self._categorical_cols) * 128 + 256
+            d = len(self._cols) if self._cols is not None else len(dc.schema)
+            n_cats = sum(len(v) for v in pre.values()) if pre is not None else 10 * d
+        return estimate_card_state_bytes(
+            "fit_one_hot_encoder", dc, d_override=d,
+            total_categories=int(n_cats), n_cats_cols=int(d),
+        )
 
     def to_dict(self):
         out = {"categorical_cols": self._categorical_cols,

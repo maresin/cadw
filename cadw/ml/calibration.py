@@ -144,13 +144,8 @@ def expected_calibration_error(y_true, proba, n_bins=10):
         ece += w * abs(conf - acc)
     return float(ece)
 
-def _resolve_bs(df, mg, batch_size, state_bytes=256):
-    if batch_size is not None:
-        return int(batch_size)
-    if mg is not None and hasattr(mg, "get_batch_rows"):
-        row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
-        return mg.get_batch_rows(row_size_bytes=row_size, expansion_factor=3.0, state_bytes=int(state_bytes))
-    return None
+from cadw.ops.batch import resolve_batch_size as _resolve_bs
+
 
 def _fit_platt_batched(df, base, cols, y_col, mg, max_iter=100, tol=1e-8, batch_size=None):
     A, B = 1.0, 0.0

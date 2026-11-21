@@ -37,10 +37,7 @@ _VARIANTS = ("gaussian", "multinomial", "bernoulli")
 
 
 
-def _softmax(log_joint: np.ndarray) -> np.ndarray:
-    m = np.max(log_joint, axis=1, keepdims=True)
-    exp_d = np.exp(log_joint - m)
-    return exp_d / np.sum(exp_d, axis=1, keepdims=True)
+from cadw.ops.numeric import softmax as _softmax
 
 
 # ============ ReduceOps ============

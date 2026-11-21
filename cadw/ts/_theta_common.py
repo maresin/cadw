@@ -26,9 +26,7 @@ def _naive_seasonal_mae(y: np.ndarray, s: int) -> float:
         return float(np.mean(np.abs(y[s:] - y[:-s])))
     return float(np.mean(np.abs(np.diff(y)))) if y.size > 1 else 1.0
 
-def _mase(y_true: np.ndarray, y_pred: np.ndarray,
-          denom: float) -> float:
-    return float(np.mean(np.abs(y_true - y_pred)) / max(denom, 1e-12))
+from cadw.ops.metrics import mase as _mase
 
 def _log_transform_batches(df, target_col, *, time_col=None,
                             group_col=None, batch_size=None,

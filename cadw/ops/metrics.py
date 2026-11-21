@@ -710,3 +710,18 @@ def _compute_roc_auc_macro(
     if not valid:
         return float("nan")
     return float(sum(valid) / len(valid))
+
+
+def mase(y_true: np.ndarray, y_pred: np.ndarray, y_train: np.ndarray,
+         seasonality: int = 1) -> float:
+    """Mean Absolute Scaled Error (Hyndman & Koehler 2006)."""
+    yt = np.asarray(y_true, dtype=np.float64)
+    yp = np.asarray(y_pred, dtype=np.float64)
+    ytr = np.asarray(y_train, dtype=np.float64)
+    m = max(1, int(seasonality))
+    if ytr.size <= m:
+        return float("nan")
+    scale = float(np.mean(np.abs(ytr[m:] - ytr[:-m])))
+    if scale <= 0.0:
+        return float("nan")
+    return float(np.mean(np.abs(yt - yp)) / scale)

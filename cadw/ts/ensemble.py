@@ -71,10 +71,7 @@ def _naive_mae_train(y: np.ndarray, s: int) -> float:
     return 1.0
 
 
-def _mase(y_true: np.ndarray, y_pred: np.ndarray,
-          denom: float) -> float:
-    return float(np.mean(np.abs(y_true - y_pred))
-                 / max(abs(denom), 1e-12))
+from cadw.ops.metrics import mase as _mase
 
 
 # ── EnsembleForecaster ───────────────────────────────────────────

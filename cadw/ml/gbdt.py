@@ -1410,13 +1410,7 @@ def fit_gbdt_classifier(
 # v0.7.8: Multiclass GBDT (softmax, per-class loop)
 # ============================================================================
 
-def _softmax(z: np.ndarray) -> np.ndarray:
-    """Numerically stable row-wise softmax. z: (n, K) -> (n, K)."""
-    if z.ndim != 2:
-        raise ValueError(f"_softmax: expected 2D array, got {z.ndim}D")
-    m = np.max(z, axis=1, keepdims=True)
-    exp_d = np.exp(z - m)
-    return exp_d / np.sum(exp_d, axis=1, keepdims=True)
+from cadw.ops.numeric import softmax as _softmax
 
 
 def _grad_hess_multiclass(

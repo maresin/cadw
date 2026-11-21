@@ -70,3 +70,11 @@ def norm_cdf(x):
     return 0.5 * (1.0 + math.erf(float(x) / math.sqrt(2.0)))
 
 
+
+
+def softmax(logits: np.ndarray, axis: int = -1) -> np.ndarray:
+    """Numerically stable softmax along `axis`."""
+    z = np.asarray(logits, dtype=np.float64)
+    z_max = np.max(z, axis=axis, keepdims=True)
+    ez = np.exp(z - z_max)
+    return ez / np.sum(ez, axis=axis, keepdims=True)

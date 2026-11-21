@@ -891,3 +891,122 @@ def eigh_topk(
     else:  # SM
         order = np.argsort(np.abs(vals))[:k]
     return vals[order].copy(), vecs[:, order].copy()
+
+
+from cadw.ops.reduce import ReduceOp as _ReduceOp
+from cadw.ops.batch import batch_to_float64_matrix as _batch_f64, column_to_float64 as _col_f64
+
+
+class XTXOp(_ReduceOp):
+
+    def batch_memory_factor(self) -> float:
+        # upper bound: 2*batch (list+col_stack / X+X[mask])
+        # + 1*batch (allocator worst-case); see DEC-018 planned
+        return 3.0
+
+
+    def __init__(
+        self,
+        feature_cols: Sequence[str],
+        target_col: str,
+    ) -> None:
+        if not feature_cols:
+            raise ValueError("XTXOp: feature_cols must be non-empty")
+        self.feature_cols = list(feature_cols)
+        self.target_col = target_col
+        self.d = len(self.feature_cols)
+
+    def init(self):
+        return (
+            0,
+            np.zeros((self.d, self.d), dtype=np.float64),
+            np.zeros(self.d, dtype=np.float64),
+            np.zeros(self.d, dtype=np.float64),
+            0.0,
+        )
+
+    def update(self, state, batch):
+        n, xtx, xty, sx, sy = state
+        X = _batch_f64(batch, self.feature_cols)
+        y = _col_f64(batch, self.target_col)
+        mask = ~np.isnan(X).any(axis=1) & ~np.isnan(y)
+        X = X[mask]
+        y = y[mask]
+        if X.shape[0] == 0:
+            return state
+        return (
+            n + X.shape[0],
+            xtx + X.T @ X,
+            xty + X.T @ y,
+            sx + X.sum(axis=0),
+            sy + float(y.sum()),
+        )
+
+    def merge(self, a, b):
+        return (
+            a[0] + b[0],
+            a[1] + b[1],
+            a[2] + b[2],
+            a[3] + b[3],
+            a[4] + b[4],
+        )
+
+    def state_nbytes(self, state):
+        n, xtx, xty, sx, sy = state
+        return int(xtx.nbytes + xty.nbytes + sx.nbytes + 8 + 8)
+
+    def estimate_state_nbytes(self):
+        d = self.d
+        return 8 + 8 * d * d + 8 * d + 8 * d + 8
+
+    def finalize(self, state):
+        n, xtx, xty, sx, sy = state
+        return {
+            "n": int(n), "xtx": xtx, "xty": xty,
+            "sum_X": sx, "sum_y": float(sy),
+        }
+
+
+
+class CenterReduceOp(_ReduceOp):
+
+    def batch_memory_factor(self) -> float:
+        # same pattern as XTXOp: 2*batch + 1*batch allocator
+        return 3.0
+
+
+    def __init__(self, feature_cols, target_col):
+        if not feature_cols:
+            raise ValueError("_CenterReduceOp: feature_cols must be non-empty")
+        self.feature_cols = list(feature_cols)
+        self.target_col = target_col
+        self.d = len(self.feature_cols)
+
+    def init(self):
+        return (0, np.zeros(self.d, dtype=np.float64), 0.0)
+
+    def update(self, state, batch):
+        n, sx, sy = state
+        X = _batch_f64(batch, self.feature_cols)
+        y = _col_f64(batch, self.target_col)
+        mask = ~np.isnan(X).any(axis=1) & ~np.isnan(y)
+        X = X[mask]; y = y[mask]
+        if X.shape[0] == 0:
+            return state
+        return (n + X.shape[0], sx + X.sum(axis=0), sy + float(y.sum()))
+
+    def merge(self, a, b):
+        return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+    def state_nbytes(self, state):
+        return int(state[1].nbytes + 8 + 8)
+
+    def estimate_state_nbytes(self):
+        return 8 * self.d + 16
+
+    def finalize(self, state):
+        n, sx, sy = state
+        return {"n": int(n), "sum_x": sx, "sum_y": float(sy)}
+
+
+_CenterReduceOp = CenterReduceOp

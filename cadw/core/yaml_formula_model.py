@@ -261,3 +261,19 @@ def plan_chain(ops: list[str], dc: DataChars, *,
     return {"fits": peak_ok and state_ok, "peak_bytes": total_peak,
             "state_bytes": cumulative_state, "steps": steps,
             "reason": reason}
+
+
+def estimate_card_state_bytes(op_name: str, dc: DataChars, *,
+                              d_override: Optional[int] = None,
+                              **extra) -> int:
+    """Evaluate YAML card ram_formula at batch=0 (transient=0) for step planning."""
+    from dataclasses import replace
+    m = get_registered_model(op_name)
+    if m is None:
+        raise KeyError(f"estimate_card_state_bytes: {op_name!r} not in YAML registry")
+    dc_eff = dc
+    if d_override is not None:
+        dc_eff = replace(dc, schema={f"c{i}": "float64" for i in range(int(d_override))})
+    kw = {"external_sort_buffer": 0}
+    kw.update(extra)
+    return int(m._eval(dc_eff, batch=0, **kw))

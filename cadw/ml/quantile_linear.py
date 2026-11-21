@@ -31,15 +31,7 @@ from cadw.ml._gbdt_common import pinball_loss, pinball_grad
 from cadw.ml._logging import log_fit
 
 
-def _stack_X(batch, X_cols: Sequence[str]) -> np.ndarray:
-    """Stack X_cols into (b, d) float64. Row-bounded by batch size."""
-    d = len(X_cols)
-    b_n = batch.num_rows
-    X = np.empty((b_n, d), dtype=np.float64)
-    for j, c in enumerate(X_cols):
-        X[:, j] = batch.column(c).to_numpy(zero_copy_only=False).astype(
-            np.float64, copy=False)
-    return X
+from cadw.ops.batch import batch_to_float64_matrix as _stack_X
 
 
 @dataclass

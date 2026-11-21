@@ -44,6 +44,29 @@ class EuclideanKMeansZResult:
         return {"k": int(self.k), "n_train": int(self.n_train_)}
 
 
+from cadw.ops.batch import batch_to_float64_matrix as _batch_to_X
+
+
+@dataclass
+class EuclideanKMeansZResult:
+    labels_: Optional[np.ndarray] = None
+    cluster_centers_: Optional[np.ndarray] = None
+    k: int = 0
+    X_cols: list = field(default_factory=list)
+    n_train_: int = 0
+
+    def state_nbytes(self) -> int:
+        sz = 256
+        if self.cluster_centers_ is not None:
+            sz += int(self.cluster_centers_.nbytes)
+        if self.labels_ is not None:
+            sz += int(self.labels_.nbytes)
+        return int(sz)
+
+    def to_dict(self) -> dict:
+        return {"k": int(self.k), "n_train": int(self.n_train_)}
+
+
 def _batch_to_X(b, X_cols):
     arrs = []
     for c in X_cols:

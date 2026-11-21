@@ -45,14 +45,7 @@ from cadw.ml._logging import log_fit
 from cadw.ml.logistic import LogisticModel, fit_logistic
 
 
-def _stack_X(batch, X_cols: Sequence[str]) -> np.ndarray:
-    d = len(X_cols)
-    b_n = batch.num_rows
-    X = np.empty((b_n, d), dtype=np.float64)
-    for j, c in enumerate(X_cols):
-        X[:, j] = batch.column(c).to_numpy(zero_copy_only=False).astype(
-            np.float64, copy=False)
-    return X
+from cadw.ops.batch import batch_to_float64_matrix as _stack_X
 
 
 def _one_model_state_nbytes(m: LogisticModel) -> int:

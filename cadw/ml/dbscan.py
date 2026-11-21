@@ -40,16 +40,7 @@ from cadw.ops.linalg import sq_dists
 _MAX_N_INTRINSIC = 1_000_000  # UF + labels: ~16 MB at 1e6
 
 
-def _batch_to_X(b, X_cols):
-    arrs = []
-    for c in X_cols:
-        col = b.column(c)
-        if not pa.types.is_floating(col.type) and \
-           not pa.types.is_integer(col.type):
-            col = col.cast(pa.float64())
-        arrs.append(col.to_numpy(zero_copy_only=False).astype(
-            np.float64, copy=False))
-    return np.column_stack(arrs) if arrs else np.empty((b.num_rows, 0))
+from cadw.ops.batch import batch_to_float64_matrix as _batch_to_X
 
 
 class _UF:

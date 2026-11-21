@@ -1,5 +1,22 @@
 ## [Unreleased]
 
+## — 2026-11-22 (Full Model OOC Audit, YAML Formula Wiring & Shared Leaf Primitives)
+
+**Session summary:** End-to-end code & YAML card audit across all model families (`cadw/ml/*.py`, `cadw/ts/*.py`, `cadw/scalers.py`), elimination of hardcoded `estimate_state_bytes` formulas in favor of YAML `ram_formula`, and extraction of shared batch/numeric/metric primitives into `cadw/ops/`.
+
+### Fixed & Refactored (OOC & Guard-Before-Alloc G2)
+- `cadw/ml/minibatch.py`: fixed `NameError: io_batch_size` in `predict`, `inertia`, `predict_proba`, `score_samples`; replaced list-of-rows reservoir with preallocated 2D buffer (`ratio` 7.33x -> <2.0x).
+- `cadw/ml/euclidean_kmeans_z.py` & `docs/ml_tools/B_clustering.yaml`: replaced hardcoded `1e8` limit and `O(n*d)` RAM materialization with disk-backed `SpillDir` memmap + streaming `fit_kmeans`.
+- `cadw/ml/calibration.py`: converted Platt scaling to batched Newton IRLS (`O(1)` RAM), isotonic regression to `external_sort` + binned PAVA (`O(n_bins)` RAM), and `brier()` to single-pass batched aggregation.
+- `cadw/ml/ordinal.py`: replaced silent `max_samples=20000` subsampling and `O(n*d)` RAM collection with streaming analytical batch loss/gradient L-BFGS-B over 100% of rows.
+- `cadw/ml/geo.py` & `cadw/ml/linucb.py`: converted `fit_geo_agg` origin mean and `hex_aggregate` to single-pass batched streaming (`O(K_cells)` RAM); added G2 `check_state` guards.
+- `cadw/ml/kmeans.py`, `kmeans_only.py`, `gmm.py`, `kshape.py`, `dwt_mlead.py`, `eif.py`, `autoencoder.py`, `minirocket.py`, `nystroem.py`, `pelt.py`, `binseg.py`, `stray.py`: closed G2 guard-before-alloc gaps, fixed `n < k` vs guard-truncated batch check in `_kmeans_plus_plus_init`, and added auto-derived `batch_size`.
+
+### Architecture & YAML Single Source of Truth
+- `cadw/core/yaml_formula_model.py`: added `estimate_card_state_bytes()` to evaluate YAML `ram_formula` at `batch=0`; removed hardcoded byte formulas from `StandardScaler`, `MinMaxScaler`, `MaxAbsScaler`, `RobustScaler`, `LinearRegressor`, `PCA`, and `OneHotEncoder`.
+- `cadw/ops/batch.py`, `cadw/ops/numeric.py`, `cadw/ops/metrics.py` & `docs/ml_tools/PRIMITIVES.yaml`: extracted shared `batch_to_float64_matrix`, `column_to_float64`, `resolve_batch_size`, `softmax`, and `mase` leaf primitives and registered them in `PRIMITIVES.yaml`.
+- `docs/ml_tools/*.yaml` & `schema.py`: synced `primitive_reuse` across sections `A/B/D/E/G/J/N/O` and added native validator support for stateful transformer cards (`S_scalers.yaml`).
+
 ## [0.9.241] — 2026-11-18 (L7 + train/test + LinearModel.from_dict)
 
 **Session summary:** L7 (Standardize.transform on df[cols]) + detailed log

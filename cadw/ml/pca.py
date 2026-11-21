@@ -551,9 +551,10 @@ class PCAProjector(Transformer):
         return self._model.transform(df)
 
     def estimate_state_bytes(self, dc):
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
         d = len(self._X_cols)
         k = self._n_components
-        return d * k * 8 + d * 8 + 256
+        return estimate_card_state_bytes("fit_pca", dc, d_override=d, k=k, k_est=k)
 
     def state_bytes(self):
         if self._model is None:

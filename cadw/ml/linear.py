@@ -41,75 +41,7 @@ def _model_state_bytes(m):
     total += _sys.getsizeof(m)  # dataclass overhead
     return total
 
-class XTXOp(ReduceOp):
-
-    def batch_memory_factor(self) -> float:
-        # upper bound: 2*batch (list+col_stack / X+X[mask])
-        # + 1*batch (allocator worst-case); see DEC-018 planned
-        return 3.0
-
-
-    def __init__(
-        self,
-        feature_cols: Sequence[str],
-        target_col: str,
-    ) -> None:
-        if not feature_cols:
-            raise ValueError("XTXOp: feature_cols must be non-empty")
-        self.feature_cols = list(feature_cols)
-        self.target_col = target_col
-        self.d = len(self.feature_cols)
-
-    def init(self):
-        return (
-            0,
-            np.zeros((self.d, self.d), dtype=np.float64),
-            np.zeros(self.d, dtype=np.float64),
-            np.zeros(self.d, dtype=np.float64),
-            0.0,
-        )
-
-    def update(self, state, batch):
-        n, xtx, xty, sx, sy = state
-        X = _stack_numeric(batch, self.feature_cols)
-        y = _numeric_to_f64(batch.column(self.target_col))
-        mask = ~np.isnan(X).any(axis=1) & ~np.isnan(y)
-        X = X[mask]
-        y = y[mask]
-        if X.shape[0] == 0:
-            return state
-        return (
-            n + X.shape[0],
-            xtx + X.T @ X,
-            xty + X.T @ y,
-            sx + X.sum(axis=0),
-            sy + float(y.sum()),
-        )
-
-    def merge(self, a, b):
-        return (
-            a[0] + b[0],
-            a[1] + b[1],
-            a[2] + b[2],
-            a[3] + b[3],
-            a[4] + b[4],
-        )
-
-    def state_nbytes(self, state):
-        n, xtx, xty, sx, sy = state
-        return int(xtx.nbytes + xty.nbytes + sx.nbytes + 8 + 8)
-
-    def estimate_state_nbytes(self):
-        d = self.d
-        return 8 + 8 * d * d + 8 * d + 8 * d + 8
-
-    def finalize(self, state):
-        n, xtx, xty, sx, sy = state
-        return {
-            "n": int(n), "xtx": xtx, "xty": xty,
-            "sum_X": sx, "sum_y": float(sy),
-        }
-
+from cadw.ops.linalg import XTXOp, CenterReduceOp as _CenterReduceOp
 
 # v0.9.130 (DEC-054): _probe_memory_limit_mb -> 
 # cadw.core.memory_guard.probe_limit_mb (single source of truth).
@@ -229,46 +161,7 @@ class LinearModel:
         )
 
 
-class _CenterReduceOp(ReduceOp):
-
-    def batch_memory_factor(self) -> float:
-        # same pattern as XTXOp: 2*batch + 1*batch allocator
-        return 3.0
-
-
-    def __init__(self, feature_cols, target_col):
-        if not feature_cols:
-            raise ValueError("_CenterReduceOp: feature_cols must be non-empty")
-        self.feature_cols = list(feature_cols)
-        self.target_col = target_col
-        self.d = len(self.feature_cols)
-
-    def init(self):
-        return (0, np.zeros(self.d, dtype=np.float64), 0.0)
-
-    def update(self, state, batch):
-        n, sx, sy = state
-        X = _stack_numeric(batch, self.feature_cols)
-        y = _numeric_to_f64(batch.column(self.target_col))
-        mask = ~np.isnan(X).any(axis=1) & ~np.isnan(y)
-        X = X[mask]; y = y[mask]
-        if X.shape[0] == 0:
-            return state
-        return (n + X.shape[0], sx + X.sum(axis=0), sy + float(y.sum()))
-
-    def merge(self, a, b):
-        return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
-
-    def state_nbytes(self, state):
-        return int(state[1].nbytes + 8 + 8)
-
-    def estimate_state_nbytes(self):
-        return 8 * self.d + 16
-
-    def finalize(self, state):
-        n, sx, sy = state
-        return {"n": int(n), "sum_x": sx, "sum_y": float(sy)}
-
+# CenterReduceOp moved to cadw.ops.linalg
 
 def _resolve_solver(d: int, alpha: float, mg) -> str:
     """Choose solver for penalty='l2'.
@@ -745,9 +638,10 @@ class LinearRegressor(Model):
         return self._model.predict(df)
 
     def estimate_state_bytes(self, dc):
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
         d = (len(self._feature_names_) if self._feature_names_
              else (len(self._X_cols) if isinstance(self._X_cols, list) else 1))
-        return 200 * d + 512  # v0.9.242: coef + feature_names_ + dataclass
+        return estimate_card_state_bytes("fit_linear", dc, d_override=d)
 
     def state_bytes(self):
         if self._model is None:
