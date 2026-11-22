@@ -808,7 +808,7 @@ subtypes:
       axis: n
       bound: 10000000
       reason: labels_ (n i64) returned in memory; X_zn spilled to disk memmap via SpillDir (80 MB at n=1e7).
-    ram_formula: k * d * f64 + n * i64 + batch * d * f64 + 256
+    ram_formula: k * d * f64 + n * i64 + batch * d * f64 * 5 + batch * k * f64 + 4096
     min_ram_formula: 1 * 1 * f64 + 1 * i64 + 1 * 1 * f64 + 256
     formula_evidence:
       kmeans_state: 'kmeans.py -- cluster_centers (k, d): k*d*f64'
@@ -1227,7 +1227,7 @@ subtypes:
       k: 1
       d: 1
     bounded_by_domain: null
-    ram_formula: k * d * f64 + 256
+    ram_formula: k * d * f64 + batch * d * f64 * 4 + batch * k * f64 + 1024
     min_ram_formula: 1 * 1 * f64 + 256
     formula_evidence:
       kmeans_state: 'kmeans.py -- cluster_centers (k, d): k*d*f64 + 256 header (delegated to fit_kmeans)'

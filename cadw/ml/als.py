@@ -215,7 +215,8 @@ def fit_als(df, user_col, item_col, *, weight_col=None, n_factors=16,
     u_vals = np.asarray(sorted(u_set))
     i_vals = np.asarray(sorted(i_set))
     U, I = len(u_vals), len(i_vals)
-    mg.check_state((U + I) * n_factors * 8, name="als.state")
+    from cadw.core.yaml_formula_model import estimate_card_state_bytes
+    mg.check_state(estimate_card_state_bytes("fit_als", df, U=U, I=I, n_factors=n_factors), name="als.state")
     u_pos = {v: j for j, v in enumerate(u_vals.tolist())}
     i_pos = {v: j for j, v in enumerate(i_vals.tolist())}
     # Note: sorted() vs np.unique produces same deterministic order

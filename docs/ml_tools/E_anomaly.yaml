@@ -366,14 +366,14 @@ subtypes:
     fit_batched: true
     predict_batched: true
     depends_on: []
-    ram_formula: n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 256
+    ram_formula: n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 2.0 * batch * row_size + 256
     formula_evidence:
       trees: gbdt.py:_grad_hess -- weight w = where(y>0.5, pos_weight, 1.0); tree
         build identical
       minmax: gbdt.py:_MinMaxOp -- mn_, mx_ = 2*d*f64
       header: gbdt.py:_STATE_HEADER_BYTES=256
       state_nbytes: gbdt.py:GBDTClassifier.state_nbytes -- _deep_nbytes per tree
-    min_ram_formula: n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 256
+    min_ram_formula: n_estimators * (2**(max_depth+1) - 1) * 500 + 2 * d * f64 + 2.0 * batch * row_size + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:

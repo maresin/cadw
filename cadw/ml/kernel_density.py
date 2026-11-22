@@ -182,7 +182,8 @@ def fit_kernel_density(
     need_spill = centers_bytes > mg.state_limit_bytes
 
     if not need_spill:
-        mg.check_state(centers_bytes, name="kernel_density.centers")
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+        mg.check_state(estimate_card_state_bytes("fit_kernel_density", df, d_override=d, S=n_centers), name="kernel_density.centers")
         return KernelDensityModel(
             centers_=centers, centers_path_=None, bandwidth_=h,
             n_features_=d, feature_names_=feature_cols,

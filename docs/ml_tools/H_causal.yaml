@@ -53,7 +53,7 @@ subtypes:
       value: 0.1
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
-    ram_formula: 2 * d * f64 + 512 + 2.0 * batch * row_size
+    ram_formula: 2 * d * f64 + 512 + 6.0 * batch * row_size
     formula_evidence:
       trees: 'meta_learners.py MetaLearnerModel.state_nbytes: trees * 4096; kind=''t'' => len(mu1.trees_) + len(mu0.trees_) = 2 * n_estimators'
       propensity: 'meta_learners.py: propensity_ is np.ndarray (n,) per-row; len(propensity_)*8 = n*f64'
@@ -122,7 +122,7 @@ subtypes:
       value: 0.12
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
-    ram_formula: 2 * d * f64 + 512 + 2.0 * batch * row_size
+    ram_formula: 2 * d * f64 + 512 + 6.0 * batch * row_size
     formula_evidence:
       trees: 'meta_learners.py MetaLearnerModel.state_nbytes: trees * 4096; kind=''s'' => len(s_model.trees_) = n_estimators'
       propensity: 'meta_learners.py: propensity_ is np.ndarray (n,) per-row; len(propensity_)*8 = n*f64'
@@ -283,7 +283,7 @@ subtypes:
     fit_batched: true
     predict_batched: true
     depends_on: []
-    ram_formula: 2 * d * f64 + 512 + 2.0 * batch * row_size
+    ram_formula: 2 * d * f64 + 512 + 6.0 * batch * row_size
     formula_evidence:
       state_nbytes: 'uplift.py:371-372 -- _TLearnerShim.state_nbytes: m1_.state_nbytes() + m0_.state_nbytes()'
       breakdown: uplift.py:_fit_uplift_two_model -- 2 separate fit_gbdt_classifier calls (arm=1.0, arm=0.0)
@@ -345,7 +345,7 @@ subtypes:
     fit_batched: true
     predict_batched: true
     depends_on: []
-    ram_formula: 2 * d * f64 + 512 + 2.0 * batch * row_size
+    ram_formula: 2 * d * f64 + 512 + 6.0 * batch * row_size
     formula_evidence:
       state_nbytes: 'uplift.py:219-220 -- UpliftModel.state_nbytes: sum(tr.state_nbytes()) + 1024'
       breakdown: 'uplift.py:_CausalTree -- honest leaf: separate train/holdout split; state = tree nodes'

@@ -13,6 +13,8 @@
 - `cadw/ml/kmeans.py`, `kmeans_only.py`, `gmm.py`, `kshape.py`, `dwt_mlead.py`, `eif.py`, `autoencoder.py`, `minirocket.py`, `nystroem.py`, `pelt.py`, `binseg.py`, `stray.py`: closed G2 guard-before-alloc gaps, fixed `n < k` vs guard-truncated batch check in `_kmeans_plus_plus_init`, and added auto-derived `batch_size`.
 
 ### Architecture & YAML Single Source of Truth
+- `cadw/ml/calibration.py`, `cadw/ml/chains.py` & `cadw/ops/`: converted `ece()` and `subset_accuracy()` to single-pass streaming; extracted `iforest_c_factor` and `sliding_windows_1d` into `cadw/ops/` and wired `check_state` in `als.py`, `birch.py`, `nmf.py`, `pairwise_logistic.py`, `quantile_linear.py`, `euclidean_kmeans_z.py` to YAML `ram_formula`.
+- `docs/ml_tools/*.yaml`: calibrated `ram_formula` across `OrdinalLogit`, `KMeansOnly`, `EuclideanKMeansZ`, `GaussianMixture`, `GBDT_L2`, `Hampel`, and `Uplift` against empirical peak memory measurements.
 - `cadw/core/yaml_formula_model.py`: added `estimate_card_state_bytes()` to evaluate YAML `ram_formula` at `batch=0`; removed hardcoded byte formulas from `StandardScaler`, `MinMaxScaler`, `MaxAbsScaler`, `RobustScaler`, `LinearRegressor`, `PCA`, and `OneHotEncoder`.
 - `cadw/ops/batch.py`, `cadw/ops/numeric.py`, `cadw/ops/metrics.py` & `docs/ml_tools/PRIMITIVES.yaml`: extracted shared `batch_to_float64_matrix`, `column_to_float64`, `resolve_batch_size`, `softmax`, and `mase` leaf primitives and registered them in `PRIMITIVES.yaml`.
 - `docs/ml_tools/*.yaml` & `schema.py`: synced `primitive_reuse` across sections `A/B/D/E/G/J/N/O` and added native validator support for stateful transformer cards (`S_scalers.yaml`).

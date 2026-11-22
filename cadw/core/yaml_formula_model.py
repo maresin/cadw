@@ -279,7 +279,7 @@ def estimate_card_state_bytes(op_name: str, dc_or_df, *,
         dc_eff = DataChars(n_rows=max(1, n_r), row_size_bytes=max(8, len(cols) * 8),
                            schema={c: "float64" for c in cols})
     if d_override is not None:
-        dc_eff = replace(dc, schema={f"c{i}": "float64" for i in range(int(d_override))})
+        dc_eff = replace(dc_eff, schema={f"c{i}": "float64" for i in range(int(d_override))})
     kw = {"external_sort_buffer": 0}
     kw.update(extra)
     return int(m._eval(dc_eff, batch=0, **kw))

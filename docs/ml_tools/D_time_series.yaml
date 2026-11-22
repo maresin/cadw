@@ -2467,7 +2467,7 @@ subtypes:
   - name: Hampel
     tier: baseline
     tier_level: tier1_core
-    ram_formula: 2 * batch * f64 + window_size * f64 * 4 + 256
+    ram_formula: 3.5 * batch * row_size + window_size * f64 * 4 + 256
     formula_evidence:
       decision_scores: hampel.py -- HampelResult.decision_scores = (n,) f64 = n*f64
       labels: hampel.py -- labels = (scores > threshold).astype(int) = (n,) i64 (n*f64

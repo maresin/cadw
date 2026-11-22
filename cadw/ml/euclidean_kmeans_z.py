@@ -117,7 +117,8 @@ def fit_euclidean_kmeans_z(
     n = int(df.count())
     d = len(X_cols)
     if mg is not None and hasattr(mg, "check_state"):
-        mg.check_state(k * d * 8 + n * 8 + 256, name="euclidean_kmeans_z.state")
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+        mg.check_state(estimate_card_state_bytes("fit_euclidean_kmeans_z", df, d_override=d, k=k, k_est=k), name="euclidean_kmeans_z.state")
     work_dir = _Path(getattr(df, "_spill_dir", None) or "/tmp") / f"ekz_{uuid.uuid4().hex[:8]}"
     work_dir.mkdir(parents=True, exist_ok=True)
     zn_path = work_dir / "X_zn.bin"
