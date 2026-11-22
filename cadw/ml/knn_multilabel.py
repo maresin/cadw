@@ -278,8 +278,9 @@ def fit_knn_multilabel(
     batch_size = max(1, int(batch_size))
 
     # State guard: max_samples * (d+L) f64 bounded by hyperparams
+    from cadw.core.yaml_formula_model import estimate_card_state_bytes
     mg.check_state(
-        max_samples * (d + L) * 8 + 4096,
+        estimate_card_state_bytes("fit_knn_multilabel", df, d_override=d, max_samples=max_samples, L=L, k=k),
         name="mlknn.state")
 
     # Reservoir over X||Y (single pass); batch-check via wrapper.

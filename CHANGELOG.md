@@ -13,6 +13,7 @@
 - `cadw/ml/kmeans.py`, `kmeans_only.py`, `gmm.py`, `kshape.py`, `dwt_mlead.py`, `eif.py`, `autoencoder.py`, `minirocket.py`, `nystroem.py`, `pelt.py`, `binseg.py`, `stray.py`: closed G2 guard-before-alloc gaps, fixed `n < k` vs guard-truncated batch check in `_kmeans_plus_plus_init`, and added auto-derived `batch_size`.
 
 ### Architecture & YAML Single Source of Truth
+- `cadw/ops/batch.py`, `cadw/accessors/_dt.py`, `cadw/ts/features.py`, `cadw/ml/coxph.py`, `cadw/ml/knn_multilabel.py` & `cadw/ml/lda.py`: extracted `validate_temporal_column` leaf primitive into `cadw.ops.batch` and wired `check_state` in `coxph`, `knn_multilabel`, and `lda` to `estimate_card_state_bytes()`.
 - `cadw/ml/calibration.py`, `cadw/ml/chains.py` & `cadw/ops/`: converted `ece()` and `subset_accuracy()` to single-pass streaming; extracted `iforest_c_factor` and `sliding_windows_1d` into `cadw/ops/` and wired `check_state` in `als.py`, `birch.py`, `nmf.py`, `pairwise_logistic.py`, `quantile_linear.py`, `euclidean_kmeans_z.py` to YAML `ram_formula`.
 - `docs/ml_tools/*.yaml`: calibrated `ram_formula` across `OrdinalLogit`, `KMeansOnly`, `EuclideanKMeansZ`, `GaussianMixture`, `GBDT_L2`, `Hampel`, and `Uplift` against empirical peak memory measurements.
 - `cadw/core/yaml_formula_model.py`: added `estimate_card_state_bytes()` to evaluate YAML `ram_formula` at `batch=0`; removed hardcoded byte formulas from `StandardScaler`, `MinMaxScaler`, `MaxAbsScaler`, `RobustScaler`, `LinearRegressor`, `PCA`, and `OneHotEncoder`.

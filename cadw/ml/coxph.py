@@ -651,7 +651,8 @@ def fit_coxph(df, X_cols, time_col, event_col, *, max_iter=50, tol=1e-7,
         cov = np.linalg.pinv(info)
 
         # Baseline arrays O(n_events); guard before allocation.
-        mg.check_state(3 * d * d * 8 + 2 * n_events * 8,
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+        mg.check_state(estimate_card_state_bytes("fit_coxph", df, d_override=d, n_events=n_events),
                        name="coxph.baseline")
         reader = ArrowIPCBatchReader(sorted_path, None)
         try:

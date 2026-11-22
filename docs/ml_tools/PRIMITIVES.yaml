@@ -1220,3 +1220,19 @@ primitives:
   consumers: [SubPCA, PatchMemoryAD]
   notes: "v0.9.247: extracted from sub_pca.py & patch_memory_ad.py into cadw.ops.batch."
   ooc_usage: "Per-batch sliding window materialization O(batch*w)."
+
+
+- name: validate_temporal_column
+  cadw_function: cadw.ops.batch.validate_temporal_column
+  module: cadw.ops.batch
+  layer: leaf
+  status: verified
+  bounded_state: false
+  ram_formula: "64"
+  min_ram_formula: "64"
+  formula_evidence:
+    alloc: "batch.py -- Arrow schema field type check: 64"
+  streaming_variant: null
+  consumers: [DatetimeAccessor, TimeSeriesFeatures]
+  notes: "v0.9.250: unified from cadw.accessors._dt & cadw.ts.features into cadw.ops.batch."
+  ooc_usage: "O(1) metadata type check before batch iteration."

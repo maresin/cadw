@@ -323,11 +323,8 @@ _CALENDAR_PC = {
 
 
 def _validate_temporal(df, column):
-    t = df._dataset.schema.field(column).type
-    if not (pa.types.is_timestamp(t) or pa.types.is_date(t)):
-        raise TypeError(
-            f"ts: column {column!r} has type {t}; expected timestamp or date"
-        )
+    from cadw.ops.batch import validate_temporal_column
+    validate_temporal_column(df, column, prefix="ts")
 
 
 def calendar_features(

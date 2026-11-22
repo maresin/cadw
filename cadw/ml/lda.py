@@ -541,7 +541,8 @@ with N. True streaming E-step is future work.
         comp = _fit_once(_batches, K, V, float(alpha), float(beta),
                          max_iter, seed + r, mg, LdaModel, doc_sample=ds)
         ppl = _train_ppl(_batches, comp, float(alpha))
-        mg.check_state(K * V * 8 + 512, name="lda.state")
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+        mg.check_state(estimate_card_state_bytes("fit_lda", df, d_override=V, k=K, avg_word_len=max(1, int(sum(len(w) for w in vocab) / max(1, len(vocab))))), name="lda.state")
         if ppl < best_ppl:
             best_ppl = ppl
             best_comp = comp

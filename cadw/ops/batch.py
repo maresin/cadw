@@ -82,3 +82,11 @@ def sliding_windows_1d(x: np.ndarray, w: int) -> np.ndarray:
     from numpy.lib.stride_tricks import sliding_window_view
     arr = np.asarray(x, dtype=np.float64)
     return np.ascontiguousarray(sliding_window_view(arr, int(w)), dtype=np.float64)
+
+
+def validate_temporal_column(df, column: str, *, prefix: str = "") -> None:
+    """Validate that `column` has Arrow timestamp or date type."""
+    t = df._dataset.schema.field(column).type
+    if not (pa.types.is_timestamp(t) or pa.types.is_date(t)):
+        p = f"{prefix}: " if prefix else ""
+        raise TypeError(f"{p}column {column!r} has type {t}; expected timestamp or date")

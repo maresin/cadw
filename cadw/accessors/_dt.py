@@ -30,12 +30,8 @@ _DT_FEATURES: dict[str, tuple] = {
 
 
 def _validate_temporal(df: "CadwDataFrame", column: str) -> None:
-    t = df._dataset.schema.field(column).type
-    if not (pa.types.is_timestamp(t) or pa.types.is_date(t)):
-        raise TypeError(
-            f".dt: column {column!r} has type {t}; "
-            f"expected timestamp or date"
-        )
+    from cadw.ops.batch import validate_temporal_column
+    validate_temporal_column(df, column, prefix=".dt")
 
 
 def _validate_timestamp_only(df: "CadwDataFrame", column: str) -> None:
