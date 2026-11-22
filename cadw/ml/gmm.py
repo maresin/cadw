@@ -23,29 +23,7 @@ from cadw.core.memory_guard import MemoryGuard
 from cadw.core.spill import SpillBuffer, AutoResult
 
 
-def _log_gauss_diag(X, mu, var):
-    """Log N(X | mu, diag(var)) per row for one component."""
-    d = X.shape[1]
-    # -0.5 * (d log(2pi) + sum log var + sum (x-mu)^2/var)
-    diff = X - mu
-    return -0.5 * (d * math.log(2 * math.pi)
-                   + np.log(var).sum()
-                   + np.sum(diff * diff / var, axis=1))
-
-
-def _responsibilities(X, weights, means, covars):
-    """Return (n, k) responsibilities matrix."""
-    n = X.shape[0]
-    k = weights.shape[0]
-    logp = np.empty((n, k), dtype=np.float64)
-    for j in range(k):
-        logp[:, j] = math.log(max(weights[j], 1e-300)) + _log_gauss_diag(X, means[j], covars[j])
-    m = logp.max(axis=1, keepdims=True)
-    e = np.exp(logp - m)
-    r = e / e.sum(axis=1, keepdims=True)
-    log_lik = (m.ravel() + np.log(e.sum(axis=1)))
-    return r, log_lik
-
+from cadw.ops.stats import log_gauss_diag as _log_gauss_diag, gmm_responsibilities as _responsibilities
 
 class GMMModel:
     """Fitted Gaussian Mixture Model (diagonal covariance)."""

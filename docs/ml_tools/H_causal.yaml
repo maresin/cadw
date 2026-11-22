@@ -65,7 +65,7 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      subsample_note: Subsample cap 20000 rows (S2b-2a); state = 2×GBDT + propensity(d).
+      subsample_note: Full streaming over all rows (no row cap) (S2b-2a); state = 2×GBDT + propensity(d).
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: n_estimators*2*4096 + n*8 + 1024, parametrized (n, n_estimators)'
       state_ratio_linear: 'test_state_ratio_linear: 5x n -> ratio 2-5 (propensity dominates for small trees)'
@@ -133,7 +133,7 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      subsample_note: Subsample cap 20000 rows (S2b-2a); state = GBDT + propensity(d).
+      subsample_note: Full streaming over all rows (no row cap) (S2b-2a); state = GBDT + propensity(d).
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: n_estimators*4096 + n*8 + 1024, parametrized (n, n_estimators)'
       state_ratio_linear: 'test_state_ratio_linear: 5x n -> ratio 2-5 (propensity dominates for small trees)'
@@ -292,7 +292,7 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      subsample_note: Subsample cap 20000 rows (S2b-2a); state = 2×GBDT trees + 256.
+      subsample_note: Full streaming over all rows (no row cap) (S2b-2a); state = 2×GBDT trees + 256.
       verification_mode: component-wise (DEC-033)
       state_check: 'test_*_state_bounded: actual > 0'
       state_ooc: 'test_*_state_independent_of_n: ratio <=3.0'
@@ -354,7 +354,7 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      subsample_note: Subsample cap 20000 rows (S2b-2a); state = sum(causal trees) + 1024.
+      subsample_note: Full streaming over all rows (no row cap) (S2b-2a); state = sum(causal trees) + 1024.
       verification_mode: component-wise (DEC-033)
       state_check: 'test_*_state_bounded: actual > 0'
       state_ooc: 'test_*_state_independent_of_n: ratio <=3.0'

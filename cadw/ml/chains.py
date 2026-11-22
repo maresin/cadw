@@ -28,37 +28,54 @@ from cadw.ml._logging import log_fit
 
 
 
-def _collect(df, cols, label_cols, mg, batch_size=None, max_rows=None):
-    Xs, Ys = [], []
+def _scan_chains_labels(df, cols, label_cols, mg, batch_size=None):
     n = 0
-    cap = max_rows
+    uniq_per_k = [set() for _ in label_cols]
     for b in df._iter_filtered_batches(batch_size=batch_size):
-        if cap is not None and n >= cap:
-            break
-        if cap is not None:
-            take = min(b.num_rows, cap - n)
-        else:
-            take = b.num_rows
-        if take < b.num_rows:
-            b = b.slice(0, take)
-        mg.check_batch(b, name="chains.pass1", extra_factor=3.0)
-        # v0.9.90-S3 (G2): pre-check BEFORE append.
-        n += b.num_rows
-        mg.check_state(n * (len(cols) + len(label_cols)) * 8,
-                       name="chains.state")
-        Xs.append(_stack_numeric_safe(b, cols))
-        Ys.append(np.column_stack([
-            b.column(c).cast(pa.float64(), safe=False)
-             .to_numpy(zero_copy_only=False) for c in label_cols]))
+        mg.check_batch(b, name="chains.scan", extra_factor=3.0)
+        X_b = _stack_numeric_safe(b, cols)
+        if np.isnan(X_b).any():
+            raise ValueError("fit_chains: nulls in features or labels")
+        n += int(b.num_rows)
+        for k, c in enumerate(label_cols):
+            yv = b.column(c).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+            if np.isnan(yv).any():
+                raise ValueError("fit_chains: nulls in features or labels")
+            for v in np.unique(yv):
+                vf = float(v)
+                if vf not in (0.0, 1.0):
+                    raise ValueError(f"fit_chains: labels must be binary 0/1; saw {vf!r}")
+                uniq_per_k[k].add(vf)
     if n == 0:
         raise ValueError("chains: empty input")
-    return np.vstack(Xs), np.vstack(Ys)
+    for k, lab in enumerate(label_cols):
+        if len(uniq_per_k[k]) < 2:
+            raise ValueError(f"fit_chains: label {lab!r} has a single class in data")
+    return n
 
 
-def _to_df(X, y):
-    d = {f"__f{j}": pa.array(X[:, j]) for j in range(X.shape[1])}
-    d["__y"] = pa.array(y, type=pa.float64())
-    return __import__("cadw", fromlist=["CadwDataFrame"]).CadwDataFrame.from_table(pa.table(d))
+def _build_chain_step_df(df, cols, label_cols, k, prev_models, chain, mg, batch_size=None):
+    from cadw.dataset.dataset import Dataset
+    from cadw import CadwDataFrame
+    n_prev = k if chain else 0
+    feat_names = [f"__f{j}" for j in range(len(cols) + n_prev)]
+    schema = pa.schema([pa.field(c, pa.float64()) for c in feat_names] + [pa.field("__y", pa.float64())])
+
+    def _iter_step():
+        for b in df._iter_filtered_batches(batch_size=batch_size):
+            mg.check_batch(b, name="chains.step_stream", extra_factor=3.0)
+            X_b = _stack_numeric_safe(b, cols)
+            arrays = [pa.array(X_b[:, j], type=pa.float64()) for j in range(len(cols))]
+            if chain and k > 0:
+                for j in range(k):
+                    yj = b.column(label_cols[j]).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+                    arrays.append(pa.array(yj, type=pa.float64()))
+            yk = b.column(label_cols[k]).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+            arrays.append(pa.array(yk, type=pa.float64()))
+            yield pa.RecordBatch.from_arrays(arrays, schema=schema)
+
+    ds = Dataset.from_batches(schema, _iter_step(), df._new_dataset_dir())
+    return CadwDataFrame(ds, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None)), feat_names
 
 
 class ChainsModel:
@@ -197,7 +214,7 @@ def fit_chains(df, X_cols, label_cols, *, chain=True, n_estimators=30,
                max_samples: int | None = None,
                memory_guard: Optional[MemoryGuard] = None,
                batch_size=None):
-    """Fit a classifier chain (chain=True) or one-vs-rest baseline."""
+    """Fit a classifier chain (chain=True) or one-vs-rest baseline (100% OOC streaming)."""
     cols = [X_cols] if isinstance(X_cols, str) else list(X_cols)
     labels = [label_cols] if isinstance(label_cols, str) else list(label_cols)
     if not cols:
@@ -208,33 +225,16 @@ def fit_chains(df, X_cols, label_cols, *, chain=True, n_estimators=30,
         if c not in df._columns:
             raise KeyError(f"fit_chains: column {c!r} not in {df._columns}")
     mg = memory_guard or df._memory_guard
-    n_total = df.count()
-    cap = int(max_samples) if max_samples is not None else 20000
-    if max_samples is None and n_total > cap:
-        import warnings
-        warnings.warn(
-            f"fit_chains: subsampling to {cap} rows (n={n_total}). "
-            f"Pass max_samples=N to override.",
-            stacklevel=2,
-        )
-    X, Y = _collect(df, cols, labels, mg, batch_size=batch_size, max_rows=cap)
-    if np.isnan(X).any() or np.isnan(Y).any():
-        raise ValueError("fit_chains: nulls in features or labels")
-    for c in np.unique(Y):
-        if c not in (0.0, 1.0):
-            raise ValueError(f"fit_chains: labels must be binary 0/1; saw {c!r}")
+    if batch_size is None and mg is not None and hasattr(mg, "get_batch_rows"):
+        row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
+        batch_size = mg.get_batch_rows(row_size_bytes=row_size, expansion_factor=3.0, state_bytes=4096)
+
+    _scan_chains_labels(df, cols, labels, mg, batch_size=batch_size)
     from cadw.ml.gbdt import fit_gbdt_classifier
     models = []
     for k, lab in enumerate(labels):
-        if chain and k > 0:
-            Xk = np.column_stack([X, Y[:, :k]])
-        else:
-            Xk = X
-        cols_k = [f"__f{j}" for j in range(Xk.shape[1])]
-        sub = _to_df(Xk, Y[:, k])
-        if np.unique(Y[:, k]).size < 2:
-            raise ValueError(f"fit_chains: label {lab!r} has a single class in data")
-        m = fit_gbdt_classifier(sub, cols_k, "__y", n_estimators=n_estimators,
+        sub_df, cols_k = _build_chain_step_df(df, cols, labels, k, models, chain, mg, batch_size=batch_size)
+        m = fit_gbdt_classifier(sub_df, cols_k, "__y", n_estimators=n_estimators,
                                 max_depth=max_depth, learning_rate=learning_rate,
                                 memory_guard=mg)
         models.append(m)

@@ -293,3 +293,30 @@ def chi2_categorical(a, b):
         return 0.0, 1.0
     stat, p, _, _ = chi2_contingency(table, correction=False)
     return float(stat), float(p)
+
+
+def log_gauss_diag(X: np.ndarray, mu: np.ndarray, var: np.ndarray) -> np.ndarray:
+    """Log N(X | mu, diag(var)) per row for one component. Shape: (n,)."""
+    import math as _math
+    d = X.shape[1]
+    diff = X - mu
+    return -0.5 * (d * _math.log(2.0 * _math.pi)
+                   + float(np.log(var).sum())
+                   + np.sum(diff * diff / var, axis=1))
+
+
+def gmm_responsibilities(
+    X: np.ndarray, weights: np.ndarray, means: np.ndarray, covars: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return ((n, k) responsibilities, (n,) log-likelihood) for diagonal-cov GMM."""
+    import math as _math
+    n = X.shape[0]
+    k = weights.shape[0]
+    logp = np.empty((n, k), dtype=np.float64)
+    for j in range(k):
+        logp[:, j] = _math.log(max(float(weights[j]), 1e-300)) + log_gauss_diag(X, means[j], covars[j])
+    m = logp.max(axis=1, keepdims=True)
+    e = np.exp(logp - m)
+    r = e / e.sum(axis=1, keepdims=True)
+    log_lik = m.ravel() + np.log(e.sum(axis=1))
+    return r, log_lik

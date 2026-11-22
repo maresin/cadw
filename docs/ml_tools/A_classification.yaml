@@ -1063,7 +1063,7 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      subsample_note: Subsample cap 20000 rows (S2b-2a); state = sum(GBDT trees) +
+      subsample_note: Full streaming over all rows (no row cap) (S2b-2a); state = sum(GBDT trees) +
         d.
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact sum + 512 (n_est, d, L parametrized)'
@@ -1131,7 +1131,7 @@ subtypes:
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
-      subsample_note: Subsample cap 20000 rows (S2b-2a); state = sum(GBDT trees) +
+      subsample_note: Full streaming over all rows (no row cap) (S2b-2a); state = sum(GBDT trees) +
         d.
       verification_mode: component-wise (DEC-033)
       state_check: 'test_state_nbytes_exact: bit-exact sum + 512 (n_est, d, L parametrized)'

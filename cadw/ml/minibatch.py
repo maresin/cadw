@@ -200,24 +200,19 @@ def fit_minibatch_kmeans(df, X_cols, *, n_clusters=8, batch_size=1024,
     return model
 
 
-def _log_gauss_diag(X, mu, var):
-    d = X.shape[1]
-    return (-0.5 * (d * np.log(2 * np.pi)
-                    + float(np.sum(np.log(var)))
-                    + np.sum((X - mu) ** 2 / var, axis=1)))
+from cadw.ops.stats import log_gauss_diag as _log_gauss_diag
 
 
 def _responsibilities(X, weights, means, covars):
-    k = weights.size
     n = X.shape[0]
-    logp = np.empty((n, k))
+    k = weights.size
+    logp = np.empty((n, k), dtype=np.float64)
     for j in range(k):
         logp[:, j] = np.log(weights[j] + 1e-300) + _log_gauss_diag(X, means[j], covars[j])
     m = logp.max(axis=1, keepdims=True)
-    p = np.exp(logp - m)
-    s = p.sum(axis=1, keepdims=True)
-    return p / s, float(np.sum(m[:, 0] + np.log(s[:, 0])))
-
+    e = np.exp(logp - m)
+    s = e.sum(axis=1, keepdims=True)
+    return e / s, float(np.sum(m[:, 0] + np.log(s[:, 0])))
 
 class MiniBatchGMMModel:
     """Fitted diagonal-covariance GMM, EM fitted over mini-batches."""

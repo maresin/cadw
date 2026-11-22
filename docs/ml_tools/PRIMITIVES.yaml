@@ -1172,3 +1172,35 @@ primitives:
   consumers: [LogisticRegression]
   notes: "v0.9.245: extracted from cadw.ml.logistic into cadw.ops.optim as shared batch-layer gradient primitive."
   ooc_usage: "Single-pass reduce(LogisticGradOp) per L-BFGS / GD step with O(d) bounded state."
+
+
+- name: log_gauss_diag
+  cadw_function: cadw.ops.stats.log_gauss_diag
+  module: cadw.ops.stats
+  layer: leaf
+  status: verified
+  bounded_state: false
+  ram_formula: "batch * d * f64 + 128"
+  min_ram_formula: "1 * 1 * f64 + 128"
+  formula_evidence:
+    alloc: "stats.py -- centered diff (batch, d): batch*d*f64"
+  streaming_variant: null
+  consumers: [GaussianMixture, MiniBatchGMM]
+  notes: "v0.9.246: extracted from gmm.py & minibatch.py into cadw.ops.stats."
+  ooc_usage: "Per-batch diagonal Gaussian log-density evaluation O(batch*d)."
+
+
+- name: gmm_responsibilities
+  cadw_function: cadw.ops.stats.gmm_responsibilities
+  module: cadw.ops.stats
+  layer: leaf
+  status: verified
+  bounded_state: false
+  ram_formula: "batch * k * f64 * 2 + batch * d * f64 + 128"
+  min_ram_formula: "1 * 2 * f64 * 2 + 1 * 1 * f64 + 128"
+  formula_evidence:
+    alloc: "stats.py -- logp (batch, k) + normalized resp (batch, k): 2*batch*k*f64"
+  streaming_variant: null
+  consumers: [GaussianMixture, MiniBatchGMM]
+  notes: "v0.9.246: extracted from gmm.py & minibatch.py into cadw.ops.stats."
+  ooc_usage: "Per-batch E-step responsibility matrix O(batch*(d+k))."
