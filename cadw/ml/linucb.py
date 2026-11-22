@@ -199,8 +199,9 @@ def fit_linucb(df, X_cols, *, arm_col, reward_col, alpha=1.0, l2=1.0,
         k_here = int(arms.max()) + 1 if arms.size else 0
         if k_here > K:
             # AP4 fix: check_state BEFORE newA alloc (was after).
+            from cadw.core.yaml_formula_model import estimate_card_state_bytes
             mg.check_state(
-                k_here * d * d * 8 + k_here * d * 8 + 512,
+                estimate_card_state_bytes("fit_linucb", df, d_override=d, k=k_here),
                 name="linucb.state_grow",
             )
             newA = np.zeros((k_here, d, d), dtype=np.float64)

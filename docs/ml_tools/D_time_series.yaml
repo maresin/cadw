@@ -1795,7 +1795,7 @@ subtypes:
     fit_batched: true
     predict_batched: true
     depends_on: []
-    ram_formula: 3 * batch * row_size + 2 * w * f64 + 3 * batch * f64 + 256
+    ram_formula: 3 * batch * row_size + 2 * w * f64 + 3 * batch * f64 + 256 + 6.0 * batch * row_size
     formula_evidence:
       batch_input: 'zms.py -- _fit_zms_df: mg.check_batch(extra_factor=3.0)'
       state_tail: zms.py -- tail buffer (w-1)*f64, fixed O(w)

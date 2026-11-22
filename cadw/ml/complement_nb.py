@@ -206,7 +206,9 @@ def _resolve_batch_size(mg, C: int, V: int) -> int:
     """Auto-derive batch_size. Fit transient: 3 cols (i64) + linear index
     (batch * i64) + 2 masked copies. Upper-bound row bytes ~ 5 * 8 = 40.
     """
-    state_bytes = 8 * C * V + 8 * C + _HEADER_BYTES
+    from cadw.core.yaml_formula_model import estimate_card_state_bytes
+    from cadw.core.models import DataChars
+    state_bytes = estimate_card_state_bytes("fit_complement_nb", DataChars(n_rows=1, row_size_bytes=24, schema={"t": "int64"}), n_classes=C, vocab_size=V)
     budget = mg.available_bytes - state_bytes
     if budget < 64:
         raise MemoryLimitExceeded(

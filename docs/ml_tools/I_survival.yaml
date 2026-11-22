@@ -157,7 +157,7 @@ subtypes:
     - spill_array
     fit_batched: true
     predict_batched: true
-    ram_formula: 3 * 8 * 1024 * (row_size + 16) + 1024 * 5 * f64 + 4.0 * batch * row_size + 512
+    ram_formula: 3 * 8 * 1024 * (row_size + 16) + 1024 * 5 * f64 + 4.0 * batch * row_size + 512 + 3.0 * batch * row_size
     formula_evidence:
       phase2_merge: 'cadw/ops/sort.py::_merge_keys -- check_state(3 * merge_fan_in * read_batch_size * (row_size+16)); fit_kaplan_meier sets merge_fan_in=8, read_batch_size=1024'
       km_buf: 'cadw/ml/kaplan_meier.py::_KMAccumulator.__init__ -- np.empty((cap, 5), f64); cap = min(max_buf_rows=1024, state_limit_bytes//40)'

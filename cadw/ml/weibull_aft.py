@@ -159,7 +159,9 @@ def _newton_weibull(stats: dict, d: int, *, ridge: float = 1e-8):
 
 def _resolve_batch_size(mg, d: int, row_size: int) -> int:
     """Auto-derive batch size from guard. state = d*d + 3*d + 8 + header."""
-    state_bytes = 8 * (d * d + 3 * d + 8) + _HEADER_BYTES
+    from cadw.core.yaml_formula_model import estimate_card_state_bytes
+    from cadw.core.models import DataChars
+    state_bytes = estimate_card_state_bytes("fit_weibull_aft", DataChars(n_rows=1, row_size_bytes=max(8, d * 8), schema={f"c{i}": "float64" for i in range(d)}), d_override=d)
     budget = mg.available_bytes - state_bytes
     if budget < row_size:
         raise MemoryLimitExceeded(
