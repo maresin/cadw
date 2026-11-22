@@ -168,7 +168,8 @@ def fit_nmf(
         raise ValueError(f"vocab_size must be >= 1, got {V}")
     k = int(n_components)
 
-    state_bytes = k * V * 8 + _HEADER_BYTES
+    from cadw.core.yaml_formula_model import estimate_card_state_bytes
+    state_bytes = estimate_card_state_bytes("fit_nmf", df, k=k, k_est=k, V=V, d_override=V)
     mg.check_state(state_bytes, name="nmf.H")
 
     if batch_size is None:

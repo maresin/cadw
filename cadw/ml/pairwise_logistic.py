@@ -251,7 +251,8 @@ def fit_pairwise_logistic(
     batch_size = max(1, int(batch_size))
 
     # State guard: O(d), before any np.zeros
-    mg.check_state(d * 8 + 256, name="pairwise_logistic.state")
+    from cadw.core.yaml_formula_model import estimate_card_state_bytes
+    mg.check_state(estimate_card_state_bytes("fit_pairwise_logistic", df, d_override=d), name="pairwise_logistic.state")
     coef = np.zeros(d, dtype=np.float64)
 
     sort_dir = tempfile.mkdtemp(prefix="pairwise_logistic_sort_")

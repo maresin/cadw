@@ -53,3 +53,32 @@ def resolve_batch_size(
             state_bytes=int(state_bytes),
         ))
     return None
+
+
+def validate_temporal_columns(
+    df, time_col: str, label_col: str, feature_cols: Optional[Sequence[str]], fn_name: str
+) -> list[str]:
+    """Validate temporal, target, and feature columns on a CadwDataFrame."""
+    cols = df.columns
+    if time_col not in cols:
+        raise KeyError(f"{fn_name}: time_col={time_col!r} not in df")
+    if label_col not in cols:
+        raise KeyError(f"{fn_name}: label_col={label_col!r} not in df")
+    if feature_cols is None:
+        exclude = {time_col, label_col}
+        fcols = [c for c in cols if c not in exclude]
+    else:
+        fcols = list(feature_cols)
+        for c in fcols:
+            if c not in cols:
+                raise KeyError(f"{fn_name}: feature_col={c!r} not in df")
+    if not fcols:
+        raise ValueError(f"{fn_name}: no feature columns available")
+    return fcols
+
+
+def sliding_windows_1d(x: np.ndarray, w: int) -> np.ndarray:
+    """Contiguous overlapping 1D windows of length `w` -> shape (n - w + 1, w)."""
+    from numpy.lib.stride_tricks import sliding_window_view
+    arr = np.asarray(x, dtype=np.float64)
+    return np.ascontiguousarray(sliding_window_view(arr, int(w)), dtype=np.float64)

@@ -1307,12 +1307,13 @@ subtypes:
   - name: OrdinalLogit
     tier: baseline
     tier_level: tier1_core
-    ram_formula: 2 * d * f64 + 512 + 2.0 * batch * row_size
+    ram_formula: 2 * d * f64 + 512 + 3.5 * batch * row_size
     formula_evidence:
       beta: ordinal.py -- OrdinalLogitModel.beta_ = (d,) f64 = d*f64
       theta: ordinal.py -- OrdinalLogitModel.theta_ = (K-1,) f64 = (K-1)*f64
+      batch_transient: ordinal.py -- z, P, probs, dP, dZ per batch = 3.5*batch*row_size
       header: ordinal.py -- classes_ ndarray + feature_cols list + params dict = 256
-    min_ram_formula: 2 * d * f64 + 512 + 2.0 * 1 * row_size
+    min_ram_formula: 2 * d * f64 + 512 + 3.5 * 1 * row_size
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:

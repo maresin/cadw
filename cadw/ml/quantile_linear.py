@@ -176,7 +176,8 @@ def fit_linear_quantile(
         )
 
     # State: O(d). Guard before alloc.
-    mg.check_state(d * 8 + 8 + 256, name="linear_quantile.state")
+    from cadw.core.yaml_formula_model import estimate_card_state_bytes
+    mg.check_state(estimate_card_state_bytes("fit_quantile_linear", df, d_override=d), name="linear_quantile.state")
     coef = np.zeros(d, dtype=np.float64)
     intercept = 0.0
     n_seen = 0

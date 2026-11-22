@@ -1204,3 +1204,19 @@ primitives:
   consumers: [GaussianMixture, MiniBatchGMM]
   notes: "v0.9.246: extracted from gmm.py & minibatch.py into cadw.ops.stats."
   ooc_usage: "Per-batch E-step responsibility matrix O(batch*(d+k))."
+
+
+- name: sliding_windows_1d
+  cadw_function: cadw.ops.batch.sliding_windows_1d
+  module: cadw.ops.batch
+  layer: leaf
+  status: verified
+  bounded_state: false
+  ram_formula: "batch * w * f64 + 128"
+  min_ram_formula: "1 * 2 * f64 + 128"
+  formula_evidence:
+    alloc: "batch.py -- contiguous 2D sliding window view (batch, w): batch*w*f64"
+  streaming_variant: null
+  consumers: [SubPCA, PatchMemoryAD]
+  notes: "v0.9.247: extracted from sub_pca.py & patch_memory_ad.py into cadw.ops.batch."
+  ooc_usage: "Per-batch sliding window materialization O(batch*w)."
