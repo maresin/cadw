@@ -29,17 +29,28 @@ def test_center_reduce_registered():
 
 
 def test_linear_regressor_card():
-    p = Path(__file__).parent.parent / "docs/ml_tools/A_classification.yaml"
-    assert p.exists(), f"A_classification.yaml missing at {p}"
+    """v0.9.253: fit_linear card moved to L_regression.yaml (was A_classification.Ridge)."""
+    p = Path(__file__).parent.parent / "docs/ml_tools/L_regression.yaml"
+    assert p.exists(), f"L_regression.yaml missing at {p}"
     data = yaml.safe_load(p.read_text())
     for subtype in data.get("subtypes", []):
         for m in subtype.get("models", []):
-            if m["name"] == "Ridge":
+            if m.get("name") == "fit_linear":
                 assert m.get("cadw_function") == "fit_linear"
                 pr = set(m.get("primitive_reuse", []))
                 assert "reduce" in pr
+                assert "xtx" in pr
+                assert m.get("state_formula"), "state_formula missing"
                 return
-    assert False, "Ridge (fit_linear) card not found in A_classification.yaml"
+    assert False, "fit_linear card not found in L_regression.yaml"
+
+
+def test_linear_regressor_not_duplicated():
+    """v0.9.253: fit_linear cadw_function defined exactly once across yaml files."""
+    root = Path(__file__).parent.parent / "docs/ml_tools"
+    hits = [f.name for f in root.glob("*.yaml")
+            if "cadw_function: fit_linear\n" in f.read_text()]
+    assert len(hits) == 1, f"fit_linear defined in multiple yamls: {hits}"
 
 
 def test_resolve_solver_no_d1000_shortcut():

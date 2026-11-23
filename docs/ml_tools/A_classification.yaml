@@ -687,63 +687,6 @@ subtypes:
     metrics:
     - rmse
   models:
-  - name: Ridge
-    tier: baseline
-    tier_level: tier1_core
-    implementation_status:
-      verified_in_cadw: true
-      status: verified
-    roles:
-    - linear_signal
-    purpose: L2-regularised linear regression; closed-form solution, O(d^2) state.
-    real_life_examples:
-    - Housing price baseline
-    config:
-      alpha: float
-    cadw_module: cadw.ml.linear
-    cadw_function: fit_linear
-    input_api: df
-    fit_batched: true
-    predict_batched: true
-    depends_on:
-    - cadw.ops.optim.sgd_streaming
-    benchmark_results:
-    - benchmark: AMLB
-      benchmark_url: https://openml.github.io/automlbenchmark/
-      algorithm: sklearn.linear_model.Ridge
-      algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.Ridge.html
-      algorithm_source_kind: docs
-      attribution: literature
-      task_type: regression
-      n_datasets: null
-      metric: rmse
-      value: 0.42
-      std: null
-      note: normalised RMSE median across AMLB regression tasks [legacy v0.9.44, migrated
-        v0.9.50]
-    state_class: O(d²)
-    bounded_state_dims:
-      d: 2
-    ram_formula: 2 * batch * row_size + 2 * d * d * f64
-    formula_evidence:
-      batch_term: linear.py:245-246 -- X from _stack_numeric; X[mask] copy; a=1.92
-        (iter-1)
-      state_term: linear.py:88 -- xtx + X.T@X creates 2*d^2 (old + new); b=1.0
-      guard: linear.py:XTXOp.batch_memory_factor = 3.0 (2*batch + allocator)
-    min_ram_formula: 2 * 1 * row_size + 2 * d * d * f64 + 512
-    min_ram_evidence:
-      derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
-    transient_factor: 2.0
-    state_type: aggregation
-    bounded_state: true
-    n_scalability: constant
-    streaming_strategy:
-      fit: batch-wise XTX / XTy Reduce; closed-form solve.
-      predict: per-batch X @ coef.
-    primitive_reuse:
-    - reduce
-    ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state d:2; independent of n. Module: cadw.ml.linear.'
   - name: Lasso
     tier: baseline
     tier_level: tier1_core
@@ -1035,7 +978,7 @@ subtypes:
     - linear_signal
     - nonlinear_interactions
     models:
-    - Ridge
+    - fit_linear
     - GBDT_L2
     max_per_role: 2
     note: Linear extrapolation + tree interpolation; average predictions.

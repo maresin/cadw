@@ -5,30 +5,82 @@ subtypes:
 - id: L1
   name: Linear regression
   description: OLS / Ridge / Lasso / ElasticNet via Reduce + solve/CD.
+  real_life:
+  - Price prediction
+  - Demand forecast
+  - ETA estimation
+  benchmarks:
+  - name: AMLB
+    url: https://openml.github.io/automlbenchmark/
+    metrics:
+    - rmse
   models:
   - name: fit_linear
-    display_name: LinearRegressor
+    display_name: Ridge / LinearRegressor
+    aliases: [Ridge, LinearRegressor, OLS]
     tier: baseline
     tier_level: tier1_core
     implementation_status:
       verified_in_cadw: true
       status: verified
-    cadw_function: fit_linear
-    cadw_module: cadw.ml.linear
+    roles:
+    - linear_signal
     purpose: >
       OLS / Ridge / Lasso / ElasticNet. Closed-form (XTXOp Reduce + solve)
       for solver='closed' (default when fits budget); SGD (CenterReduceOp
       + sgd_streaming) for solver='sgd'.
+    real_life_examples:
+    - Housing price baseline
+    config:
+      alpha: float
+    cadw_function: fit_linear
+    cadw_module: cadw.ml.linear
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on:
+    - cadw.ops.optim.sgd_streaming
+    - cadw.ops.linalg.XTXOp
+    - cadw.ops.linalg.CenterReduceOp
+    benchmark_results:
+    - benchmark: AMLB
+      benchmark_url: https://openml.github.io/automlbenchmark/
+      algorithm: sklearn.linear_model.Ridge
+      algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.Ridge.html
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: regression
+      n_datasets: null
+      metric: rmse
+      value: 0.42
+      std: null
+      note: normalised RMSE median across AMLB regression tasks [legacy v0.9.44, migrated
+        v0.9.50]
     ram_formula: "batch * row_size + d*d*f64 + 2*d*f64 + 512"
     min_ram_formula: "row_size + d*d*f64 + 2*d*f64 + 512"
     state_formula: "100 * d + 512"
     state_formula_notes: >
       v0.9.242 measured: coef_ (8*d) + feature_names_ (~60*d) + dataclass
       overhead (~128). Conservative 100*d covers typical short names.
+    formula_evidence:
+      batch_term: linear.py:245-246 -- X from _stack_numeric; X[mask] copy; a=1.92
+        (iter-1)
+      state_term: linear.py:88 -- xtx + X.T@X creates 2*d^2 (old + new); b=1.0
+      guard: linear.py:XTXOp.batch_memory_factor = 3.0 (2*batch + allocator)
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
+    transient_factor: 2.0
+    state_type: aggregation
+    state_class: O(d^2)
     bounded_state_dims: {d: 2}
     bounded_state: true
     n_scalability: full
+    streaming_strategy:
+      fit: batch-wise XTX / XTy Reduce; closed-form solve.
+      predict: per-batch X @ coef.
     primitive_reuse: [reduce, xtx, _center_reduce, sgd_streaming]
+    ooc_status: achieved
+    ooc_strategy: 'Pattern #1 batch-layer. state d:2; independent of n. Module: cadw.ml.linear.'
     notes: >
       Solver routing in _resolve_solver: est_closed > 0.5*available_bytes
       -> sgd. penalty='l1'/'elasticnet' -> coordinate descent (closed only).

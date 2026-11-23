@@ -1,5 +1,21 @@
 ## [Unreleased]
 
+## [0.9.253] — 2026-11-23 (Ridge cleanup: merge into L_regression.fit_linear)
+
+- docs/ml_tools/L_regression.yaml: fit_linear card enriched with Ridge's
+  fields (AMLB benchmark, real_life_examples, roles, formula_evidence,
+  state_class, streaming_strategy, ooc_status, transient_factor,
+  aliases: [Ridge, LinearRegressor, OLS]). state_formula preserved.
+- docs/ml_tools/A_classification.yaml: removed duplicate Ridge entry
+  from A3 (Regression). A3 keeps Lasso/ElasticNet (different
+  cadw_function). ensemble_recommendation - Ridge -> - fit_linear.
+- docs/ml_tools/PRIMITIVES.yaml: XTXOp/CenterReduceOp consumers
+  [Ridge, ...] -> [fit_linear, ...].
+- tests/test_v0242_primitives_registry.py::test_linear_regressor_card:
+  looks up fit_linear in L_regression.yaml; added
+  test_linear_regressor_not_duplicated (unique cadw_function across
+  yaml files).
+
 ## [0.9.252] — 2026-11-23 (fix pre-existing 4 test collection errors)
 
 - cadw/core/yaml_formula_model.py::_env: inject bounded_state_dims keys

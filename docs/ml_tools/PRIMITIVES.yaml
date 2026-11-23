@@ -1133,7 +1133,7 @@ primitives:
   formula_evidence:
     alloc: "linalg.py -- Gram matrix X^T X (d, d) + X^T y (d,) + sum_x (d,): d*d*f64 + 2*d*f64 + 256"
   streaming_variant: null
-  consumers: [Ridge, LinearRegressor, OLS]
+  consumers: [fit_linear, LinearRegressor, OLS]
   notes: "v0.9.245: extracted from cadw.ml.linear into cadw.ops.linalg as shared batch-layer Gram matrix primitive."
   ooc_usage: "Single-pass reduce(XTXOp) with O(d^2) bounded state."
 
@@ -1151,7 +1151,7 @@ primitives:
   formula_evidence:
     alloc: "linalg.py -- sum_x (d,) + sum_y scalar: 2*d*f64 + 64"
   streaming_variant: null
-  consumers: [Ridge (SGD path), LinearRegressor]
+  consumers: [fit_linear (SGD path), LinearRegressor]
   notes: "v0.9.245: extracted from cadw.ml.linear into cadw.ops.linalg."
   ooc_usage: "Single-pass reduce(CenterReduceOp) with O(d) bounded state."
 
