@@ -478,3 +478,65 @@ class HistogramOp(ReduceOp):
 
     def state_nbytes(self, state: State) -> int:
         return self.bins * 8
+
+# v0.9.242: moved from cadw.scalers._NumericStatsOp (was private-in-model)
+class NumericStatsOp(ReduceOp):
+    """Per-column Welford + min/max in one pass. State = 5 × d.
+
+    Consumers: StandardScaler, MinMaxScaler, MaxAbsScaler.
+    Compat: cadw.scalers._NumericStatsOp = NumericStatsOp (alias).
+    """
+    def __init__(self, columns):
+        self.columns = list(columns)
+        self.d = len(columns)
+    def init(self):
+        import numpy as _np
+        return (
+            _np.zeros(self.d, dtype=_np.int64),
+            _np.zeros(self.d, dtype=_np.float64),
+            _np.zeros(self.d, dtype=_np.float64),
+            _np.full(self.d, _np.inf, dtype=_np.float64),
+            _np.full(self.d, -_np.inf, dtype=_np.float64),
+        )
+    def update(self, state, batch):
+        import numpy as _np, pyarrow as _pa, pyarrow.compute as _pc
+        n, mean, M2, mn, mx = state
+        for j, col in enumerate(self.columns):
+            arr = _pc.cast(batch.column(col), _pa.float64())
+            x = arr.to_numpy(zero_copy_only=False).astype(_np.float64)
+            x = x[~_np.isnan(x)]
+            if x.size == 0: continue
+            n_b = int(x.size); m_b = float(x.mean())
+            M2_b = float(((x - m_b) ** 2).sum())
+            n_a = int(n[j])
+            if n_a == 0:
+                n[j], mean[j], M2[j] = n_b, m_b, M2_b
+            else:
+                delta = m_b - float(mean[j]); nt = n_a + n_b
+                mean[j] = mean[j] + delta * n_b / nt
+                M2[j] = M2[j] + M2_b + delta * delta * n_a * n_b / nt
+                n[j] = nt
+            mn[j] = min(float(mn[j]), float(x.min()))
+            mx[j] = max(float(mx[j]), float(x.max()))
+        return state
+    def merge(self, a, b):
+        import numpy as _np
+        n_a, mean_a, M2_a, mn_a, mx_a = a
+        n_b, mean_b, M2_b, mn_b, mx_b = b
+        n = n_a + n_b
+        mean = mean_a.copy(); M2 = M2_a.copy()
+        for j in range(self.d):
+            if n_a[j] == 0: mean[j], M2[j] = mean_b[j], M2_b[j]
+            elif n_b[j] == 0: pass
+            else:
+                delta = mean_b[j] - mean_a[j]
+                mean[j] = mean_a[j] + delta * n_b[j] / n[j]
+                M2[j] = M2_a[j] + M2_b[j] + delta * delta * n_a[j] * n_b[j] / n[j]
+        return (n, mean, M2, _np.minimum(mn_a, mn_b), _np.maximum(mx_a, mx_b))
+    def state_nbytes(self, state):
+        return sum(int(x.nbytes) for x in state)
+    def estimate_state_nbytes(self):
+        return 5 * 8 * self.d
+    def finalize(self, state):
+        n, mean, M2, mn, mx = state
+        return {"n": n, "mean": mean, "M2": M2, "min": mn, "max": mx}

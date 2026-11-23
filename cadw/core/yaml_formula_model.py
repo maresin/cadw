@@ -44,6 +44,8 @@ class YamlFormulaModel(OpMemoryModel):
         self._formula = card.get("ram_formula")
         if not self._formula:
             raise ValueError(f"YamlFormulaModel({op_name}): no ram_formula")
+        # v0.9.242: optional explicit state formula (overrides ram@batch=0).
+        self._state_formula = card.get("state_formula") or None
 
     # Reserved env keys — auto-injected, dc.extras must not override
     _RESERVED = frozenset({
@@ -82,6 +84,18 @@ class YamlFormulaModel(OpMemoryModel):
         env.update({"max": max, "min": min, "abs": abs})
         env.update(extra)
         return int(me._safe_eval(self._formula, env))
+
+    def _eval_state(self, dc: DataChars, **extra) -> int:
+        """v0.9.242: evaluate state_formula if present, else ram@batch=0."""
+        if self._state_formula:
+            from cadw.ml import _memory_estimate as me
+            env = self._env(dc)
+            env["batch"] = 0
+            env.update(me._load_constants())
+            env.update({"max": max, "min": min, "abs": abs})
+            env.update(extra)
+            return int(me._safe_eval(self._state_formula, env))
+        return self._eval(dc, batch=0, **extra)
 
     def estimate(self, params: Params, dc: DataChars) -> int:
         if isinstance(params, BatchParams):
@@ -174,7 +188,15 @@ def _init_registry() -> None:
         if impl.get("status") != "verified":
             continue
         fn = card.get("cadw_function") or op_key
+        # v0.9.242: on collision, prefer card with state_formula (more specific).
         if fn in seen:
+            existing = _REGISTRY.get(fn)
+            if existing is not None and existing._state_formula is None \
+                    and card.get("state_formula"):
+                try:
+                    _REGISTRY[fn] = YamlFormulaModel(fn, card)
+                except Exception as exc:
+                    logger.debug("YamlFormulaModel replace %r: %s", fn, exc)
             continue
         seen.add(fn)
         try:
@@ -282,4 +304,4 @@ def estimate_card_state_bytes(op_name: str, dc_or_df, *,
         dc_eff = replace(dc_eff, schema={f"c{i}": "float64" for i in range(int(d_override))})
     kw = {"external_sort_buffer": 0}
     kw.update(extra)
-    return int(m._eval(dc_eff, batch=0, **kw))
+    return int(m._eval_state(dc_eff, **kw))

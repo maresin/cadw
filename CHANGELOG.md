@@ -1,5 +1,86 @@
 ## [Unreleased]
 
+## [0.9.251] — 2026-11-23 (audit-fix: state_bytes, YAML formulas, OHE drop_first)
+
+**Session summary:** audit трех образцов (StandardScaler, LinearRegressor,
+OneHotEncoder) выявил 10 findings. Все P0/P1 закрыты. P2 (reservoir
+consumers) закрыт. P3 (unique_column_stream extraction) — defer.
+
+### Measured (audit_measure.py)
+- state_bytes() underestimated by 8–12× (dict[str,float] overhead
+  vs 8*d formula). StandardScaler d=10: reported 160 / actual 1884.
+- tracemalloc fit-peak 33 782 B << card ram 80 912 B (batch streaming OK).
+
+### Fixed — state_bytes honest
+- cadw/scalers.py: _state_bytes_recursive() + recursive state_bytes()
+  for all 4 scalers (StandardScaler, MinMaxScaler, MaxAbsScaler,
+  RobustScaler).
+- cadw/ml/linear.py: _model_state_bytes() for LinearRegressor.
+  coef_ (nbytes) + feature_names_ (list) + target_col_ + dataclass.
+
+### Added — YAML state_formula (source of truth)
+- cadw/core/yaml_formula_model.py: YamlFormulaModel._state_formula;
+  _eval_state() prefers state_formula over ram@batch=0.
+- cadw/core/yaml_formula_model.py: estimate_card_state_bytes()
+  calls _eval_state().
+- cadw/ml/_memory_estimate.py: _load_cards prefers card with
+  state_formula on collision (was: setdefault -> first wins by
+  sorted glob, A_classification shadowed L_regression for fit_linear).
+- docs/ml_tools/S_scalers.yaml: state_formula for all 4 scalers
+  (2*d*200+512 / 4*d*200+1024 / 1*d*200+256 / 2*d*200+512).
+- docs/ml_tools/L_regression.yaml: new file with LinearRegressor
+  card (name: fit_linear) + state_formula: 100*d+512.
+
+### Fixed — solver routing
+- cadw/ml/linear.py::_resolve_solver: removed d<=1000 shortcut.
+  Budget check applies to all d (d=1000 needs ~24 MB; tiny budgets
+  now correctly route to sgd).
+
+### Changed — primitive extraction
+- cadw/ops/reduce.py: NumericStatsOp (moved from
+  cadw.scalers._NumericStatsOp; alias preserved).
+- cadw/ops/linalg.py: XTXOp, CenterReduceOp (moved from
+  cadw.ml.linear; aliases preserved).
+- docs/ml_tools/PRIMITIVES.yaml: registered _numeric_stats, xtx,
+  _center_reduce.
+
+### Fixed — OneHotEncoder
+- cadw/ml/one_hot_encoder.py: drop_first=True semantic — dropped
+  category = reference level (all-zeros), NOT unknown. Was: dropped
+  value fell into __unknown column (sklearn parity violation).
+- cadw/ml/one_hot_encoder.py: transform_batches yields
+  names=self.feature_names_ (was: oh0..ohN — fragile positional).
+- cadw/ml/one_hot_encoder.py: dropped_categories_ field on
+  OneHotEncoderModel; persisted via to_dict/from_dict;
+  counted in state_bytes().
+
+### Fixed — primitive cards
+- docs/ml_tools/PRIMITIVES.yaml: reservoir_sample.consumers —
+  removed OneHotEncoder (uses external_sort), added DescribeOp.
+
+### Tests
+- tests/test_v0242_state_bytes_honest.py: state_bytes within
+  0.9–1.1× of actual (was 1/12×).
+- tests/test_v0242_one_hot_drop_first.py: reference-level all-zeros,
+  feature_names_ in batch schema, to_dict roundtrip.
+- tests/test_v0242_primitives_registry.py: _numeric_stats, xtx,
+  _center_reduce registered; LinearRegressor card; no d<=1000
+  shortcut.
+- 35 passed (fast).
+
+### Deferred (P3)
+- unique_column_stream extraction from _collect_unique_column
+  (ops/dedup.py) — architectural, after Core/mixins.
+- state_bytes() vs metadata_bytes() semantic split — Core/mixins.
+
+### Known minor
+- A_classification.yaml has Ridge entry with cadw_function: fit_linear
+  (duplicate of L_regression LinearRegressor); loader now prefers
+  state_formula-aware card, but A_classification Ridge is stale
+  (ram_formula lacks 512 header). Cleanup: merge into single card
+  in v0.9.243.
+
+
 ## — 2026-11-22 (Full Model OOC Audit, YAML Formula Wiring & Shared Leaf Primitives)
 
 **Session summary:** End-to-end code & YAML card audit across all model families (`cadw/ml/*.py`, `cadw/ts/*.py`, `cadw/scalers.py`), elimination of hardcoded `estimate_state_bytes` formulas in favor of YAML `ram_formula`, and extraction of shared batch/numeric/metric primitives into `cadw/ops/`.

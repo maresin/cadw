@@ -1,0 +1,35 @@
+# L — Regression models.
+section: L
+name: Regression
+subtypes:
+- id: L1
+  name: Linear regression
+  description: OLS / Ridge / Lasso / ElasticNet via Reduce + solve/CD.
+  models:
+  - name: fit_linear
+    display_name: LinearRegressor
+    tier: baseline
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    cadw_function: fit_linear
+    cadw_module: cadw.ml.linear
+    purpose: >
+      OLS / Ridge / Lasso / ElasticNet. Closed-form (XTXOp Reduce + solve)
+      for solver='closed' (default when fits budget); SGD (CenterReduceOp
+      + sgd_streaming) for solver='sgd'.
+    ram_formula: "batch * row_size + d*d*f64 + 2*d*f64 + 512"
+    min_ram_formula: "row_size + d*d*f64 + 2*d*f64 + 512"
+    state_formula: "100 * d + 512"
+    state_formula_notes: >
+      v0.9.242 measured: coef_ (8*d) + feature_names_ (~60*d) + dataclass
+      overhead (~128). Conservative 100*d covers typical short names.
+    bounded_state_dims: {d: 2}
+    bounded_state: true
+    n_scalability: full
+    primitive_reuse: [reduce, xtx, _center_reduce, sgd_streaming]
+    notes: >
+      Solver routing in _resolve_solver: est_closed > 0.5*available_bytes
+      -> sgd. penalty='l1'/'elasticnet' -> coordinate descent (closed only).
+      alpha raw (not sklearn alpha/n).

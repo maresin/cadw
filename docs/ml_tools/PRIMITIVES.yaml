@@ -84,8 +84,8 @@ primitives:
   notes: "Algorithm R; state = k_samples * d, independent of n."
 
 - name: _numeric_stats
-  cadw_function: cadw.scalers._NumericStatsOp
-  module: cadw.scalers
+  cadw_function: cadw.ops.reduce.NumericStatsOp
+  module: cadw.ops.reduce
   layer: batch
   status: verified
   bounded_state: true

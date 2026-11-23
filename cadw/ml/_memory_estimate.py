@@ -65,13 +65,22 @@ def _load_cards() -> dict[str, dict]:
                     continue
                 fn = card.get("cadw_function")
                 mod = card.get("cadw_module")
+                # v0.9.242: on collision, prefer card with state_formula
+                # (more specific than generic per-family formula).
+                def _put(key: str, new_card: dict) -> None:
+                    existing = index.get(key)
+                    if existing is None:
+                        index[key] = new_card
+                    elif (not existing.get("state_formula")
+                          and new_card.get("state_formula")):
+                        index[key] = new_card
                 if fn:
-                    index.setdefault(fn, card)
+                    _put(fn, card)
                 if mod and fn:
-                    index.setdefault(f"{mod}::{fn}", card)
+                    _put(f"{mod}::{fn}", card)
                 name = card.get("name")
                 if name:
-                    index.setdefault(name, card)
+                    _put(name, card)
     return index
 
 
