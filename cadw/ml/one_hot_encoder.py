@@ -29,41 +29,20 @@ from cadw.ops.sort import external_sort, read_sorted
 _HEADER_BYTES = 256
 
 
-def _estimate_category_bytes(v) -> int:
-    """Conservative per-category bytes (numpy pointer + Python object)."""
-    return 8 + _sys.getsizeof(v)
+# v0.9.254: _collect_unique_column + _estimate_category_bytes moved to
+# cadw.ops.dedup.unique_column_stream / estimate_category_bytes.
+from cadw.ops.dedup import (  # noqa: E402
+    estimate_category_bytes as _estimate_category_bytes,
+    unique_column_stream,
+)
 
 
-def _collect_unique_column(
-    df,
-    col: str,
-    mg: MemoryGuard,
-    spill_dir: Path,
-    *,
-    batch_size: Optional[int] = None,
-) -> np.ndarray:
-    """External sort by col, stream unique categories (O(1) RAM to spill)."""
-    sorted_path = external_sort(
+def _collect_unique_column(df, col, mg, spill_dir, *, batch_size=None):
+    """Backward-compat wrapper around ops.dedup.unique_column_stream."""
+    return unique_column_stream(
         df._iter_filtered_batches(batch_size=batch_size),
-        key_columns=[col], value_columns=[col],
-        memory_guard=mg, spill_dir=spill_dir, log=False,
+        col, memory_guard=mg, spill_dir=spill_dir, batch_size=batch_size,
     )
-    uniques = []
-    last = object()
-    cumulative_bytes = 0
-    for rb in read_sorted(sorted_path, columns=[col]):
-        arr = rb.column(col).to_pylist()
-        for v in arr:
-            if v != last:
-                # G2/G5: guard before list append (unbounded vocab)
-                cumulative_bytes += _estimate_category_bytes(v)
-                mg.check_state(cumulative_bytes + 8 * len(uniques),
-                               name="one_hot_encoder.vocab")
-                uniques.append(v)
-                last = v
-    if not uniques:
-        return np.empty(0, dtype=object)
-    return np.asarray(uniques, dtype=object)
 
 
 @dataclass
@@ -305,7 +284,8 @@ class OneHotEncoder(Transformer):
             d = len(self._model.categories_)
         else:
             pre = getattr(self, "_pre_fit_categories", None)
-            d = len(self._cols) if self._cols is not None else len(dc.schema)
+            d = (len(self._categorical_cols)
+                 if self._categorical_cols is not None else len(dc.schema))
             n_cats = sum(len(v) for v in pre.values()) if pre is not None else 10 * d
         return estimate_card_state_bytes(
             "fit_one_hot_encoder", dc, d_override=d,

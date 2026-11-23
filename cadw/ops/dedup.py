@@ -314,3 +314,64 @@ def drop_duplicates(
     # v0.9.95 (BREAKING): unified CadwDataFrame return.
     from cadw.dataframe import CadwDataFrame
     return CadwDataFrame.from_producer_result(raw, memory_guard=memory_guard)
+
+
+# ====================================================================
+# v0.9.254: unique_column_stream — extracted from cadw.ml.one_hot_encoder
+# _collect_unique_column (was private-in-model). Sort + streaming unique.
+# ====================================================================
+
+import sys as _sys
+
+
+def estimate_category_bytes(v) -> int:
+    """Conservative per-category bytes (numpy pointer + Python object)."""
+    return 8 + _sys.getsizeof(v)
+
+
+def unique_column_stream(
+    batch_iter,
+    column: str,
+    *,
+    memory_guard,
+    spill_dir,
+    batch_size=None,
+):
+    """Unique values of a single column via external_sort + streaming scan.
+
+    O(1) RAM beyond spill; guard-checks cumulative vocab size per append.
+
+    Args:
+        batch_iter: Iterable[pa.RecordBatch] input batches.
+        column: column name to extract uniques from.
+        memory_guard: MemoryGuard for check_state.
+        spill_dir: Path/str for external_sort scratch.
+        batch_size: optional per-batch size (passed by caller's iterator).
+
+    Returns:
+        np.ndarray(object) of sorted unique values (external_sort order).
+    """
+    import numpy as np
+    from cadw.ops.sort import external_sort, read_sorted
+
+    sorted_path = external_sort(
+        batch_iter,
+        key_columns=[column], value_columns=[column],
+        memory_guard=memory_guard, spill_dir=spill_dir, log=False,
+    )
+    uniques = []
+    last = object()
+    cumulative_bytes = 0
+    for rb in read_sorted(sorted_path, columns=[column]):
+        arr = rb.column(column).to_pylist()
+        for v in arr:
+            if v != last:
+                cumulative_bytes += estimate_category_bytes(v)
+                memory_guard.check_state(
+                    cumulative_bytes + 8 * len(uniques),
+                    name="unique_column_stream.vocab")
+                uniques.append(v)
+                last = v
+    if not uniques:
+        return np.empty(0, dtype=object)
+    return np.asarray(uniques, dtype=object)

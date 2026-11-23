@@ -1,5 +1,21 @@
 ## [Unreleased]
 
+## [0.9.254] — 2026-11-23 (extract unique_column_stream from OHE; fix _cols)
+
+- cadw/ops/dedup.py: new public unique_column_stream(batch_iter,
+  column, *, memory_guard, spill_dir, batch_size=None) and
+  estimate_category_bytes(v). Extracted from
+  cadw.ml.one_hot_encoder._collect_unique_column and
+  _estimate_category_bytes (private-in-model before). Sort + streaming
+  unique scan, guard-checks cumulative vocab per append.
+- cadw/ml/one_hot_encoder.py: _collect_unique_column is now a thin
+  wrapper over dedup.unique_column_stream; _estimate_category_bytes is
+  an alias. Bug fix: estimate_state_bytes used self._cols (never set)
+  -> AttributeError in pipeline plan (compile path). Replaced with
+  self._categorical_cols.
+
+99 passed, 1 skipped.
+
 ## [0.9.253] — 2026-11-23 (Ridge cleanup: merge into L_regression.fit_linear)
 
 - docs/ml_tools/L_regression.yaml: fit_linear card enriched with Ridge's
