@@ -1,5 +1,34 @@
 ## [Unreleased]
 
+## [0.9.255] — 2026-11-24 (ElementwiseOp + architecture docs + plan)
+
+### Added
+- cadw/steps/elementwise.py: ElementwiseOp(StatelessTransformer) —
+  wrap arrow-native or numpy elementwise fn as a pipeline step.
+  Built-in registry: abs, exp, log, log1p, negate, relu, sigmoid,
+  sign, sqrt, square, tanh. register_elementwise (arrow-native) /
+  register_elementwise_numpy (numpy) / list_elementwise.
+- docs/decisions/03_3_architecture.md: three legitimate step
+  styles (A inline, C adapter over public numeric core, B-stateless
+  FrameMethod/ElementwiseOp, B-stateful future). Explicit: no
+  double inheritance, no metadata_bytes split, no numeric core
+  inlining.
+- docs/decisions/03_4_implementation_plan.md: per-model task
+  template (Pattern C), builtins types, commit cadence, checklist
+  for junior AI assistants.
+- tests/test_elementwise_op.py: 6 tests (registry, custom,
+  sigmoid, out_col, roundtrip, stateless).
+
+### Why
+Model wrappers (LinearRegressor, OneHotEncoder) verified via grep
+as legitimate Pattern C adapters over public fit_X + XModel APIs
+(30+ external uses each in df.fit_X, ModelStep, serialization,
+tests). No inlining.
+
+Preconditions verified: Step/Transformer/Model + Stateless/Stateful
+exist; arrow-native pc.* for log/exp/sqrt/etc; sigmoid/tanh via
+numpy wrapper.
+
 ## [0.9.254] — 2026-11-23 (extract unique_column_stream from OHE; fix _cols)
 
 - cadw/ops/dedup.py: new public unique_column_stream(batch_iter,
