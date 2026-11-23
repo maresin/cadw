@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+## [0.9.252] — 2026-11-23 (fix pre-existing 4 test collection errors)
+
+- cadw/core/yaml_formula_model.py::_env: inject bounded_state_dims keys
+  (default 1) into formula env. Fixes KeyError for fit_kernel_density
+  (n_centers), fit_nmf (vocab_size), fit_pairwise_logistic
+  (max_query_size) — cards declared dims in bounded_state_dims but env
+  never saw them.
+- cadw/ml/quantile_linear.py:180: estimate_card_state_bytes key
+  "fit_quantile_linear" -> "fit_linear_quantile" (matches card
+  cadw_function in A_classification.yaml).
+
 ## [0.9.251] — 2026-11-23 (audit-fix: state_bytes, YAML formulas, OHE drop_first)
 
 **Session summary:** audit трех образцов (StandardScaler, LinearRegressor,

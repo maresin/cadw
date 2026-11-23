@@ -74,6 +74,12 @@ class YamlFormulaModel(OpMemoryModel):
             for k, v in dc.extras.items():
                 if k not in self._RESERVED:
                     env[k] = v
+        # v0.9.252: declared bounded_state_dims -> default 1 (min viable).
+        # Card declares which extra dims formula references (e.g. n_centers,
+        # vocab_size, max_query_size); estimate at batch=0 = min state.
+        for k in (self._card.get("bounded_state_dims") or {}):
+            if k not in env:
+                env[k] = 1
         return env
 
     def _eval(self, dc: DataChars, batch: int, **extra) -> int:
