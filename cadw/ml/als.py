@@ -18,6 +18,7 @@ import pyarrow as pa
 from cadw.core.memory_guard import MemoryGuard
 from cadw.ml._logging import log_fit
 from cadw.ops.sort import external_sort, read_sorted
+from cadw.steps.base import Model
 
 
 def _iter_user_groups(path, cols):
@@ -43,7 +44,8 @@ def _iter_user_groups(path, cols):
 class ALSModel:
     """Implicit-feedback ALS factors."""
 
-    def __init__(self, user_factors, item_factors, user_index, item_index, params):
+    def __init__(self, user_factors, item_factors, user_index, item_index, params,
+                 user_col: str = "u", item_col: str = "i"):
         self.user_factors_ = np.asarray(user_factors, dtype=np.float64)
         self.item_factors_ = np.asarray(item_factors, dtype=np.float64)
         self.user_index_ = list(user_index)
@@ -51,6 +53,8 @@ class ALSModel:
         self._u_pos = {u: i for i, u in enumerate(self.user_index_)}
         self._i_pos = {v: i for i, v in enumerate(self.item_index_)}
         self.params_ = dict(params)
+        self.user_col_ = user_col
+        self.item_col_ = item_col
         self.fitted_ = True
 
     def state_nbytes(self):
@@ -75,9 +79,30 @@ class ALSModel:
         )
 
     def to_dict(self):
-        return {"params": self.params_, "n_users": len(self.user_index_),
-                "n_items": len(self.item_index_),
-                "k": int(self.user_factors_.shape[1])}
+        return {
+            "params": self.params_,
+            "n_users": len(self.user_index_),
+            "n_items": len(self.item_index_),
+            "k": int(self.user_factors_.shape[1]),
+            "user_col": self.user_col_,
+            "item_col": self.item_col_,
+            "user_index": list(self.user_index_),
+            "item_index": list(self.item_index_),
+            "user_factors": self.user_factors_.tolist(),
+            "item_factors": self.item_factors_.tolist(),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ALSModel":
+        return cls(
+            user_factors=np.asarray(d["user_factors"], dtype=np.float64),
+            item_factors=np.asarray(d["item_factors"], dtype=np.float64),
+            user_index=d["user_index"],
+            item_index=d["item_index"],
+            params=d.get("params", {}),
+            user_col=d.get("user_col", "u"),
+            item_col=d.get("item_col", "i"),
+        )
 
     def scores(self, user, items=None):
         """Score items for a user.
@@ -115,6 +140,83 @@ class ALSModel:
                     sc[p] = -np.inf
         order = np.argsort(-sc)[: int(n)]
         return [(self.item_index_[j], float(sc[j])) for j in order]
+
+    def predict(self, X, *, user_col: Optional[str] = None, item_col: Optional[str] = None,
+                output_col: str = "score_pred"):
+        """Predict interaction scores.
+
+        - np.ndarray (n, 2) of (user_id, item_id) -> np.ndarray (n,) float64
+        - CadwDataFrame -> CadwDataFrame with added `{output_col}` (float64)
+        """
+        if isinstance(X, np.ndarray):
+            if X.ndim == 1:
+                X = X.reshape(1, -1)
+            if X.shape[1] != 2:
+                raise ValueError(
+                    f"ALSModel.predict: expected 2 columns (user, item), got {X.shape[1]}"
+                )
+            out = np.full(X.shape[0], -np.inf, dtype=np.float64)
+            for idx in range(X.shape[0]):
+                ui = self._u_pos.get(X[idx, 0])
+                ii = self._i_pos.get(X[idx, 1])
+                if ui is not None and ii is not None:
+                    out[idx] = float(self.user_factors_[ui] @ self.item_factors_[ii])
+            return out
+
+        from cadw.dataframe import CadwDataFrame
+        from cadw.dataset import Dataset
+
+        if not isinstance(X, CadwDataFrame):
+            raise TypeError(
+                f"ALSModel.predict: X must be np.ndarray or CadwDataFrame; got {type(X).__name__}"
+            )
+        u_col = user_col or self.user_col_
+        i_col = item_col or self.item_col_
+        for c in (u_col, i_col):
+            if c not in X.columns:
+                raise KeyError(f"ALSModel.predict: column {c!r} not in df")
+
+        orig_schema = X._dataset.schema
+        out_fields = [orig_schema.field(c) for c in X._columns]
+        out_fields.append(pa.field(output_col, pa.float64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        u_pos = self._u_pos
+        i_pos = self._i_pos
+        U_fac = self.user_factors_
+        I_fac = self.item_factors_
+
+        def _iter_pred():
+            for b in X._iter_filtered_batches():
+                u_list = b.column(u_col).to_pylist()
+                i_list = b.column(i_col).to_pylist()
+                n = len(u_list)
+                preds = np.full(n, -np.inf, dtype=np.float64)
+                hit_idx = []
+                hit_u = []
+                hit_i = []
+                for idx, (uv, iv) in enumerate(zip(u_list, i_list)):
+                    up = u_pos.get(uv)
+                    ip = i_pos.get(iv)
+                    if up is not None and ip is not None:
+                        hit_idx.append(idx)
+                        hit_u.append(up)
+                        hit_i.append(ip)
+                if hit_idx:
+                    dots = np.einsum("ij,ij->i", U_fac[hit_u], I_fac[hit_i])
+                    preds[hit_idx] = dots
+                arrays = [b.column(c) for c in X._columns]
+                arrays.append(pa.array(preds, type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), X._new_dataset_dir()
+        )
+        return CadwDataFrame(
+            new_ds,
+            memory_guard=X._memory_guard,
+            spill_dir=X._spill_dir,
+        )
 
 
 def _objective_streaming(df, X, Y, u_pos, i_pos, user_col, item_col,
@@ -164,7 +266,6 @@ def _solve_user(Yty, Y, items, weights, alpha, reg):
         A += (ci - 1.0) * np.outer(y, y)
         b += ci * y
     return np.linalg.solve(A, b)
-
 
 def fit_als(df, user_col, item_col, *, weight_col=None, n_factors=16,
             n_iter=10, reg=0.1, alpha=40.0, seed=0,
@@ -219,15 +320,7 @@ def fit_als(df, user_col, item_col, *, weight_col=None, n_factors=16,
     mg.check_state(estimate_card_state_bytes("fit_als", df, U=U, I=I, n_factors=n_factors), name="als.state")
     u_pos = {v: j for j, v in enumerate(u_vals.tolist())}
     i_pos = {v: j for j, v in enumerate(i_vals.tolist())}
-    # Note: sorted() vs np.unique produces same deterministic order
-    # for homogeneous types. u_vals dtype may differ (object vs int)
-    # — kept only for reverse lookup completeness; not used downstream
-    # except via u_pos/i_pos dicts (keyed by original Python value).
 
-    # Match implicit library exactly (als.py:145-147): uniform [0, 0.01).
-    # Earlier normal(scale=0.01) gives mixed signs → b = Σ(1+alpha)·y_i
-    # cancels near zero on iter 1 → |X| grows 250x over |Y| over 30 iters
-    # → poor NDCG. Uniform-positive matches implicit and converges fast.
     X = rng.uniform(0.0, 0.01, size=(U, n_factors))
     Y = rng.uniform(0.0, 0.01, size=(I, n_factors))
 
@@ -252,7 +345,6 @@ def fit_als(df, user_col, item_col, *, weight_col=None, n_factors=16,
     ipath = external_sort(_sorted_batches(False), ["u"], ["u", "i", "w"],
                           mg, spill + "/i", log=False)
 
-    prev = None
     for it in range(int(n_iter)):
         Yty = _gram(Y)
         for u, its, ws in _iter_user_groups(upath, ["u", "i", "w"]):
@@ -263,10 +355,142 @@ def fit_als(df, user_col, item_col, *, weight_col=None, n_factors=16,
         loss = _objective_streaming(
             df, X, Y, u_pos, i_pos, user_col, item_col,
             alpha, reg, mg,
-                                  batch_size=batch_size)
+            batch_size=batch_size)
         log_fit("als", iter_i=it + 1, iter_n=int(n_iter), loss=loss,
                 state_bytes=(U + I) * n_factors * 8)
-    model = ALSModel(X, Y, u_vals.tolist(), i_vals.tolist(),
-                     {"n_factors": n_factors, "n_iter": n_iter, "reg": reg,
-                      "alpha": alpha, "seed": seed})
+    model = ALSModel(
+        X, Y, u_vals.tolist(), i_vals.tolist(),
+        {"n_factors": n_factors, "n_iter": n_iter, "reg": reg,
+         "alpha": alpha, "seed": seed},
+        user_col=user_col,
+        item_col=item_col,
+    )
     return model
+
+
+class ALS(Model):
+    """Implicit-feedback ALS collaborative filtering step.
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_als` and `ALSModel` for Pipeline and standalone Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_als"
+
+    def __init__(
+        self,
+        user_col: str,
+        item_col: str,
+        *,
+        weight_col: Optional[str] = None,
+        output_col: str = "score_pred",
+        **kwargs,
+    ) -> None:
+        self._user_col = user_col
+        self._item_col = item_col
+        self._weight_col = weight_col
+        self._output_col = str(output_col)
+        self._kwargs = dict(kwargs)
+        self._model: Optional[ALSModel] = None
+
+    @property
+    def model_(self) -> Optional[ALSModel]:
+        return self._model
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        w_col = self._weight_col if self._weight_col is not None else target
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        self._model = fit_als(
+            df,
+            self._user_col,
+            self._item_col,
+            weight_col=w_col,
+            memory_guard=mg,
+            **self._kwargs,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(
+            [self._user_col, self._item_col], df._columns, operation="predict"
+        )
+        return self._model.predict(
+            df,
+            user_col=self._user_col,
+            item_col=self._item_col,
+            output_col=self._output_col,
+        )
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to ALSModel.predict(np.ndarray)."""
+        self._ensure_ready_for("predict_numpy")
+        return self._model.predict(X)
+
+    def scores(self, user, items=None) -> np.ndarray:
+        self._ensure_ready_for("scores")
+        return self._model.scores(user, items=items)
+
+    def recommend(self, user, n: int = 10, exclude=None):
+        self._ensure_ready_for("recommend")
+        return self._model.recommend(user, n=n, exclude=exclude)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        n_factors = int(self._kwargs.get("n_factors", 16))
+        u_est = int(getattr(dc, "k_est", None) or max(1, min(int(dc.n_rows or 1), 100)))
+        i_est = u_est
+        return int(
+            estimate_card_state_bytes(
+                "fit_als", dc, U=u_est, I=i_est, n_factors=n_factors
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "user_col": self._user_col,
+            "item_col": self._item_col,
+            "weight_col": self._weight_col,
+            "output_col": self._output_col,
+            "kwargs": dict(self._kwargs),
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ALS":
+        step = cls(
+            user_col=d["user_col"],
+            item_col=d["item_col"],
+            weight_col=d.get("weight_col"),
+            output_col=d.get("output_col", "score_pred"),
+            **d.get("kwargs", {}),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = ALSModel.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+def _register_als():
+    """Register ALS with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(ALS.__name__, ALS)
+    except Exception:
+        pass
+
+
+_register_als()
