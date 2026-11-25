@@ -2040,3 +2040,513 @@ def compute_feature_importance(
         items = items[-top_k:]
     return dict(items)
 
+# ============================================================================
+# Pattern C Step wrappers (v0.9.243)
+# ============================================================================
+
+import base64 as _base64
+import pickle as _pickle
+from cadw.steps.base import Model as _BaseModel
+
+
+def _gbdt_model_to_payload(model) -> str:
+    return _base64.b64encode(_pickle.dumps(model)).decode("ascii")
+
+
+def _gbdt_model_from_payload(payload: str):
+    return _pickle.loads(_base64.b64decode(payload.encode("ascii")))
+
+
+class GBDTRegressorStep(_BaseModel):
+    """GBDT Regression step (L2 loss).
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_gbdt_regressor` and `GBDTRegressor` for Pipeline and Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_gbdt_regressor"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str]] = None,
+        y_col: Optional[str] = None,
+        *,
+        n_estimators: int = 100,
+        max_depth: int = 3,
+        learning_rate: float = 0.1,
+        bins: int = 32,
+        min_child_weight: float = 1.0,
+        reg_lambda: float = 1.0,
+        min_gain: float = 0.0,
+        batch_size: Optional[int] = None,
+    ) -> None:
+        if isinstance(X_cols, str):
+            X_cols = [X_cols]
+        self._X_cols: Optional[list[str]] = (
+            list(X_cols) if X_cols is not None else None
+        )
+        self._y_col: Optional[str] = y_col
+        self._n_estimators = int(n_estimators)
+        self._max_depth = int(max_depth)
+        self._learning_rate = float(learning_rate)
+        self._bins = int(bins)
+        self._min_child_weight = float(min_child_weight)
+        self._reg_lambda = float(reg_lambda)
+        self._min_gain = float(min_gain)
+        self._batch_size = batch_size
+        self._model: Optional[GBDTRegressor] = None
+
+    @property
+    def model_(self) -> Optional[GBDTRegressor]:
+        return self._model
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        y_c = self._y_col if self._y_col is not None else target
+        if y_c is None:
+            raise ValueError("GBDTRegressorStep: y_col (or target) is required")
+        if self._X_cols is not None:
+            return list(self._X_cols), y_c
+        cols = []
+        for c in df.columns:
+            if c == y_c:
+                continue
+            t = df._dataset.schema.field(c).type
+            if pa.types.is_integer(t) or pa.types.is_floating(t):
+                cols.append(c)
+        if not cols:
+            raise ValueError("GBDTRegressorStep: X_cols must be non-empty")
+        return cols, y_c
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._y_col = y_c
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        self._model = fit_gbdt_regressor(
+            df,
+            cols,
+            y_c,
+            n_estimators=self._n_estimators,
+            max_depth=self._max_depth,
+            learning_rate=self._learning_rate,
+            bins=self._bins,
+            min_child_weight=self._min_child_weight,
+            reg_lambda=self._reg_lambda,
+            min_gain=self._min_gain,
+            batch_size=self._batch_size,
+            memory_guard=mg,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(
+            self._X_cols, df._columns, operation="predict"
+        )
+        return self._model._predict_df(df)
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to GBDTRegressor.predict(np.ndarray)."""
+        self._ensure_ready_for("predict_numpy")
+        arr = np.asarray(X, dtype=np.float64)
+        return self._model._predict_np(arr)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 1)
+        return int(
+            estimate_card_state_bytes(
+                "fit_gbdt_regressor",
+                dc,
+                d_override=d,
+                n_estimators=self._n_estimators,
+                max_depth=self._max_depth,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "y_col": self._y_col,
+            "n_estimators": self._n_estimators,
+            "max_depth": self._max_depth,
+            "learning_rate": self._learning_rate,
+            "bins": self._bins,
+            "min_child_weight": self._min_child_weight,
+            "reg_lambda": self._reg_lambda,
+            "min_gain": self._min_gain,
+            "batch_size": self._batch_size,
+        }
+        if self._model is not None:
+            out["model_b64"] = _gbdt_model_to_payload(self._model)
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "GBDTRegressorStep":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            y_col=d.get("y_col"),
+            n_estimators=d.get("n_estimators", 100),
+            max_depth=d.get("max_depth", 3),
+            learning_rate=d.get("learning_rate", 0.1),
+            bins=d.get("bins", 32),
+            min_child_weight=d.get("min_child_weight", 1.0),
+            reg_lambda=d.get("reg_lambda", 1.0),
+            min_gain=d.get("min_gain", 0.0),
+            batch_size=d.get("batch_size"),
+        )
+        if d.get("model_b64") is not None:
+            step._model = _gbdt_model_from_payload(d["model_b64"])
+            step._fitted_ = True
+        return step
+
+class GBDTClassifierStep(_BaseModel):
+    """GBDT Binary Classification step (logloss).
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_gbdt_classifier` and `GBDTClassifier` for Pipeline and Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_gbdt_classifier"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str]] = None,
+        y_col: Optional[str] = None,
+        *,
+        n_estimators: int = 100,
+        max_depth: int = 3,
+        learning_rate: float = 0.1,
+        bins: int = 32,
+        min_child_weight: float = 1.0,
+        reg_lambda: float = 1.0,
+        min_gain: float = 0.0,
+        scale_pos_weight: float = 1.0,
+        threshold: float = 0.5,
+        batch_size: Optional[int] = None,
+    ) -> None:
+        if isinstance(X_cols, str):
+            X_cols = [X_cols]
+        self._X_cols: Optional[list[str]] = (
+            list(X_cols) if X_cols is not None else None
+        )
+        self._y_col: Optional[str] = y_col
+        self._n_estimators = int(n_estimators)
+        self._max_depth = int(max_depth)
+        self._learning_rate = float(learning_rate)
+        self._bins = int(bins)
+        self._min_child_weight = float(min_child_weight)
+        self._reg_lambda = float(reg_lambda)
+        self._min_gain = float(min_gain)
+        self._scale_pos_weight = float(scale_pos_weight)
+        self._threshold = float(threshold)
+        self._batch_size = batch_size
+        self._model = None
+
+    @property
+    def model_(self):
+        return self._model
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        y_c = self._y_col if self._y_col is not None else target
+        if y_c is None:
+            raise ValueError("GBDTClassifierStep: y_col (or target) is required")
+        if self._X_cols is not None:
+            return list(self._X_cols), y_c
+        cols = []
+        for c in df.columns:
+            if c == y_c:
+                continue
+            t = df._dataset.schema.field(c).type
+            if pa.types.is_integer(t) or pa.types.is_floating(t):
+                cols.append(c)
+        if not cols:
+            raise ValueError("GBDTClassifierStep: X_cols must be non-empty")
+        return cols, y_c
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._y_col = y_c
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        self._model = fit_gbdt_classifier(
+            df,
+            cols,
+            y_c,
+            n_estimators=self._n_estimators,
+            max_depth=self._max_depth,
+            learning_rate=self._learning_rate,
+            bins=self._bins,
+            min_child_weight=self._min_child_weight,
+            reg_lambda=self._reg_lambda,
+            min_gain=self._min_gain,
+            scale_pos_weight=self._scale_pos_weight,
+            batch_size=self._batch_size,
+            memory_guard=mg,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(
+            self._X_cols, df._columns, operation="predict"
+        )
+        if isinstance(self._model, GBDTClassifier):
+            return self._model._predict_df(
+                df, proba_only=False, threshold=self._threshold
+            )
+        return self._model._predict_df(df, proba_only=False)
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to GBDTClassifier.predict(np.ndarray)."""
+        self._ensure_ready_for("predict_numpy")
+        arr = np.asarray(X, dtype=np.float64)
+        if isinstance(self._model, GBDTClassifier):
+            return self._model.predict(arr, threshold=self._threshold)
+        return self._model.predict(arr)
+
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to GBDTClassifier.predict_proba(np.ndarray)."""
+        self._ensure_ready_for("predict_proba_numpy")
+        arr = np.asarray(X, dtype=np.float64)
+        return self._model.predict_proba(arr)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 1)
+        return int(
+            estimate_card_state_bytes(
+                "fit_gbdt_classifier",
+                dc,
+                d_override=d,
+                n_estimators=self._n_estimators,
+                max_depth=self._max_depth,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "y_col": self._y_col,
+            "n_estimators": self._n_estimators,
+            "max_depth": self._max_depth,
+            "learning_rate": self._learning_rate,
+            "bins": self._bins,
+            "min_child_weight": self._min_child_weight,
+            "reg_lambda": self._reg_lambda,
+            "min_gain": self._min_gain,
+            "scale_pos_weight": self._scale_pos_weight,
+            "threshold": self._threshold,
+            "batch_size": self._batch_size,
+        }
+        if self._model is not None:
+            out["model_b64"] = _gbdt_model_to_payload(self._model)
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "GBDTClassifierStep":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            y_col=d.get("y_col"),
+            n_estimators=d.get("n_estimators", 100),
+            max_depth=d.get("max_depth", 3),
+            learning_rate=d.get("learning_rate", 0.1),
+            bins=d.get("bins", 32),
+            min_child_weight=d.get("min_child_weight", 1.0),
+            reg_lambda=d.get("reg_lambda", 1.0),
+            min_gain=d.get("min_gain", 0.0),
+            scale_pos_weight=d.get("scale_pos_weight", 1.0),
+            threshold=d.get("threshold", 0.5),
+            batch_size=d.get("batch_size"),
+        )
+        if d.get("model_b64") is not None:
+            step._model = _gbdt_model_from_payload(d["model_b64"])
+            step._fitted_ = True
+        return step
+
+class GBDTMulticlassStep(_BaseModel):
+    """GBDT Multiclass Classification step (softmax loss).
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_gbdt_multiclass` and `GBDTMulticlassClassifier`.
+    """
+    is_barrier = True
+    cadw_function = "fit_gbdt_multiclass"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str]] = None,
+        y_col: Optional[str] = None,
+        *,
+        n_estimators: int = 100,
+        max_depth: int = 3,
+        learning_rate: float = 0.1,
+        bins: int = 32,
+        min_child_weight: float = 1.0,
+        reg_lambda: float = 1.0,
+        min_gain: float = 0.0,
+        n_classes: int = 3,
+    ) -> None:
+        if isinstance(X_cols, str):
+            X_cols = [X_cols]
+        self._X_cols: Optional[list[str]] = (
+            list(X_cols) if X_cols is not None else None
+        )
+        self._y_col: Optional[str] = y_col
+        self._n_estimators = int(n_estimators)
+        self._max_depth = int(max_depth)
+        self._learning_rate = float(learning_rate)
+        self._bins = int(bins)
+        self._min_child_weight = float(min_child_weight)
+        self._reg_lambda = float(reg_lambda)
+        self._min_gain = float(min_gain)
+        self._n_classes = int(n_classes)
+        self._model: Optional[GBDTMulticlassClassifier] = None
+
+    @property
+    def model_(self) -> Optional[GBDTMulticlassClassifier]:
+        return self._model
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        y_c = self._y_col if self._y_col is not None else target
+        if y_c is None:
+            raise ValueError("GBDTMulticlassStep: y_col (or target) is required")
+        if self._X_cols is not None:
+            return list(self._X_cols), y_c
+        cols = []
+        for c in df.columns:
+            if c == y_c:
+                continue
+            t = df._dataset.schema.field(c).type
+            if pa.types.is_integer(t) or pa.types.is_floating(t):
+                cols.append(c)
+        if not cols:
+            raise ValueError("GBDTMulticlassStep: X_cols must be non-empty")
+        return cols, y_c
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._y_col = y_c
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        self._model = fit_gbdt_multiclass(
+            df,
+            cols,
+            y_c,
+            n_estimators=self._n_estimators,
+            max_depth=self._max_depth,
+            learning_rate=self._learning_rate,
+            bins=self._bins,
+            min_child_weight=self._min_child_weight,
+            reg_lambda=self._reg_lambda,
+            min_gain=self._min_gain,
+            memory_guard=mg,
+        )
+        self._n_classes = int(self._model.n_classes_)
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(
+            self._X_cols, df._columns, operation="predict"
+        )
+        return self._model._predict_df(df, proba_only=False)
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to GBDTMulticlassClassifier.predict(np.ndarray)."""
+        self._ensure_ready_for("predict_numpy")
+        arr = np.asarray(X, dtype=np.float64)
+        return self._model.predict(arr)
+
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to GBDTMulticlassClassifier.predict_proba(np.ndarray)."""
+        self._ensure_ready_for("predict_proba_numpy")
+        arr = np.asarray(X, dtype=np.float64)
+        return self._model.predict_proba(arr)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 1)
+        return int(
+            estimate_card_state_bytes(
+                "fit_gbdt_multiclass",
+                dc,
+                d_override=d,
+                n_estimators=self._n_estimators,
+                max_depth=self._max_depth,
+                n_classes=self._n_classes,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "y_col": self._y_col,
+            "n_estimators": self._n_estimators,
+            "max_depth": self._max_depth,
+            "learning_rate": self._learning_rate,
+            "bins": self._bins,
+            "min_child_weight": self._min_child_weight,
+            "reg_lambda": self._reg_lambda,
+            "min_gain": self._min_gain,
+            "n_classes": self._n_classes,
+        }
+        if self._model is not None:
+            out["model_b64"] = _gbdt_model_to_payload(self._model)
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "GBDTMulticlassStep":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            y_col=d.get("y_col"),
+            n_estimators=d.get("n_estimators", 100),
+            max_depth=d.get("max_depth", 3),
+            learning_rate=d.get("learning_rate", 0.1),
+            bins=d.get("bins", 32),
+            min_child_weight=d.get("min_child_weight", 1.0),
+            reg_lambda=d.get("reg_lambda", 1.0),
+            min_gain=d.get("min_gain", 0.0),
+            n_classes=d.get("n_classes", 3),
+        )
+        if d.get("model_b64") is not None:
+            step._model = _gbdt_model_from_payload(d["model_b64"])
+            step._fitted_ = True
+        return step
+
+
+def _register_gbdt():
+    """Register GBDT steps with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    for cls in (GBDTRegressorStep, GBDTClassifierStep, GBDTMulticlassStep):
+        try:
+            register_step_type(cls.__name__, cls)
+        except Exception:
+            pass
+
+
+_register_gbdt()
