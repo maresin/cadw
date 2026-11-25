@@ -21,9 +21,41 @@ test_no_bench_deps_in_core.py).
 """
 from __future__ import annotations
 
+import sys as _sys
 from dataclasses import dataclass
+from typing import Optional
 
 import numpy as np
+import pyarrow as pa
+
+from cadw.core.memory_guard import MemoryGuard, probe_limit_mb as _probe_memory_limit_mb
+from cadw.dataset import Dataset
+from cadw.ml._logging import log_fit
+from cadw.steps.base import Model
+
+
+def _state_bytes_recursive(obj, seen=None) -> int:
+    """Honest state_bytes for Python containers + numpy arrays."""
+    if seen is None:
+        seen = set()
+    if id(obj) in seen:
+        return 0
+    seen.add(id(obj))
+    if isinstance(obj, dict):
+        return (
+            _sys.getsizeof(obj)
+            + sum(
+                _sys.getsizeof(k) + _state_bytes_recursive(v, seen)
+                for k, v in obj.items()
+            )
+        )
+    if isinstance(obj, (list, tuple)):
+        return _sys.getsizeof(obj) + sum(
+            _state_bytes_recursive(v, seen) for v in obj
+        )
+    if isinstance(obj, np.ndarray):
+        return int(obj.nbytes)
+    return _sys.getsizeof(obj)
 
 
 @dataclass
@@ -36,11 +68,6 @@ class BinSegResult:
     n_bkps: int
     min_size: int
     contamination: float | None
-
-
-# v0.9.130 (DEC-054): _probe_memory_limit_mb -> 
-# cadw.core.memory_guard.probe_limit_mb (single source of truth).
-from cadw.core.memory_guard import probe_limit_mb as _probe_memory_limit_mb
 
 
 def _segment_cost(x: np.ndarray) -> float:
@@ -60,21 +87,6 @@ def _best_split_from_cs(
     v0.9.181: replaces per-call np.cumsum(x[lo:hi]) (O(hi-lo) alloc each
     call, cumulatively O(n*n_bkps) temporaries) with O(1)-per-query access
     on precomputed global prefix arrays.
-
-    Parameters
-    ----------
-    cs : np.ndarray, shape (n,)
-        Global prefix sums: cs[i] = sum(x[0:i+1]).
-    cs2 : np.ndarray, shape (n,)
-        Global prefix sums of squares: cs2[i] = sum(x[0:i+1]^2).
-    lo, hi : int
-        Segment boundaries: segment = x[lo:hi], 0 <= lo < hi <= n.
-    min_size : int
-        Minimum segment length.
-
-    Returns
-    -------
-    (split_index_global, gain) or (-1, 0.0) if no valid split.
     """
     n_seg = hi - lo
     if n_seg < 2 * min_size:
@@ -104,12 +116,7 @@ def _best_split_from_cs(
 
 
 def _best_split(x: np.ndarray, min_size: int) -> tuple[int, float]:
-    """Legacy wrapper (v0.9.181): returns local split index for x[0:n].
-
-    Kept for backward-compat with tests that call _best_split directly.
-    Internally uses _best_split_from_cs (single cumsum build per call —
-    acceptable for one-off utility calls, not in the fit loop).
-    """
+    """Legacy wrapper (v0.9.181): returns local split index for x[0:n]."""
     x = np.asarray(x, dtype=np.float64).ravel()
     n = len(x)
     if n < 2 * min_size:
@@ -119,8 +126,7 @@ def _best_split(x: np.ndarray, min_size: int) -> tuple[int, float]:
     gi, gain = _best_split_from_cs(cs, cs2, 0, n, min_size)
     if gi < 0:
         return -1, 0.0
-    return gi, gain  # gi is local index because lo=0
-
+    return gi, gain
 
 def fit_binseg(
     series: np.ndarray,
@@ -158,9 +164,6 @@ def fit_binseg(
     if min_size < 1:
         raise ValueError(f"min_size must be >= 1, got {min_size}")
 
-    # v0.9.181: explicit two-path guard. Peak = x + cs + cs2 + scores + labels
-    # = 5 * n * f64 (+ 512 header); decision_scores + labels materialized
-    # O(n) in RAM by design (streaming refactor v0.9.185+).
     est_bytes = 5 * n * 8 + 512
     if guard is not None:
         has_check_state = (
@@ -176,8 +179,6 @@ def fit_binseg(
                         f"BinSeg estimated {est_bytes} bytes > "
                         f"guard {limit_mb * 1024 * 1024:.0f} bytes")
 
-    # v0.9.181: global prefix arrays computed ONCE (previously _best_split
-    # recomputed np.cumsum(x[lo:hi]) per segment per iteration).
     cs = np.cumsum(x)
     cs2 = np.cumsum(x * x)
 
@@ -228,3 +229,233 @@ def fit_binseg(
         contamination=contamination,
     )
 
+
+class BinarySegmentation(Model):
+    """Binary Segmentation change-point detection step (Pattern A — inline).
+
+    - fit(df, target=None) -> self: detects top-down L2 change-points on
+      `value_col` (or `target` if `value_col` is None) and stores
+      changepoints_, segments_, and threshold_.
+    - predict(df) -> CadwDataFrame: detects change-points on df's series and
+      appends `{score_col}` (float64) and `{label_col}` (int64).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_binseg"
+
+    __slots__ = (
+        "_value_col",
+        "_n_bkps",
+        "_min_size",
+        "_contamination",
+        "_batch_size",
+        "_score_col",
+        "_label_col",
+        "_changepoints",
+        "_segments",
+        "_threshold",
+    )
+
+    def __init__(
+        self,
+        value_col: Optional[str] = None,
+        *,
+        n_bkps: int = 3,
+        min_size: int = 20,
+        contamination: Optional[float] = None,
+        batch_size: Optional[int] = None,
+        score_col: str = "changepoint_score",
+        label_col: str = "changepoint_label",
+    ) -> None:
+        if int(n_bkps) < 1:
+            raise ValueError(f"BinarySegmentation: n_bkps must be >= 1, got {n_bkps}")
+        if int(min_size) < 1:
+            raise ValueError(f"BinarySegmentation: min_size must be >= 1, got {min_size}")
+        self._value_col: Optional[str] = value_col
+        self._n_bkps = int(n_bkps)
+        self._min_size = int(min_size)
+        self._contamination: Optional[float] = (
+            float(contamination) if contamination is not None else None
+        )
+        self._batch_size = batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+
+        self._changepoints: Optional[np.ndarray] = None
+        self._segments: list[tuple[int, int]] = []
+        self._threshold: float = 0.5
+
+    @property
+    def changepoints_(self) -> Optional[np.ndarray]:
+        return self._changepoints
+
+    @property
+    def segments_(self) -> list[tuple[int, int]]:
+        return list(self._segments)
+
+    @property
+    def threshold_(self) -> float:
+        return self._threshold
+
+    def _resolve_col(self, df, target=None) -> str:
+        col = self._value_col if self._value_col is not None else target
+        if col is None:
+            raise ValueError("BinarySegmentation: value_col (or target) is required")
+        if col not in df._columns:
+            raise KeyError(f"BinarySegmentation: column {col!r} not in {df._columns}")
+        return col
+
+    def _read_series(self, df, col: str, mg=None) -> np.ndarray:
+        parts = []
+        for b in df._iter_filtered_batches(batch_size=self._batch_size):
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="binseg.batch", extra_factor=2.0)
+            arr = (
+                b.column(col)
+                .cast(pa.float64(), safe=False)
+                .to_numpy(zero_copy_only=False)
+            )
+            if arr.size > 0:
+                parts.append(arr)
+        if not parts:
+            raise ValueError(f"BinarySegmentation: column {col!r} is empty")
+        return np.concatenate(parts) if len(parts) > 1 else parts[0]
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_col(df, target=target)
+        self._value_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        x = self._read_series(df, col, mg=mg)
+        res = fit_binseg(
+            x,
+            n_bkps=self._n_bkps,
+            min_size=self._min_size,
+            contamination=self._contamination,
+            guard=mg,
+        )
+        self._changepoints = res.changepoints.copy()
+        self._segments = list(res.segments)
+        self._threshold = float(res.threshold)
+        self._fitted_ = True
+
+        try:
+            log_fit("binseg", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns([self._value_col], df._columns, operation="predict")
+
+        mg = getattr(df, "_memory_guard", None)
+        x = self._read_series(df, self._value_col, mg=mg)
+        res = fit_binseg(
+            x,
+            n_bkps=self._n_bkps,
+            min_size=self._min_size,
+            contamination=self._contamination,
+            guard=mg,
+        )
+        scores = res.decision_scores
+        labels = (scores > self._threshold).astype(np.int64)
+
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        def _iter_out():
+            offset = 0
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                m = b.num_rows
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(scores[offset:offset + m], type=pa.float64()))
+                arrays.append(pa.array(labels[offset:offset + m], type=pa.int64()))
+                offset += m
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(out_schema, _iter_out(), df._new_dataset_dir())
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        return int(
+            estimate_card_state_bytes(
+                "fit_binseg",
+                dc,
+                n_bkps=self._n_bkps,
+                min_size=self._min_size,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._changepoints is None:
+            return 0
+        return (
+            _state_bytes_recursive(self._value_col)
+            + _state_bytes_recursive(self._changepoints)
+            + _state_bytes_recursive(self._segments)
+            + _state_bytes_recursive(self._threshold)
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "value_col": self._value_col,
+            "n_bkps": self._n_bkps,
+            "min_size": self._min_size,
+            "contamination": self._contamination,
+            "batch_size": self._batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "changepoints": (
+                self._changepoints.tolist()
+                if self._changepoints is not None
+                else None
+            ),
+            "segments": [[int(lo), int(hi)] for lo, hi in self._segments],
+            "threshold": self._threshold,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "BinarySegmentation":
+        obj = cls(
+            value_col=d.get("value_col"),
+            n_bkps=d.get("n_bkps", 3),
+            min_size=d.get("min_size", 20),
+            contamination=d.get("contamination"),
+            batch_size=d.get("batch_size"),
+            score_col=d.get("score_col", "changepoint_score"),
+            label_col=d.get("label_col", "changepoint_label"),
+        )
+        if d.get("fitted") and d.get("changepoints") is not None:
+            obj._changepoints = np.asarray(d["changepoints"], dtype=np.int64)
+            obj._segments = [
+                (int(lo), int(hi)) for lo, hi in d.get("segments", [])
+            ]
+            obj._threshold = float(d.get("threshold", 0.5))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_binseg():
+    """Register BinarySegmentation with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(BinarySegmentation.__name__, BinarySegmentation)
+    except Exception:
+        pass
+
+
+_register_binseg()
