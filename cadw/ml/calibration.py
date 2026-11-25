@@ -24,7 +24,10 @@ import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
 from cadw.ml._logging import log_fit
-
+import base64
+import pickle
+from cadw.dataset import Dataset
+from cadw.steps.base import Model
 
 
 
@@ -266,9 +269,70 @@ class CalibratedModel:
         return int(base + iso + 512)
 
     def to_dict(self):
-        return {"method": self.method_, "params": self.params_,
-                "A": self.A_, "B": self.B_,
-                "iso_points": 0 if self.iso_x_ is None else len(self.iso_x_)}
+        if hasattr(self.base_, "to_dict") and hasattr(self.base_.__class__, "from_dict"):
+            base_payload = {
+                "kind": "dict",
+                "module": self.base_.__class__.__module__,
+                "qualname": self.base_.__class__.__name__,
+                "data": self.base_.to_dict(),
+            }
+        else:
+            raw_bytes = pickle.dumps(self.base_)
+            base_payload = {
+                "kind": "pickle_b64",
+                "data": base64.b64encode(raw_bytes).decode("ascii"),
+            }
+        return {
+            "method": self.method_,
+            "params": self.params_,
+            "A": self.A_,
+            "B": self.B_,
+            "iso_points": 0 if self.iso_x_ is None else len(self.iso_x_),
+            "iso_x": self.iso_x_.tolist() if self.iso_x_ is not None else None,
+            "iso_y": self.iso_y_.tolist() if self.iso_y_ is not None else None,
+            "feature_cols": list(self.feature_cols_),
+            "y_col": self.y_col_,
+            "base": base_payload,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "CalibratedModel":
+        bp = d["base"]
+        if bp["kind"] == "dict":
+            import importlib
+            mod = importlib.import_module(bp["module"])
+            base_cls = getattr(mod, bp["qualname"])
+            base = base_cls.from_dict(bp["data"])
+        else:
+            base = pickle.loads(base64.b64decode(bp["data"].encode("ascii")))
+        iso_x = np.asarray(d["iso_x"], dtype=np.float64) if d.get("iso_x") is not None else None
+        iso_y = np.asarray(d["iso_y"], dtype=np.float64) if d.get("iso_y") is not None else None
+        return cls(
+            base=base,
+            method=d["method"],
+            A=d.get("A"),
+            B=d.get("B"),
+            iso_x=iso_x,
+            iso_y=iso_y,
+            feature_cols=d["feature_cols"],
+            y_col=d["y_col"],
+            params=d.get("params", {}),
+        )
+
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Predict calibrated probabilities directly on a 2D numpy feature matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        raw = self.base_.predict_proba(arr)
+        if self.method_ == "platt":
+            return _sigmoid(self.A_ * raw + self.B_)
+        return _apply_isotonic(raw, self.iso_x_, self.iso_y_)
+
+    def predict_numpy(self, X: np.ndarray, threshold: float = 0.5) -> np.ndarray:
+        """Predict binary class labels directly on a 2D numpy feature matrix."""
+        p = self.predict_proba_numpy(X)
+        return (p >= threshold).astype(np.int64)
 
     def _raw_proba(self, df, mg):
         out = []
@@ -361,3 +425,221 @@ def fit_calibration(df, X_cols, y_col, *, method="platt", n_estimators=50,
     log_fit("calibration", state_bytes=model.state_nbytes())
     mg.check_state(model.state_nbytes(), name="calibration.model")
     return model
+
+class ProbabilityCalibrator(Model):
+    """Probability calibration step (Platt scaling / Isotonic regression).
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_calibration` and `CalibratedModel` for Pipeline and standalone Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_calibration"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str]] = None,
+        y_col: Optional[str] = None,
+        *,
+        method: str = "platt",
+        n_estimators: int = 50,
+        max_depth: int = 3,
+        learning_rate: float = 0.1,
+        n_bins: int = 256,
+        batch_size: Optional[int] = None,
+        threshold: float = 0.5,
+        output_col: str = "pred",
+        proba_col: str = "proba",
+    ) -> None:
+        if isinstance(X_cols, str):
+            X_cols = [X_cols]
+        self._X_cols: Optional[list[str]] = (
+            list(X_cols) if X_cols is not None else None
+        )
+        self._y_col: Optional[str] = y_col
+        self._method = method
+        self._n_estimators = int(n_estimators)
+        self._max_depth = int(max_depth)
+        self._learning_rate = float(learning_rate)
+        self._n_bins = int(n_bins)
+        self._batch_size = batch_size
+        self._threshold = float(threshold)
+        self._output_col = str(output_col)
+        self._proba_col = str(proba_col)
+        self._model: Optional[CalibratedModel] = None
+
+    @property
+    def model_(self) -> Optional[CalibratedModel]:
+        return self._model
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        y_c = self._y_col if self._y_col is not None else target
+        if y_c is None:
+            raise ValueError("ProbabilityCalibrator: y_col (or target) is required")
+        if self._X_cols is not None:
+            return list(self._X_cols), y_c
+        cols = []
+        for c in df.columns:
+            if c == y_c:
+                continue
+            t = df._dataset.schema.field(c).type
+            if pa.types.is_integer(t) or pa.types.is_floating(t):
+                cols.append(c)
+        if not cols:
+            raise ValueError("ProbabilityCalibrator: X_cols must be non-empty")
+        return cols, y_c
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._y_col = y_c
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        self._model = fit_calibration(
+            df,
+            cols,
+            y_c,
+            method=self._method,
+            n_estimators=self._n_estimators,
+            max_depth=self._max_depth,
+            learning_rate=self._learning_rate,
+            n_bins=self._n_bins,
+            batch_size=self._batch_size,
+            memory_guard=mg,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(
+            self._X_cols, df._columns, operation="predict"
+        )
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
+        out_fields.append(pa.field(self._proba_col, pa.float64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        model = self._model
+        thresh = self._threshold
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="calibration.predict", extra_factor=3.0)
+                X_b = _stack_numeric_safe(b, cols)
+                proba_b = model.predict_proba_numpy(X_b)
+                pred_b = (proba_b >= thresh).astype(np.int64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(pred_b, type=pa.int64()))
+                arrays.append(pa.array(proba_b, type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to CalibratedModel.predict_numpy(X)."""
+        self._ensure_ready_for("predict_numpy")
+        return self._model.predict_numpy(X, threshold=self._threshold)
+
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to CalibratedModel.predict_proba_numpy(X)."""
+        self._ensure_ready_for("predict_proba_numpy")
+        return self._model.predict_proba_numpy(X)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 1)
+        for card_name in ("fit_calibration", f"fit_{self._method}_calibration"):
+            try:
+                return int(
+                    estimate_card_state_bytes(
+                        card_name,
+                        dc,
+                        d_override=d,
+                        n_estimators=self._n_estimators,
+                        max_depth=self._max_depth,
+                        n_bins=self._n_bins,
+                    )
+                )
+            except KeyError:
+                continue
+        base_est = int(
+            estimate_card_state_bytes(
+                "fit_gbdt_classifier",
+                dc,
+                d_override=d,
+                n_estimators=self._n_estimators,
+                max_depth=self._max_depth,
+            )
+        )
+        iso_est = int(self._n_bins) * 16 if self._method == "isotonic" else 0
+        return base_est + iso_est + 512
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "y_col": self._y_col,
+            "method": self._method,
+            "n_estimators": self._n_estimators,
+            "max_depth": self._max_depth,
+            "learning_rate": self._learning_rate,
+            "n_bins": self._n_bins,
+            "batch_size": self._batch_size,
+            "threshold": self._threshold,
+            "output_col": self._output_col,
+            "proba_col": self._proba_col,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ProbabilityCalibrator":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            y_col=d.get("y_col"),
+            method=d.get("method", "platt"),
+            n_estimators=d.get("n_estimators", 50),
+            max_depth=d.get("max_depth", 3),
+            learning_rate=d.get("learning_rate", 0.1),
+            n_bins=d.get("n_bins", 256),
+            batch_size=d.get("batch_size"),
+            threshold=d.get("threshold", 0.5),
+            output_col=d.get("output_col", "pred"),
+            proba_col=d.get("proba_col", "proba"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = CalibratedModel.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+def _register_calibration():
+    """Register ProbabilityCalibrator with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(ProbabilityCalibrator.__name__, ProbabilityCalibrator)
+    except Exception:
+        pass
+
+
+_register_calibration()
