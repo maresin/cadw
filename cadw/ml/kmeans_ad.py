@@ -16,11 +16,17 @@ test_no_bench_deps_in_core.py).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 import numpy as np
 import pyarrow as pa
 
+from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
+from cadw.ml._logging import log_fit
+from cadw.steps.base import Model
 from .sub_pca import _map_max, _map_mean, _prepare_windows
+
 
 
 @dataclass
@@ -442,3 +448,331 @@ def _fit_kmeans_ad_series_impl(
         aggregate=aggregate,
         inertia=inertia,
     )
+
+class KMeansAD(Model):
+    """Sliding-window k-means clustering anomaly detector step (Pattern A — inline).
+
+    - fit(df, target=None) -> self: extracts sliding windows of length `window_size`,
+      runs k-means++ initialization + Lloyd iterations, and calibrates `threshold_`
+      at `(1 - contamination)` percentile, storing compact `centroids_` (`O(k * w)`).
+    - predict(df) -> CadwDataFrame: streams batches with window overlap context
+      and appends `{score_col}` (`float64`) and `{label_col}` (`int64`) out-of-core.
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_kmeans_ad"
+
+    __slots__ = (
+        "_value_col",
+        "_window_size",
+        "_n_clusters",
+        "_max_iter",
+        "_tol",
+        "_contamination",
+        "_aggregate",
+        "_random_state",
+        "_batch_size",
+        "_score_col",
+        "_label_col",
+        "_centroids",
+        "_threshold",
+        "_inertia",
+    )
+
+    def __init__(
+        self,
+        value_col: Optional[str] = None,
+        *,
+        window_size: int = 50,
+        n_clusters: int = 8,
+        max_iter: int = 100,
+        tol: float = 1e-4,
+        contamination: float = 0.1,
+        aggregate: str = "max",
+        random_state: Optional[int] = 42,
+        batch_size: Optional[int] = None,
+        score_col: str = "kmeans_ad_score",
+        label_col: str = "kmeans_ad_label",
+    ) -> None:
+        if int(window_size) < 2:
+            raise ValueError(f"KMeansAD: window_size must be >= 2, got {window_size}")
+        if int(n_clusters) < 1:
+            raise ValueError(f"KMeansAD: n_clusters must be >= 1, got {n_clusters}")
+        if aggregate not in ("max", "mean"):
+            raise ValueError(
+                f"KMeansAD: aggregate must be 'max' or 'mean', got {aggregate!r}"
+            )
+        self._value_col: Optional[str] = str(value_col) if value_col is not None else None
+        self._window_size = int(window_size)
+        self._n_clusters = int(n_clusters)
+        self._max_iter = int(max_iter)
+        self._tol = float(tol)
+        self._contamination = float(contamination)
+        self._aggregate = str(aggregate)
+        self._random_state = random_state
+        self._batch_size = batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+
+        self._centroids: Optional[np.ndarray] = None
+        self._threshold: float = 0.0
+        self._inertia: float = float("nan")
+
+    @property
+    def centroids_(self) -> Optional[np.ndarray]:
+        return self._centroids
+
+    @property
+    def threshold_(self) -> float:
+        return self._threshold
+
+    @property
+    def inertia_(self) -> float:
+        return self._inertia
+
+    def _resolve_col(self, df, target=None) -> str:
+        col = self._value_col if self._value_col is not None else target
+        if col is None:
+            raise ValueError("KMeansAD: value_col (or target) is required")
+        if col not in df._columns:
+            raise KeyError(f"KMeansAD: column {col!r} not in {df._columns}")
+        return str(col)
+
+    def _score_1d(self, x: np.ndarray) -> np.ndarray:
+        assert self._centroids is not None
+        n = len(x)
+        w = self._window_size
+        if n == 0:
+            return np.zeros(0, dtype=np.float64)
+        if n < w:
+            pad = np.pad(x, (w - n, 0), mode="edge")
+            d_sq = _distances_sq(pad[None, :], self._centroids)
+            val = float(np.sqrt(np.min(d_sq)))
+            return np.full(n, val, dtype=np.float64)
+        n_w = n - w + 1
+        chunk_nw = _resolve_chunk_nw_km(w)
+        win_scores = np.empty(n_w, dtype=np.float64)
+        for chunk, start in _iter_window_chunks_km(x, w, chunk_nw):
+            nb = len(chunk)
+            d_sq = _distances_sq(chunk, self._centroids)
+            win_scores[start:start + nb] = np.sqrt(np.min(d_sq, axis=1))
+        if self._aggregate == "max":
+            return _map_max(win_scores, w, n, stride=1)
+        return _map_mean(win_scores, w, n, stride=1)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_col(df, target=target)
+        self._value_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        res = _fit_kmeans_ad_df(
+            df,
+            col,
+            window_size=self._window_size,
+            n_clusters=self._n_clusters,
+            max_iter=self._max_iter,
+            tol=self._tol,
+            contamination=self._contamination,
+            aggregate=self._aggregate,
+            random_state=self._random_state,
+            guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._centroids = np.asarray(res.centroids, dtype=np.float64).copy()
+        self._threshold = float(res.threshold)
+        self._inertia = float(res.inertia)
+        self._fitted_ = True
+
+        try:
+            log_fit(
+                "kmeans_ad",
+                loss=self._inertia,
+                state_bytes=self.state_bytes(),
+            )
+        except Exception:
+            pass
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._value_col is not None and self._centroids is not None
+        self._ensure_input_columns([self._value_col], df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        col = self._value_col
+        w = self._window_size
+        thr = self._threshold
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            ctx = w - 1
+            it = iter(df._iter_filtered_batches(batch_size=self._batch_size))
+            pending_x = np.empty(0, dtype=np.float64)
+            pending_batches: list[tuple[pa.RecordBatch, np.ndarray]] = []
+            prev_tail = np.empty(0, dtype=np.float64)
+            exhausted = False
+
+            def _pull() -> bool:
+                nonlocal pending_x, exhausted
+                if exhausted:
+                    return False
+                try:
+                    b = next(it)
+                except StopIteration:
+                    exhausted = True
+                    return False
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="kmeans_ad.predict", extra_factor=2.0)
+                arr = np.asarray(
+                    b.column(col)
+                    .cast(pa.float64(), safe=False)
+                    .to_numpy(zero_copy_only=False),
+                    dtype=np.float64,
+                )
+                pending_batches.append((b, arr))
+                if arr.size > 0:
+                    pending_x = (
+                        arr.copy()
+                        if len(pending_x) == 0
+                        else np.concatenate([pending_x, arr])
+                    )
+                return True
+
+            while True:
+                while not pending_batches and not exhausted:
+                    _pull()
+                if not pending_batches:
+                    break
+                b, x_b = pending_batches.pop(0)
+                nb = len(x_b)
+                while len(pending_x) < nb + ctx and not exhausted:
+                    if not _pull():
+                        break
+                pending_x = (
+                    pending_x[nb:].copy()
+                    if nb < len(pending_x)
+                    else np.empty(0, dtype=np.float64)
+                )
+                next_x = (
+                    pending_x[:ctx].copy()
+                    if len(pending_x) > 0
+                    else np.empty(0, dtype=np.float64)
+                )
+                if nb == 0:
+                    sc_b = np.zeros(0, dtype=np.float64)
+                else:
+                    parts_ctx = [p for p in (prev_tail, x_b, next_x) if len(p) > 0]
+                    ext = (
+                        np.concatenate(parts_ctx)
+                        if parts_ctx
+                        else np.empty(0, dtype=np.float64)
+                    )
+                    sc_ext = self._score_1d(ext)
+                    off = len(prev_tail)
+                    sc_b = sc_ext[off:off + nb]
+                    comb = (
+                        np.concatenate([prev_tail, x_b])
+                        if len(prev_tail) > 0
+                        else x_b
+                    )
+                    prev_tail = (
+                        comb[-ctx:].copy() if len(comb) >= ctx else comb.copy()
+                    )
+
+                lab_b = (sc_b > thr).astype(np.int64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(sc_b, type=pa.float64()))
+                arrays.append(pa.array(lab_b, type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_kmeans_ad",
+                    dc,
+                    window_size=self._window_size,
+                    n_clusters=self._n_clusters,
+                )
+            )
+        except KeyError:
+            return int(self._n_clusters * self._window_size * 8 + 256)
+
+    def state_bytes(self) -> int:
+        if not self._fitted_ or self._centroids is None:
+            return 0
+        col_b = (len(self._value_col) + 56) if self._value_col is not None else 0
+        return int(self._centroids.nbytes + col_b + 256)
+
+    def to_dict(self) -> dict:
+        return {
+            "value_col": self._value_col,
+            "window_size": self._window_size,
+            "n_clusters": self._n_clusters,
+            "max_iter": self._max_iter,
+            "tol": self._tol,
+            "contamination": self._contamination,
+            "aggregate": self._aggregate,
+            "random_state": self._random_state,
+            "batch_size": self._batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "threshold": self._threshold,
+            "inertia": self._inertia,
+            "centroids": self._centroids.tolist() if self._centroids is not None else None,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "KMeansAD":
+        obj = cls(
+            value_col=d.get("value_col"),
+            window_size=d.get("window_size", 50),
+            n_clusters=d.get("n_clusters", 8),
+            max_iter=d.get("max_iter", 100),
+            tol=d.get("tol", 1e-4),
+            contamination=d.get("contamination", 0.1),
+            aggregate=d.get("aggregate", "max"),
+            random_state=d.get("random_state", 42),
+            batch_size=d.get("batch_size"),
+            score_col=d.get("score_col", "kmeans_ad_score"),
+            label_col=d.get("label_col", "kmeans_ad_label"),
+        )
+        if d.get("fitted") and d.get("centroids") is not None:
+            obj._centroids = np.asarray(d["centroids"], dtype=np.float64)
+            obj._threshold = float(d.get("threshold", 0.0))
+            obj._inertia = float(d.get("inertia", float("nan")))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_kmeans_ad():
+    """Register KMeansAD with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(KMeansAD.__name__, KMeansAD)
+    except Exception:
+        pass
+
+
+_register_kmeans_ad()
