@@ -25,6 +25,8 @@ import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
 from cadw.ops.reduce import ReduceOp, reduce
+from cadw.steps.base import Model
+
 
 
 class KMeansStepOp(ReduceOp):
@@ -201,6 +203,30 @@ class KMeansModel:
             "n_rows": int(self.n_rows_),
         }
 
+    @classmethod
+    def from_dict(cls, d: dict) -> "KMeansModel":
+        return cls(
+            cluster_centers_=np.asarray(d["cluster_centers"], dtype=np.float64),
+            feature_names_=list(d["feature_names"]),
+            inertia_=float(d.get("inertia", 0.0)),
+            n_iter_=int(d.get("n_iter", 0)),
+            converged_=bool(d.get("converged", True)),
+            n_rows_=int(d.get("n_rows", 0)),
+            fitted_=True,
+        )
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Predict cluster labels directly on a 2D numpy matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        if arr.shape[1] != len(self.feature_names_):
+            raise ValueError(
+                f"predict_numpy: X has {arr.shape[1]} features, "
+                f"expected {len(self.feature_names_)}"
+            )
+        return np.asarray(self._labels_for_array(arr), dtype=np.int64)
+
     def _labels_for_array(self, X: np.ndarray) -> np.ndarray:
         diff = X[:, None, :] - self.cluster_centers_[None, :, :]
         d2 = (diff * diff).sum(axis=2)
@@ -235,6 +261,7 @@ class KMeansModel:
 
         out_col = "cluster"
         orig_schema = X._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in X._columns]
         out_fields.append(pa.field(out_col, pa.int64(), nullable=True))
         out_schema = pa.schema(out_fields)
@@ -321,6 +348,7 @@ def fit_kmeans(
             raise KeyError(f"fit_kmeans: column {c!r} not in df")
 
     schema = df._dataset.schema
+    assert schema is not None
     for c in X_cols:
         t = schema.field(c).type
         if not (pa.types.is_integer(t) or pa.types.is_floating(t)):
@@ -401,3 +429,166 @@ def fit_kmeans(
         converged_=best["converged"],
         n_rows_=best["n_rows"],
     )
+
+class KMeans(Model):
+    """Out-of-core k-means clustering step via iter-Reduce.
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_kmeans` and `KMeansModel` for Pipeline and standalone Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_kmeans"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        k: int = 3,
+        *,
+        n_init: int = 3,
+        max_iter: int = 300,
+        tol: float = 1e-4,
+        seed: int = 42,
+        batch_size: Optional[int] = None,
+        output_col: str = "cluster",
+    ) -> None:
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._k = int(k)
+        self._n_init = int(n_init)
+        self._max_iter = int(max_iter)
+        self._tol = float(tol)
+        self._seed = int(seed)
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+        self._model: Optional[KMeansModel] = None
+
+    @property
+    def model_(self) -> Optional[KMeansModel]:
+        return self._model
+
+    @property
+    def cluster_centers_(self) -> Optional[np.ndarray]:
+        return self._model.cluster_centers_ if self._model is not None else None
+
+    @property
+    def inertia_(self) -> float:
+        return float(self._model.inertia_) if self._model is not None else float("nan")
+
+    def _resolve_cols(self, df, target=None) -> list[str]:
+        if self._X_cols is not None:
+            return list(self._X_cols)
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        cols = []
+        for c in df.columns:
+            if target is not None and c == target:
+                continue
+            t = orig_schema.field(c).type
+            if pa.types.is_integer(t) or pa.types.is_floating(t):
+                cols.append(c)
+        if not cols:
+            raise ValueError("KMeans: X_cols must be non-empty")
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+        self._model = fit_kmeans(
+            df,
+            cols,
+            k=self._k,
+            n_init=self._n_init,
+            max_iter=self._max_iter,
+            tol=self._tol,
+            seed=self._seed,
+            batch_size=self._batch_size,
+            memory_guard=mg,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._model is not None and self._X_cols is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+        from cadw.dataframe import CadwDataFrame
+        out_df = self._model.predict(df)
+        assert isinstance(out_df, CadwDataFrame)
+        if self._output_col != "cluster":
+            out_df = out_df.rename({"cluster": self._output_col})
+        return out_df
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to KMeansModel.predict_numpy(X)."""
+        self._ensure_ready_for("predict_numpy")
+        assert self._model is not None
+        return np.asarray(self._model.predict_numpy(X), dtype=np.int64)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema))
+        return int(
+            estimate_card_state_bytes(
+                "fit_kmeans", dc, d_override=d, k=self._k
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "k": self._k,
+            "n_init": self._n_init,
+            "max_iter": self._max_iter,
+            "tol": self._tol,
+            "seed": self._seed,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "KMeans":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            k=d.get("k", 3),
+            n_init=d.get("n_init", 3),
+            max_iter=d.get("max_iter", 300),
+            tol=d.get("tol", 1e-4),
+            seed=d.get("seed", 42),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "cluster"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = KMeansModel.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+def _register_kmeans():
+    """Register KMeans with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(KMeans.__name__, KMeans)
+    except Exception:
+        pass
+
+
+_register_kmeans()
