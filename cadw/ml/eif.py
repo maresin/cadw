@@ -28,6 +28,14 @@ from dataclasses import dataclass
 
 import numpy as np
 import pyarrow as pa
+import sys as _sys
+from typing import Optional, Sequence
+
+from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
+from cadw.ml._logging import log_fit
+from cadw.ops.batch import batch_to_float64_matrix as _batch_to_X
+from cadw.steps.base import Model
 
 from .sub_pca import _map_max, _map_mean
 
@@ -587,3 +595,451 @@ def _fit_eif_series_impl(
         n_channels=c,
     )
 
+def _state_bytes_recursive(obj, seen=None) -> int:
+    """Honest state_bytes for Python containers + numpy arrays."""
+    if seen is None:
+        seen = set()
+    if id(obj) in seen:
+        return 0
+    seen.add(id(obj))
+    if isinstance(obj, dict):
+        return (
+            _sys.getsizeof(obj)
+            + sum(
+                _sys.getsizeof(k) + _state_bytes_recursive(v, seen)
+                for k, v in obj.items()
+            )
+        )
+    if isinstance(obj, (list, tuple)):
+        return _sys.getsizeof(obj) + sum(
+            _state_bytes_recursive(v, seen) for v in obj
+        )
+    if isinstance(obj, np.ndarray):
+        return int(obj.nbytes)
+    return _sys.getsizeof(obj)
+
+
+def _eif_tree_nbytes(tree: Optional[_EIFTree]) -> int:
+    if tree is None:
+        return 0
+    sz = 64
+    if tree.v is not None:
+        sz += int(tree.v.nbytes)
+    if tree.left is not None:
+        sz += _eif_tree_nbytes(tree.left)
+    if tree.right is not None:
+        sz += _eif_tree_nbytes(tree.right)
+    return sz
+
+
+def _eif_tree_to_dict(tree: Optional[_EIFTree]) -> Optional[dict]:
+    if tree is None:
+        return None
+    if tree.leaf_size > 0 or tree.v is None:
+        return {"leaf_size": int(tree.leaf_size)}
+    return {
+        "v": tree.v.tolist(),
+        "alpha": float(tree.alpha),
+        "left": _eif_tree_to_dict(tree.left),
+        "right": _eif_tree_to_dict(tree.right),
+    }
+
+
+def _eif_tree_from_dict(d: Optional[dict]) -> Optional[_EIFTree]:
+    if d is None:
+        return None
+    t = _EIFTree()
+    if "leaf_size" in d and "v" not in d:
+        t.leaf_size = int(d["leaf_size"])
+        return t
+    t.v = np.asarray(d["v"], dtype=np.float64)
+    t.alpha = float(d["alpha"])
+    t.left = _eif_tree_from_dict(d.get("left"))
+    t.right = _eif_tree_from_dict(d.get("right"))
+    return t
+
+
+class ExtendedIsolationForest(Model):
+    """Extended Isolation Forest anomaly detection step (Hariri et al. 2019) (Pattern A — inline).
+
+    - fit(df, target=None) -> self: builds chunked random-hyperplane isolation
+      forest on sliding windows of `value_col` (or `target` if `value_col` is
+      None) and calibrates anomaly threshold_ from contamination.
+    - predict(df) -> CadwDataFrame: scores sliding windows in chunks using
+      learned trees, aggregates to timestamps (max/mean), and appends
+      `{score_col}` (float64) and `{label_col}` (int64) out-of-core.
+    - to_dict() / from_dict(d) — JSON-compatible tree & threshold serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_eif"
+
+    __slots__ = (
+        "_value_col",
+        "_n_estimators",
+        "_max_samples",
+        "_extension_level",
+        "_window_size",
+        "_stride",
+        "_contamination",
+        "_aggregate",
+        "_random_state",
+        "_batch_size",
+        "_score_col",
+        "_label_col",
+        "_forest",
+        "_threshold",
+        "_n_channels",
+    )
+
+    def __init__(
+        self,
+        value_col: Optional["str | Sequence[str]"] = None,
+        *,
+        n_estimators: int = 100,
+        max_samples: "int | str" = "auto",
+        extension_level: Optional[int] = None,
+        window_size: int = 50,
+        stride: int = 1,
+        contamination: float = 0.1,
+        aggregate: str = "max",
+        random_state: Optional[int] = 42,
+        batch_size: Optional[int] = None,
+        score_col: str = "eif_score",
+        label_col: str = "eif_label",
+    ) -> None:
+        if int(n_estimators) < 1:
+            raise ValueError(f"ExtendedIsolationForest: n_estimators must be >= 1, got {n_estimators}")
+        if int(window_size) < 1:
+            raise ValueError(f"ExtendedIsolationForest: window_size must be >= 1, got {window_size}")
+        if int(stride) < 1:
+            raise ValueError(f"ExtendedIsolationForest: stride must be >= 1, got {stride}")
+        if aggregate not in ("max", "mean"):
+            raise ValueError(f"ExtendedIsolationForest: aggregate must be 'max' or 'mean', got {aggregate!r}")
+        if isinstance(value_col, str):
+            self._value_col: Optional[list[str]] = [value_col]
+        elif value_col is not None:
+            self._value_col = list(value_col)
+        else:
+            self._value_col = None
+
+        self._n_estimators = int(n_estimators)
+        self._max_samples = max_samples
+        self._extension_level: Optional[int] = (
+            int(extension_level) if extension_level is not None else None
+        )
+        self._window_size = int(window_size)
+        self._stride = int(stride)
+        self._contamination = float(contamination)
+        self._aggregate = str(aggregate)
+        self._random_state = random_state
+        self._batch_size = batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+
+        self._forest: Optional[_EIFForest] = None
+        self._threshold: float = 0.5
+        self._n_channels: int = 1
+
+    @property
+    def threshold_(self) -> float:
+        return self._threshold
+
+    @property
+    def n_channels_(self) -> int:
+        return self._n_channels
+
+    def _resolve_cols(self, df, target=None) -> list[str]:
+        if self._value_col is not None:
+            cols = list(self._value_col)
+        elif target is not None:
+            cols = [target] if isinstance(target, str) else list(target)
+        else:
+            raise ValueError("ExtendedIsolationForest: value_col (or target) is required")
+        if not cols:
+            raise ValueError("ExtendedIsolationForest: value_col is empty")
+        for c in cols:
+            if c not in df._columns:
+                raise KeyError(f"ExtendedIsolationForest: column {c!r} not in {df._columns}")
+        return cols
+
+    def _read_matrix(self, df, cols: list[str], mg=None) -> np.ndarray:
+        c = len(cols)
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(int(df.count()) * c * 8, name="eif.series")
+        parts = []
+        for b in df._iter_filtered_batches(batch_size=self._batch_size):
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="eif.batch", extra_factor=2.0)
+            if c == 1:
+                col_name = cols.copy().pop()
+                arr = (
+                    b.column(col_name)
+                    .cast(pa.float64(), safe=False)
+                    .to_numpy(zero_copy_only=False)
+                )
+                if arr.size > 0:
+                    parts.append(arr.reshape(-1, 1))
+            else:
+                mat = _batch_to_X(b, cols)
+                if mat.size > 0:
+                    parts.append(mat)
+        if not parts:
+            raise ValueError(f"ExtendedIsolationForest: columns {cols!r} are empty")
+        X = np.vstack(parts) if len(parts) > 1 else parts.pop()
+        return X.ravel() if c == 1 else X
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df, target=target)
+        self._value_col = cols
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        X = self._read_matrix(df, cols, mg=mg)
+        if X.ndim == 1:
+            n = len(X)
+            c = 1
+        else:
+            n, c = X.shape
+        if n < self._window_size:
+            raise ValueError(f"series length {n} < window_size {self._window_size}")
+
+        n_w = (n - self._window_size) // self._stride + 1
+        d = self._window_size * c
+        if n_w < 1:
+            raise ValueError(
+                f"n_windows={n_w} < 1 (n={n}, window_size={self._window_size}, stride={self._stride})"
+            )
+        ms = min(256, n_w) if self._max_samples == "auto" else min(int(self._max_samples), n_w)
+        ext = (d - 1) if self._extension_level is None else int(self._extension_level)
+        if not (0 <= ext <= d - 1):
+            raise ValueError(f"extension_level must be in [0, {d - 1}], got {self._extension_level}")
+
+        if mg is not None:
+            _psi_est = min(int(self._max_samples) if isinstance(self._max_samples, int) else 256, n_w)
+            _chunk_est = _resolve_chunk_nw_eif(d, mg)
+            est_bytes = (
+                int(self._n_estimators) * _psi_est * d * 8
+                + n_w * 8
+                + _chunk_est * d * 8 * 2
+            )
+            if hasattr(mg, "check_state") and callable(mg.check_state):
+                mg.check_state(est_bytes, name="eif.windows")
+
+        chunk_nw = _resolve_chunk_nw_eif(d, mg)
+        psi_actual = min(ms, n_w)
+
+        rng_fit = np.random.default_rng(self._random_state)
+        tree_indices: list = []
+        unique_set: set = set()
+        for _ in range(self._n_estimators):
+            idx = rng_fit.choice(n_w, size=psi_actual, replace=False)
+            tree_indices.append(idx)
+            unique_set.update(int(i) for i in idx)
+        unique_sorted = np.array(sorted(unique_set), dtype=np.int64)
+        pos_map = {int(v): j for j, v in enumerate(unique_sorted)}
+
+        gathered = np.empty((len(unique_sorted), d), dtype=np.float64)
+        for chunk, start in _iter_window_chunks_eif(X, self._window_size, self._stride, chunk_nw):
+            nb = len(chunk)
+            end = start + nb
+            lo = int(np.searchsorted(unique_sorted, start, side="left"))
+            hi = int(np.searchsorted(unique_sorted, end, side="left"))
+            for k in range(lo, hi):
+                g = int(unique_sorted.take(k))
+                gathered[k] = chunk[g - start]
+
+        forest = _EIFForest(
+            n_estimators=self._n_estimators,
+            max_samples=ms,
+            extension_level=ext,
+            random_state=self._random_state,
+        )
+        forest.max_depth = int(np.ceil(np.log2(max(psi_actual, 2))))
+        forest._c_psi = _c(psi_actual)
+        forest.trees = []
+        rng_build = np.random.default_rng(self._random_state)
+        for t in range(self._n_estimators):
+            _ = rng_build.choice(n_w, size=psi_actual, replace=False)
+            local_idx = np.fromiter(
+                (pos_map[int(i)] for i in tree_indices[t]),
+                dtype=np.int64,
+                count=psi_actual,
+            )
+            sample_t = gathered[local_idx]
+            tree = _EIFTree().fit(
+                sample_t,
+                np.arange(psi_actual, dtype=np.int64),
+                0,
+                forest.max_depth,
+                ext,
+                rng_build,
+            )
+            forest.trees.append(tree)
+
+        window_scores = np.empty(n_w, dtype=np.float64)
+        for chunk, start in _iter_window_chunks_eif(X, self._window_size, self._stride, chunk_nw):
+            cs = forest.score(chunk)
+            window_scores[start:start + len(cs)] = cs
+
+        if self._aggregate == "max":
+            scores = _map_max(window_scores, self._window_size, n, stride=self._stride)
+        else:
+            scores = _map_mean(window_scores, self._window_size, n, stride=self._stride)
+
+        self._forest = forest
+        self._threshold = float(np.percentile(scores, 100.0 * (1.0 - self._contamination)))
+        self._n_channels = int(c)
+        self._fitted_ = True
+
+        try:
+            log_fit("eif", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(self._value_col, df._columns, operation="predict")
+
+        mg = getattr(df, "_memory_guard", None)
+        X = self._read_matrix(df, self._value_col, mg=mg)
+        n = len(X)
+        if n < self._window_size:
+            raise ValueError(f"series length {n} < window_size {self._window_size}")
+
+        n_w = (n - self._window_size) // self._stride + 1
+        d = self._window_size * self._n_channels
+        chunk_nw = _resolve_chunk_nw_eif(d, mg)
+        window_scores = np.empty(n_w, dtype=np.float64)
+        for chunk, start in _iter_window_chunks_eif(X, self._window_size, self._stride, chunk_nw):
+            cs = self._forest.score(chunk)
+            window_scores[start:start + len(cs)] = cs
+
+        if self._aggregate == "max":
+            scores = _map_max(window_scores, self._window_size, n, stride=self._stride)
+        else:
+            scores = _map_mean(window_scores, self._window_size, n, stride=self._stride)
+        labels = (scores > self._threshold).astype(np.int64)
+
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        def _iter_out():
+            offset = 0
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                m = b.num_rows
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(scores[offset:offset + m], type=pa.float64()))
+                arrays.append(pa.array(labels[offset:offset + m], type=pa.int64()))
+                offset += m
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(out_schema, _iter_out(), df._new_dataset_dir())
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        return int(
+            estimate_card_state_bytes(
+                "fit_eif",
+                dc,
+                n_estimators=self._n_estimators,
+                window_size=self._window_size,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if not self._fitted_ or self._forest is None:
+            return 0
+        trees_b = sum(_eif_tree_nbytes(t) for t in self._forest.trees)
+        return (
+            _state_bytes_recursive(self._value_col)
+            + trees_b
+            + 128
+        )
+
+    def to_dict(self) -> dict:
+        forest_payload = None
+        if self._forest is not None:
+            forest_payload = {
+                "n_estimators": int(self._forest.n_estimators),
+                "max_samples": int(self._forest.max_samples),
+                "extension_level": int(self._forest.extension_level),
+                "random_state": self._forest.random_state,
+                "max_depth": int(self._forest.max_depth),
+                "c_psi": float(self._forest._c_psi),
+                "trees": [_eif_tree_to_dict(t) for t in self._forest.trees],
+            }
+        return {
+            "value_col": self._value_col,
+            "n_estimators": self._n_estimators,
+            "max_samples": self._max_samples,
+            "extension_level": self._extension_level,
+            "window_size": self._window_size,
+            "stride": self._stride,
+            "contamination": self._contamination,
+            "aggregate": self._aggregate,
+            "random_state": self._random_state,
+            "batch_size": self._batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "threshold": self._threshold,
+            "n_channels": self._n_channels,
+            "forest": forest_payload,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ExtendedIsolationForest":
+        obj = cls(
+            value_col=d.get("value_col"),
+            n_estimators=d.get("n_estimators", 100),
+            max_samples=d.get("max_samples", "auto"),
+            extension_level=d.get("extension_level"),
+            window_size=d.get("window_size", 50),
+            stride=d.get("stride", 1),
+            contamination=d.get("contamination", 0.1),
+            aggregate=d.get("aggregate", "max"),
+            random_state=d.get("random_state", 42),
+            batch_size=d.get("batch_size"),
+            score_col=d.get("score_col", "eif_score"),
+            label_col=d.get("label_col", "eif_label"),
+        )
+        if d.get("fitted") and d.get("forest") is not None:
+            fp = d["forest"]
+            forest = _EIFForest(
+                n_estimators=int(fp["n_estimators"]),
+                max_samples=int(fp["max_samples"]),
+                extension_level=int(fp["extension_level"]),
+                random_state=fp.get("random_state"),
+            )
+            forest.max_depth = int(fp["max_depth"])
+            forest._c_psi = float(fp["c_psi"])
+            forest.trees = [_eif_tree_from_dict(td) for td in fp.get("trees", [])]
+            obj._forest = forest
+            obj._threshold = float(d.get("threshold", 0.5))
+            obj._n_channels = int(d.get("n_channels", 1))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_eif():
+    """Register ExtendedIsolationForest with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(ExtendedIsolationForest.__name__, ExtendedIsolationForest)
+    except Exception:
+        pass
+
+
+_register_eif()
