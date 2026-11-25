@@ -17,6 +17,8 @@ import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
 from cadw.core.spill import SpillArray, AutoArrayResult
+from cadw.dataset import Dataset
+from cadw.steps.base import Model
 
 
 def _harmonic(n: int) -> float:
@@ -215,12 +217,8 @@ class IsolationForestModel:
         if output not in ("memory", "auto", "disk"):
             raise ValueError(
                 f"iforest.score_samples: output must be 'memory', "
-                f"'auto' or 'disk'; got {output!r}")
-        cols = list(X_cols) if X_cols is not None else self.feature_names_
-        if output not in ("memory", "auto", "disk"):
-            raise ValueError(
-                f"iforest.score_samples: output must be 'memory', "
-                f"'auto' or 'disk'; got {output!r}")
+                f"'auto' or 'disk'; got {output!r}"
+            )
         cols = list(X_cols) if X_cols is not None else self.feature_names_
         mg = memory_guard
         if mg is None:
@@ -229,8 +227,6 @@ class IsolationForestModel:
             except Exception:
                 mg = MemoryGuard(max_memory_mb=64)
 
-        # v0.9.110: derive batch_size for streaming predict (OOC).
-        # Model state is loaded once per call, not per batch - state_bytes=0.
         if batch_size is None:
             row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
             batch_size = mg.get_batch_rows(
@@ -241,12 +237,16 @@ class IsolationForestModel:
         else:
             batch_size = int(batch_size)
 
-        if output == "memory":
-            parts: list[np.ndarray] = []
-        else:
-            buf = SpillArray(guard=mg, width=1, dtype=np.float64,
-                             name="iforest.score",
-                             spill_ratio=0.0 if output == "disk" else 0.5)
+        parts: list[np.ndarray] = []
+        buf: Optional[SpillArray] = None
+        if output != "memory":
+            buf = SpillArray(
+                guard=mg,
+                width=1,
+                dtype=np.float64,
+                name="iforest.score",
+                spill_ratio=0.0 if output == "disk" else 0.5,
+            )
 
         for b in df._iter_filtered_batches(batch_size=batch_size):
             mg.check_batch(b, name="iforest.score", extra_factor=3.0)
@@ -263,27 +263,71 @@ class IsolationForestModel:
             out = np.full(X_b.shape[0], np.nan, dtype=np.float64)
             if mask.any():
                 out[mask] = self._score_matrix(X_b[mask])
-            if output == "memory":
+            if buf is None:
                 parts.append(out)
             else:
                 buf.write_array(out)
 
-        # v0.9.95: unified CadwDataFrame return (BREAKING). output=
-        # selects storage strategy only, not return type:
-        #   "memory" → CadwDataFrame (in-memory _InMemoryDataset)
-        #   "auto"   → CadwDataFrame (in-memory if small, else disk)
-        #   "disk"   → CadwDataFrame (disk-backed, forced spill)
-        # Column: ["score"].
-        if output == "memory":
-            if not parts:
-                raw = np.zeros(0, dtype=np.float64)
-            else:
-                raw = np.concatenate(parts, axis=0)
+        if buf is None:
+            raw: object = np.concatenate(parts, axis=0) if parts else np.zeros(0, dtype=np.float64)
         else:
             raw = buf.finalize()
         from cadw.dataframe import CadwDataFrame
         return CadwDataFrame.from_producer_result(
-            raw, col_names=["score"], memory_guard=mg)
+            raw, col_names=["score"], memory_guard=mg
+        )
+
+    def score_samples_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Compute anomaly scores directly on a 2D numpy matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        mask = ~np.isnan(arr).any(axis=1)
+        out = np.full(len(arr), np.nan, dtype=np.float64)
+        if mask.any():
+            out[mask] = self._score_matrix(arr[mask])
+        return out
+
+    def predict_numpy(self, X: np.ndarray, threshold: Optional[float] = None) -> np.ndarray:
+        """Predict binary outlier labels (0/1) directly on a 2D numpy matrix."""
+        thr = float(threshold) if threshold is not None else self.threshold_
+        scores = self.score_samples_numpy(X)
+        return np.where(np.isnan(scores), 0, (scores > thr).astype(np.int64)).astype(np.int64)
+
+    def to_dict(self) -> dict:
+        return {
+            "feature_names": list(self.feature_names_),
+            "subsample_size": int(self.subsample_size_),
+            "threshold": float(self.threshold_),
+            "trees": [
+                {
+                    "feature": list(t.feature),
+                    "threshold": list(t.threshold),
+                    "left": list(t.left),
+                    "right": list(t.right),
+                    "size": list(t.size),
+                }
+                for t in self.trees_
+            ],
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "IsolationForestModel":
+        trees = []
+        for td in d.get("trees", []):
+            t = _Tree()
+            t.feature = [int(v) for v in td["feature"]]
+            t.threshold = [float(v) for v in td["threshold"]]
+            t.left = [int(v) for v in td["left"]]
+            t.right = [int(v) for v in td["right"]]
+            t.size = [int(v) for v in td["size"]]
+            trees.append(t)
+        return cls(
+            trees=trees,
+            feature_names=d["feature_names"],
+            subsample_size=int(d["subsample_size"]),
+            threshold=float(d.get("threshold", 0.5)),
+        )
 
     def score(self, df, X_cols=None, *, batch_size: "int | None" = None):
         """Per-row anomaly score.
@@ -424,3 +468,209 @@ def fit_isolation_forest(df, X_cols, *, n_trees=100, subsample_size=256,
     s_fit = tmp._score_matrix(X_fit)
     tmp.threshold_ = float(np.quantile(s_fit, 1.0 - contamination))
     return tmp
+
+class IsolationForest(Model):
+    """Isolation Forest anomaly detection step (Liu, Ting, Zhou 2008).
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_isolation_forest` and `IsolationForestModel` for Pipeline
+    and standalone Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_isolation_forest"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str]] = None,
+        *,
+        n_trees: int = 100,
+        subsample_size: int = 256,
+        random_state: Optional[int] = None,
+        contamination: float = 0.1,
+        batch_size: Optional[int] = None,
+        score_col: str = "anomaly_score",
+        label_col: str = "is_outlier",
+    ) -> None:
+        if isinstance(X_cols, str):
+            X_cols = [X_cols]
+        self._X_cols: Optional[list[str]] = (
+            list(X_cols) if X_cols is not None else None
+        )
+        self._n_trees = int(n_trees)
+        self._subsample_size = int(subsample_size)
+        self._random_state = random_state
+        self._contamination = float(contamination)
+        self._batch_size = batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+        self._model: Optional[IsolationForestModel] = None
+
+    @property
+    def model_(self) -> Optional[IsolationForestModel]:
+        return self._model
+
+    @property
+    def threshold_(self) -> float:
+        return float(self._model.threshold_) if self._model is not None else 0.5
+
+    def _resolve_cols(self, df) -> list[str]:
+        if self._X_cols is not None:
+            return list(self._X_cols)
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        cols = []
+        for c in df.columns:
+            t = orig_schema.field(c).type
+            if pa.types.is_integer(t) or pa.types.is_floating(t):
+                cols.append(c)
+        if not cols:
+            raise ValueError("IsolationForest: X_cols must be non-empty")
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df)
+        self._X_cols = cols
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        self._model = fit_isolation_forest(
+            df,
+            cols,
+            n_trees=self._n_trees,
+            subsample_size=self._subsample_size,
+            random_state=self._random_state,
+            contamination=self._contamination,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._model is not None and self._X_cols is not None
+        self._ensure_input_columns(
+            self._X_cols, df._columns, operation="predict"
+        )
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        model = self._model
+        thr = float(model.threshold_)
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="iforest.predict", extra_factor=3.0)
+                arrays_in = []
+                for c in cols:
+                    arr = b.column(c)
+                    arrays_in.append(
+                        arr.cast(pa.float64(), safe=False).to_numpy(
+                            zero_copy_only=False
+                        )
+                    )
+                X_b = np.column_stack(arrays_in)
+                mask = ~np.isnan(X_b).any(axis=1)
+                sc_b = np.full(len(X_b), np.nan, dtype=np.float64)
+                if mask.any():
+                    sc_b[mask] = model._score_matrix(X_b[mask])
+                lab_b = np.where(
+                    np.isnan(sc_b), 0, (sc_b > thr).astype(np.int64)
+                ).astype(np.int64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(sc_b, type=pa.float64()))
+                arrays.append(pa.array(lab_b, type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def predict_numpy(self, X: np.ndarray, threshold: Optional[float] = None) -> np.ndarray:
+        """Alias to IsolationForestModel.predict_numpy(X)."""
+        self._ensure_ready_for("predict_numpy")
+        assert self._model is not None
+        return np.asarray(self._model.predict_numpy(X, threshold=threshold))
+
+    def score_samples_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to IsolationForestModel.score_samples_numpy(X)."""
+        self._ensure_ready_for("score_samples_numpy")
+        assert self._model is not None
+        return np.asarray(self._model.score_samples_numpy(X))
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else len(dc.schema)
+        return int(
+            estimate_card_state_bytes(
+                "fit_isolation_forest",
+                dc,
+                d_override=d,
+                n_trees=self._n_trees,
+                subsample_size=self._subsample_size,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "n_trees": self._n_trees,
+            "subsample_size": self._subsample_size,
+            "random_state": self._random_state,
+            "contamination": self._contamination,
+            "batch_size": self._batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "IsolationForest":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            n_trees=d.get("n_trees", 100),
+            subsample_size=d.get("subsample_size", 256),
+            random_state=d.get("random_state"),
+            contamination=d.get("contamination", 0.1),
+            batch_size=d.get("batch_size"),
+            score_col=d.get("score_col", "anomaly_score"),
+            label_col=d.get("label_col", "is_outlier"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = IsolationForestModel.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+def _register_iforest():
+    """Register IsolationForest with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(IsolationForest.__name__, IsolationForest)
+    except Exception:
+        pass
+
+
+_register_iforest()
