@@ -26,23 +26,47 @@ OOC (Pattern #3 intrinsic):
 """
 from __future__ import annotations
 
+import sys as _sys
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
 
-from cadw.core.memory_guard import (
-    MemoryGuard, MemoryLimitExceeded)
+from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 from cadw.core.warnings import SlowOperationWarning
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
+from cadw.ops.batch import batch_to_float64_matrix as _batch_to_X
+from cadw.steps.base import Model
 
 
 _DEFAULT_MAX_ITER = 100_000
 _DEFAULT_MAX_BICLUSTERS = 1000
 
 
-from cadw.ops.batch import batch_to_float64_matrix as _batch_to_X
+def _state_bytes_recursive(obj, seen=None) -> int:
+    """Honest state_bytes for Python containers + numpy arrays."""
+    if seen is None:
+        seen = set()
+    if id(obj) in seen:
+        return 0
+    seen.add(id(obj))
+    if isinstance(obj, dict):
+        return (
+            _sys.getsizeof(obj)
+            + sum(
+                _sys.getsizeof(k) + _state_bytes_recursive(v, seen)
+                for k, v in obj.items()
+            )
+        )
+    if isinstance(obj, (list, tuple)):
+        return _sys.getsizeof(obj) + sum(
+            _state_bytes_recursive(v, seen) for v in obj
+        )
+    if isinstance(obj, np.ndarray):
+        return int(obj.nbytes)
+    return _sys.getsizeof(obj)
 
 
 @dataclass
@@ -147,7 +171,6 @@ def _bimax_core(A, min_r, min_c, max_iterations, max_biclusters):
 
     return biclusters, n_iter, iter_limit_hit
 
-
 def _filter_inclusion_maximal(biclusters):
     """Drop biclusters that are strict subsets of others."""
     n = len(biclusters)
@@ -171,6 +194,285 @@ def _filter_inclusion_maximal(biclusters):
     return keep
 
 
+class Bimax(Model):
+    """Bimax binary biclustering step (Prelic 2006) (Pattern A — inline).
+
+    - fit(df, target=None) -> self: binarizes X_cols (X > threshold), finds
+      inclusion-maximal all-1 biclusters (>= min_rows x min_cols), and stores
+      biclusters_ for inductive row assignment.
+    - predict(df) -> CadwDataFrame: assigns each row to the first matching
+      bicluster index (0..n_biclusters_-1) where all columns in C_k equal 1,
+      or -1 if none matches, appending `{output_col}` (int64).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_bimax"
+
+    __slots__ = (
+        "_X_cols",
+        "_min_rows",
+        "_min_cols",
+        "_threshold",
+        "_max_iterations",
+        "_max_biclusters",
+        "_batch_size",
+        "_output_col",
+        "_biclusters",
+        "_A_shape",
+        "_n_iterations",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str]] = None,
+        *,
+        min_rows: int = 2,
+        min_cols: int = 2,
+        threshold: float = 0.5,
+        max_iterations: int = _DEFAULT_MAX_ITER,
+        max_biclusters: int = _DEFAULT_MAX_BICLUSTERS,
+        batch_size: Optional[int] = None,
+        output_col: str = "bicluster",
+    ) -> None:
+        if isinstance(X_cols, str):
+            X_cols = [X_cols]
+        if min_rows < 1 or min_cols < 1:
+            raise ValueError(
+                f"Bimax: min_rows/min_cols must be >= 1; got "
+                f"({min_rows}, {min_cols})"
+            )
+        if max_iterations < 1:
+            raise ValueError(
+                f"Bimax: max_iterations must be >= 1; got {max_iterations}"
+            )
+        if max_biclusters < 1:
+            raise ValueError(
+                f"Bimax: max_biclusters must be >= 1; got {max_biclusters}"
+            )
+        self._X_cols: Optional[list[str]] = (
+            list(X_cols) if X_cols is not None else None
+        )
+        self._min_rows = int(min_rows)
+        self._min_cols = int(min_cols)
+        self._threshold = float(threshold)
+        self._max_iterations = int(max_iterations)
+        self._max_biclusters = int(max_biclusters)
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+
+        self._biclusters: list[tuple[tuple[int, ...], tuple[int, ...]]] = []
+        self._A_shape: tuple[int, ...] = ()
+        self._n_iterations: int = 0
+
+    @property
+    def biclusters_(self) -> list:
+        return list(self._biclusters)
+
+    @property
+    def A_shape(self) -> tuple:
+        return tuple(self._A_shape)
+
+    @property
+    def n_biclusters_(self) -> int:
+        return len(self._biclusters)
+
+    @property
+    def n_iterations_(self) -> int:
+        return self._n_iterations
+
+    def _resolve_cols(self, df) -> list[str]:
+        if self._X_cols is not None:
+            if not self._X_cols:
+                raise ValueError("Bimax: X_cols is empty")
+            missing = [c for c in self._X_cols if c not in df.columns]
+            if missing:
+                raise KeyError(f"Bimax: columns missing: {missing}")
+            return list(self._X_cols)
+        cols = []
+        for c in df.columns:
+            t = df._dataset.schema.field(c).type
+            if pa.types.is_integer(t) or pa.types.is_floating(t):
+                cols.append(c)
+        if not cols:
+            raise ValueError("Bimax: X_cols is empty")
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df)
+        self._X_cols = cols
+
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        r = int(df.count())
+        c = len(cols)
+        if r < 1 or c < 1:
+            raise ValueError(f"need r>=1 and c>=1; got r={r}, c={c}")
+
+        # A (r, c) int8 materialize
+        A_bytes = r * c * 1
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(A_bytes + 256, name="bimax.A_state")
+
+        bs = self._batch_size
+        if bs is None:
+            bs = max(1, min(r, 1000))
+        bs = max(1, min(int(bs), r))
+
+        A_parts = []
+        for b in df._iter_filtered_batches(batch_size=bs):
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="bimax.A", extra_factor=2.0)
+            X_b = _batch_to_X(b, cols)
+            A_parts.append((X_b > self._threshold).astype(np.int8))
+        A = (
+            np.vstack(A_parts)
+            if A_parts
+            else np.empty((0, c), dtype=np.int8)
+        )
+        if A.shape != (r, c):
+            raise RuntimeError(f"A shape mismatch: {A.shape} != ({r},{c})")
+
+        est_iters = min(2 ** min(r, c), self._max_iterations)
+        est_time_s = est_iters * r * c / 1e7
+        if est_time_s > 60.0:
+            import warnings as _w
+            _w.warn(
+                f"Bimax: min(r,c)={min(r,c)}, worst-case "
+                f"iterations=2^{min(r,c)}={2**min(r,c)}; capped at "
+                f"{self._max_iterations}. Est ~{est_time_s:.0f}s "
+                f"(>{60.0:.0f}s). Options: (a) reduce r or c; "
+                f"(b) reduce max_iterations (early cut); "
+                f"(c) use MAX-PLAID formulation.",
+                SlowOperationWarning,
+                stacklevel=2,
+            )
+
+        biclusters, n_iter, hit_limit = _bimax_core(
+            A, self._min_rows, self._min_cols,
+            self._max_iterations, self._max_biclusters,
+        )
+
+        if hit_limit:
+            raise MemoryLimitExceeded(
+                f"Bimax: max_iterations={self._max_iterations} exceeded "
+                f"(pathological case; exponential in min(r,c)={min(r,c)}). "
+                f"Options: (a) reduce r or c; (b) increase max_iterations; "
+                f"(c) use MAX-PLAID formulation.",
+                model="Bimax",
+                params={"r": r, "c": c, "max_iterations": self._max_iterations},
+            )
+
+        self._biclusters = _filter_inclusion_maximal(biclusters)
+        self._A_shape = (int(r), int(c))
+        self._n_iterations = int(n_iter)
+        self._fitted_ = True
+
+        try:
+            log_fit("bimax", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(
+            self._X_cols, df._columns, operation="predict"
+        )
+
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        thresh = self._threshold
+        bicluster_cols = [list(C) for _, C in self._biclusters]
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                X_b = _batch_to_X(b, cols)
+                A_b = (X_b > thresh).astype(np.int8)
+                m = len(A_b)
+                preds = np.full(m, -1, dtype=np.int64)
+                for k, c_idx in enumerate(bicluster_cols):
+                    if not c_idx:
+                        continue
+                    unassigned = preds == -1
+                    if not np.any(unassigned):
+                        break
+                    matches = np.all(A_b[:, c_idx] == 1, axis=1) & unassigned
+                    preds[matches] = k
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(preds, type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else len(dc.schema)
+        return int(
+            estimate_card_state_bytes("fit_bimax", dc, d_override=d)
+        )
+
+    def state_bytes(self) -> int:
+        if not self._fitted_:
+            return 0
+        return (
+            _state_bytes_recursive(self._X_cols)
+            + _state_bytes_recursive(self._biclusters)
+            + _state_bytes_recursive(self._A_shape)
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "min_rows": self._min_rows,
+            "min_cols": self._min_cols,
+            "threshold": self._threshold,
+            "max_iterations": self._max_iterations,
+            "max_biclusters": self._max_biclusters,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+            "biclusters": [
+                [list(R), list(C)] for R, C in self._biclusters
+            ],
+            "A_shape": list(self._A_shape),
+            "n_iterations": self._n_iterations,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Bimax":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            min_rows=d.get("min_rows", 2),
+            min_cols=d.get("min_cols", 2),
+            threshold=d.get("threshold", 0.5),
+            max_iterations=d.get("max_iterations", _DEFAULT_MAX_ITER),
+            max_biclusters=d.get("max_biclusters", _DEFAULT_MAX_BICLUSTERS),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "bicluster"),
+        )
+        if d.get("fitted"):
+            obj._biclusters = [
+                (tuple(int(i) for i in R), tuple(int(j) for j in C))
+                for R, C in d.get("biclusters", [])
+            ]
+            obj._A_shape = tuple(int(x) for x in d.get("A_shape", ()))
+            obj._n_iterations = int(d.get("n_iterations", 0))
+            obj._fitted_ = True
+        return obj
+
+
 def fit_bimax(
     df,
     X_cols,
@@ -185,116 +487,41 @@ def fit_bimax(
 ) -> BimaxResult:
     """Bimax binary biclustering (Prelic 2006).
 
-    Args:
-      df: CadwDataFrame with numeric X_cols.
-      X_cols: list[str].
-      min_rows, min_cols: minimum bicluster size (default 2 x 2).
-      threshold: binarize X > threshold -> 1 (default 0.5).
-      max_iterations: hard cap on while-loop iterations (default 100_000;
-        exponential worst case in min(r,c) — cap prevents runaway).
-      max_biclusters: early exit if this many found (default 1000).
-      batch_size, memory_guard: standard.
-
-    Returns BimaxResult.
-
-    OOC (Pattern #3 intrinsic — exponential):
-      - A (r, c) int8: bounded_by_domain {r*c: 1e8} (100 MB at 1e8).
-      - Complexity O(r*c*2^min(r,c)) worst case. max_iterations cap.
-      - refuse_at_guard on max_iterations breach (pathological).
-
-    Raises ValueError/KeyError/MemoryLimitExceeded.
+    Compatibility wrapper around Bimax step.
     """
     if not X_cols:
         raise ValueError("fit_bimax: X_cols is empty")
-    X_cols = list(X_cols)
-    if min_rows < 1 or min_cols < 1:
-        raise ValueError(
-            f"fit_bimax: min_rows/min_cols must be >= 1; got "
-            f"({min_rows}, {min_cols})")
-    if max_iterations < 1:
-        raise ValueError(
-            f"fit_bimax: max_iterations must be >= 1; got {max_iterations}")
-    if max_biclusters < 1:
-        raise ValueError(
-            f"fit_bimax: max_biclusters must be >= 1; got {max_biclusters}")
-    missing = [c for c in X_cols if c not in df.columns]
-    if missing:
-        raise KeyError(
-            f"fit_bimax: columns missing: {missing}")
-
-    mg = memory_guard or getattr(df, "_memory_guard", None)
-    r = int(df.count())
-    c = len(X_cols)
-    if r < 1 or c < 1:
-        raise ValueError(f"need r>=1 and c>=1; got r={r}, c={c}")
-
-    # A (r, c) int8 materialize
-    A_bytes = r * c * 1
-    if mg is not None and hasattr(mg, "check_state"):
-        mg.check_state(A_bytes + 256, name="bimax.A_state")
-
-    if batch_size is None:
-        batch_size = max(1, min(r, 1000))
-    batch_size = max(1, min(int(batch_size), r))
-
-    # Pass 1: materialize A (binary int8)
-    A_parts = []
-    for b in df._iter_filtered_batches(batch_size=batch_size):
-        if mg is not None and hasattr(mg, "check_batch"):
-            mg.check_batch(b, name="bimax.A", extra_factor=2.0)
-        X_b = _batch_to_X(b, X_cols)
-        A_parts.append((X_b > threshold).astype(np.int8))
-    A = (np.vstack(A_parts) if len(A_parts) > 1
-         else A_parts[0] if A_parts else np.empty((0, c), dtype=np.int8))
-    if A.shape != (r, c):
-        raise RuntimeError(f"A shape mismatch: {A.shape} != ({r},{c})")
-
-    # AP22 slow-op warning
-    # Estimated iterations for random binary: log2(r)+log2(c) ~ 7-20.
-    # For worst case, exponential. Estimate: iterations ~ min(2^min(r,c),
-    # max_iterations). Conservative: if min(r,c) >= 15, could blow up.
-    est_iters = min(2 ** min(r, c), max_iterations)
-    est_time_s = est_iters * r * c / 1e7  # crude, ~10M ops/sec
-    if est_time_s > 60.0:
-        import warnings as _w
-        _w.warn(
-            f"fit_bimax: min(r,c)={min(r,c)}, worst-case "
-            f"iterations=2^{min(r,c)}={2**min(r,c)}; capped at "
-            f"{max_iterations}. Est ~{est_time_s:.0f}s "
-            f"(>{60.0:.0f}s). Options: (a) reduce r or c; "
-            f"(b) reduce max_iterations (early cut); "
-            f"(c) use MAX-PLAID formulation.",
-            SlowOperationWarning,
-            stacklevel=2)
-
-    biclusters, n_iter, hit_limit = _bimax_core(
-        A, min_rows, min_cols, max_iterations, max_biclusters)
-
-    if hit_limit:
-        raise MemoryLimitExceeded(
-            f"fit_bimax: max_iterations={max_iterations} exceeded "
-            f"(pathological case; exponential in min(r,c)={min(r,c)}). "
-            f"Options: (a) reduce r or c; (b) increase max_iterations; "
-            f"(c) use MAX-PLAID formulation.",
-            model="Bimax", params={"r": r, "c": c,
-                                    "max_iterations": max_iterations})
-
-    # Dedup
-    biclusters = _filter_inclusion_maximal(biclusters)
-
-    result = BimaxResult(
-        biclusters_=biclusters,
-        A_shape=(int(r), int(c)),
-        n_biclusters_=len(biclusters),
+    model = Bimax(
+        X_cols=X_cols,
+        min_rows=min_rows,
+        min_cols=min_cols,
+        threshold=threshold,
+        max_iterations=max_iterations,
+        max_biclusters=max_biclusters,
+        batch_size=batch_size,
+    )
+    model.fit(df, memory_guard=memory_guard)
+    return BimaxResult(
+        biclusters_=model.biclusters_,
+        A_shape=model.A_shape,
+        n_biclusters_=model.n_biclusters_,
         threshold_=float(threshold),
         min_rows_=int(min_rows),
         min_cols_=int(min_cols),
-        n_iterations_=int(n_iter),
+        n_iterations_=model.n_iterations_,
     )
 
+
+def _register_bimax():
+    """Register Bimax with Pipeline step registry."""
     try:
-        log_fit("bimax", state_bytes=result.state_nbytes())
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(Bimax.__name__, Bimax)
     except Exception:
         pass
 
-    return result
+
+_register_bimax()
