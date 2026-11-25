@@ -24,7 +24,10 @@ import pyarrow as pa
 from cadw.core.memory_guard import MemoryGuard
 from cadw.core.spill import SpillArray, AutoArrayResult
 from cadw.ml._logging import log_fit
-
+import base64
+import pickle
+from cadw.dataset import Dataset
+from cadw.steps.base import Model
 
 
 
@@ -94,8 +97,47 @@ class ChainsModel:
                        for m in self.models_) + 512)
 
     def to_dict(self):
-        return {"label_cols": self.label_cols_, "chain": self.chain_,
-                "params": self.params_}
+        raw_models = pickle.dumps(self.models_)
+        return {
+            "label_cols": list(self.label_cols_),
+            "feature_cols": list(self.feature_cols_),
+            "chain": bool(self.chain_),
+            "params": dict(self.params_),
+            "models_b64": base64.b64encode(raw_models).decode("ascii"),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ChainsModel":
+        models = pickle.loads(base64.b64decode(d["models_b64"].encode("ascii")))
+        return cls(
+            models=models,
+            label_cols=d["label_cols"],
+            feature_cols=d["feature_cols"],
+            chain=d["chain"],
+            params=d.get("params", {}),
+        )
+
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Predict multi-label probabilities directly on a 2D numpy feature matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        K = len(self.models_)
+        preds = np.empty((len(arr), K), dtype=np.float64)
+        prev = []
+        for k, m in enumerate(self.models_):
+            Xk = np.column_stack([arr] + prev) if (self.chain_ and prev) else arr
+            p = m.predict_proba(Xk)
+            preds[:, k] = p
+            prev.append(p)
+        return preds
+
+    def predict_numpy(self, X: np.ndarray, threshold: float = 0.5) -> np.ndarray:
+        """Predict multi-label binary classes directly on a 2D numpy feature matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return self._predict_hard_batched(arr, threshold)
 
     def predict_proba(self, df, memory_guard=None, *, output: str = "auto"):
         """v0.9.90-S4: output= for spill-on-demand (auto/disk)."""
@@ -245,3 +287,212 @@ def fit_chains(df, X_cols, label_cols, *, chain=True, n_estimators=30,
                          "learning_rate": learning_rate})
     mg.check_state(model.state_nbytes(), name="chains.model")
     return model
+
+class ClassifierChains(Model):
+    """Classifier Chains multi-label classification step.
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_chains` and `ChainsModel` for Pipeline and standalone Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_chains"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str]] = None,
+        label_cols: Optional[Sequence[str]] = None,
+        *,
+        chain: bool = True,
+        n_estimators: int = 30,
+        max_depth: int = 3,
+        learning_rate: float = 0.1,
+        max_samples: Optional[int] = None,
+        batch_size: Optional[int] = None,
+        threshold: float = 0.5,
+        output_prefix: str = "pred",
+    ) -> None:
+        if isinstance(X_cols, str):
+            X_cols = [X_cols]
+        if isinstance(label_cols, str):
+            label_cols = [label_cols]
+        self._X_cols: Optional[list[str]] = (
+            list(X_cols) if X_cols is not None else None
+        )
+        self._label_cols: Optional[list[str]] = (
+            list(label_cols) if label_cols is not None else None
+        )
+        self._chain = bool(chain)
+        self._n_estimators = int(n_estimators)
+        self._max_depth = int(max_depth)
+        self._learning_rate = float(learning_rate)
+        self._max_samples = max_samples
+        self._batch_size = batch_size
+        self._threshold = float(threshold)
+        self._output_prefix = str(output_prefix)
+        self._model: Optional[ChainsModel] = None
+
+    @property
+    def model_(self) -> Optional[ChainsModel]:
+        return self._model
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], list[str]]:
+        if self._label_cols is not None:
+            y_cols = list(self._label_cols)
+        elif target is not None:
+            y_cols = [target] if isinstance(target, str) else list(target)
+        else:
+            raise ValueError("ClassifierChains: label_cols (or target) is required")
+        if self._X_cols is not None:
+            return list(self._X_cols), y_cols
+        y_set = set(y_cols)
+        cols = []
+        for c in df.columns:
+            if c in y_set:
+                continue
+            t = df._dataset.schema.field(c).type
+            if pa.types.is_integer(t) or pa.types.is_floating(t):
+                cols.append(c)
+        if not cols:
+            raise ValueError("ClassifierChains: X_cols must be non-empty")
+        return cols, y_cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_cols = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._label_cols = y_cols
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        self._model = fit_chains(
+            df,
+            cols,
+            y_cols,
+            chain=self._chain,
+            n_estimators=self._n_estimators,
+            max_depth=self._max_depth,
+            learning_rate=self._learning_rate,
+            max_samples=self._max_samples,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(
+            self._X_cols, df._columns, operation="predict"
+        )
+        K = len(self._model.models_)
+        pred_names = [f"{self._output_prefix}_{i}" for i in range(K)]
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        for cname in pred_names:
+            out_fields.append(pa.field(cname, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        model = self._model
+        thresh = self._threshold
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="chains.predict", extra_factor=3.0)
+                X_b = _stack_numeric_safe(b, cols)
+                preds_b = model.predict_numpy(X_b, threshold=thresh)
+                arrays = [b.column(c) for c in df._columns]
+                for i in range(K):
+                    arrays.append(pa.array(preds_b[:, i], type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to ChainsModel.predict_numpy(X)."""
+        self._ensure_ready_for("predict_numpy")
+        return self._model.predict_numpy(X, threshold=self._threshold)
+
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to ChainsModel.predict_proba_numpy(X)."""
+        self._ensure_ready_for("predict_proba_numpy")
+        return self._model.predict_proba_numpy(X)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        n_labels = len(self._label_cols) if self._label_cols is not None else 2
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - n_labels)
+        return int(
+            estimate_card_state_bytes(
+                "fit_chains",
+                dc,
+                d_override=d,
+                n_labels=n_labels,
+                n_estimators=self._n_estimators,
+                max_depth=self._max_depth,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "label_cols": self._label_cols,
+            "chain": self._chain,
+            "n_estimators": self._n_estimators,
+            "max_depth": self._max_depth,
+            "learning_rate": self._learning_rate,
+            "max_samples": self._max_samples,
+            "batch_size": self._batch_size,
+            "threshold": self._threshold,
+            "output_prefix": self._output_prefix,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ClassifierChains":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            label_cols=d.get("label_cols"),
+            chain=d.get("chain", True),
+            n_estimators=d.get("n_estimators", 30),
+            max_depth=d.get("max_depth", 3),
+            learning_rate=d.get("learning_rate", 0.1),
+            max_samples=d.get("max_samples"),
+            batch_size=d.get("batch_size"),
+            threshold=d.get("threshold", 0.5),
+            output_prefix=d.get("output_prefix", "pred"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = ChainsModel.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+def _register_chains():
+    """Register ClassifierChains with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(ClassifierChains.__name__, ClassifierChains)
+    except Exception:
+        pass
+
+
+_register_chains()
