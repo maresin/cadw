@@ -21,7 +21,8 @@ import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
 from cadw.core.spill import SpillBuffer, AutoResult
-
+from cadw.dataset import Dataset
+from cadw.steps.base import Model
 
 from cadw.ops.stats import log_gauss_diag as _log_gauss_diag, gmm_responsibilities as _responsibilities
 
@@ -38,6 +39,57 @@ class GMMModel:
         self.converged_ = bool(converged)
         self.log_likelihood_ = float(log_lik)
         self.fitted_ = True
+
+    def to_dict(self) -> dict:
+        return {
+            "weights": self.weights_.tolist(),
+            "means": self.means_.tolist(),
+            "covariances": self.covariances_.tolist(),
+            "feature_names": list(self.feature_names_),
+            "n_iter": int(self.n_iter_),
+            "converged": bool(self.converged_),
+            "log_likelihood": float(self.log_likelihood_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "GMMModel":
+        return cls(
+            weights=np.asarray(d["weights"], dtype=np.float64),
+            means=np.asarray(d["means"], dtype=np.float64),
+            covars=np.asarray(d["covariances"], dtype=np.float64),
+            feature_names=d["feature_names"],
+            n_iter=int(d.get("n_iter", 0)),
+            converged=bool(d.get("converged", True)),
+            log_lik=float(d.get("log_likelihood", 0.0)),
+        )
+
+    def score_samples_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Compute per-sample log-likelihood directly on a 2D numpy matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        mask = ~np.isnan(arr).any(axis=1)
+        out = np.full(len(arr), np.nan, dtype=np.float64)
+        if mask.any():
+            _, ll = _responsibilities(
+                arr[mask], self.weights_, self.means_, self.covariances_
+            )
+            out[mask] = ll
+        return out
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Predict component labels directly on a 2D numpy matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        mask = ~np.isnan(arr).any(axis=1)
+        out = np.full(len(arr), -1, dtype=np.int64)
+        if mask.any():
+            r, _ = _responsibilities(
+                arr[mask], self.weights_, self.means_, self.covariances_
+            )
+            out[mask] = np.argmax(r, axis=1)
+        return out
 
     def state_nbytes(self) -> int:
         return int((self.weights_.size + self.means_.size + self.covariances_.size) * 8)
@@ -310,3 +362,224 @@ def fit_gmm(df, X_cols, *, n_components=3, max_iter=100, tol=1e-4,
     model = GMMModel(weights, means, covars, cols, n_iter, converged, final_ll)
     mg.check_state(model.state_nbytes(), name="gmm.state")
     return model
+
+class GMM(Model):
+    """Gaussian Mixture Model clustering & density step (diagonal covariance).
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_gmm` and `GMMModel` for Pipeline and standalone Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_gmm"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str]] = None,
+        *,
+        n_components: int = 3,
+        max_iter: int = 100,
+        tol: float = 1e-4,
+        reg_covar: float = 1e-6,
+        max_samples: int = 10_000,
+        random_state: Optional[int] = None,
+        batch_size: Optional[int] = None,
+        output_col: str = "cluster",
+        score_col: str = "log_likelihood",
+    ) -> None:
+        if isinstance(X_cols, str):
+            X_cols = [X_cols]
+        self._X_cols: Optional[list[str]] = (
+            list(X_cols) if X_cols is not None else None
+        )
+        self._n_components = int(n_components)
+        self._max_iter = int(max_iter)
+        self._tol = float(tol)
+        self._reg_covar = float(reg_covar)
+        self._max_samples = int(max_samples)
+        self._random_state = random_state
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+        self._score_col = str(score_col)
+        self._model: Optional[GMMModel] = None
+
+    @property
+    def model_(self) -> Optional[GMMModel]:
+        return self._model
+
+    @property
+    def weights_(self) -> Optional[np.ndarray]:
+        return self._model.weights_ if self._model is not None else None
+
+    @property
+    def means_(self) -> Optional[np.ndarray]:
+        return self._model.means_ if self._model is not None else None
+
+    @property
+    def covariances_(self) -> Optional[np.ndarray]:
+        return self._model.covariances_ if self._model is not None else None
+
+    def _resolve_cols(self, df) -> list[str]:
+        if self._X_cols is not None:
+            return list(self._X_cols)
+        cols = []
+        for c in df.columns:
+            t = df._dataset.schema.field(c).type
+            if pa.types.is_integer(t) or pa.types.is_floating(t):
+                cols.append(c)
+        if not cols:
+            raise ValueError("GMM: X_cols must be non-empty")
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df)
+        self._X_cols = cols
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        self._model = fit_gmm(
+            df,
+            cols,
+            n_components=self._n_components,
+            max_iter=self._max_iter,
+            tol=self._tol,
+            reg_covar=self._reg_covar,
+            max_samples=self._max_samples,
+            random_state=self._random_state,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(
+            self._X_cols, df._columns, operation="predict"
+        )
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        model = self._model
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="gmm.predict", extra_factor=3.0)
+                arrays_in = []
+                for c in cols:
+                    arr = b.column(c)
+                    arrays_in.append(
+                        arr.cast(pa.float64(), safe=False).to_numpy(
+                            zero_copy_only=False
+                        )
+                    )
+                X_b = np.column_stack(arrays_in)
+                mask = ~np.isnan(X_b).any(axis=1)
+                lab_b = np.full(len(X_b), -1, dtype=np.int64)
+                ll_b = np.full(len(X_b), np.nan, dtype=np.float64)
+                if mask.any():
+                    r, ll = _responsibilities(
+                        X_b[mask],
+                        model.weights_,
+                        model.means_,
+                        model.covariances_,
+                    )
+                    lab_b[mask] = np.argmax(r, axis=1)
+                    ll_b[mask] = ll
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(lab_b, type=pa.int64()))
+                arrays.append(pa.array(ll_b, type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to GMMModel.predict_numpy(X)."""
+        self._ensure_ready_for("predict_numpy")
+        return self._model.predict_numpy(X)
+
+    def score_samples_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to GMMModel.score_samples_numpy(X)."""
+        self._ensure_ready_for("score_samples_numpy")
+        return self._model.score_samples_numpy(X)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else len(dc.schema)
+        return int(
+            estimate_card_state_bytes(
+                "fit_gmm",
+                dc,
+                d_override=d,
+                n_components=self._n_components,
+                max_samples=self._max_samples,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "n_components": self._n_components,
+            "max_iter": self._max_iter,
+            "tol": self._tol,
+            "reg_covar": self._reg_covar,
+            "max_samples": self._max_samples,
+            "random_state": self._random_state,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+            "score_col": self._score_col,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "GMM":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            n_components=d.get("n_components", 3),
+            max_iter=d.get("max_iter", 100),
+            tol=d.get("tol", 1e-4),
+            reg_covar=d.get("reg_covar", 1e-6),
+            max_samples=d.get("max_samples", 10_000),
+            random_state=d.get("random_state"),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "cluster"),
+            score_col=d.get("score_col", "log_likelihood"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = GMMModel.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+def _register_gmm():
+    """Register GMM with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(GMM.__name__, GMM)
+    except Exception:
+        pass
+
+
+_register_gmm()
