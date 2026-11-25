@@ -17,17 +17,20 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from dataclasses import dataclass, field
-from typing import Optional, Union
+from typing import Optional, Sequence, Union
 
 import numpy as np
 import pyarrow as pa
 
+from cadw.core.memory_guard import MemoryGuard
 from cadw.core.spill import AutoArrayResult, SpillArray, SpillDir
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
 from pathlib import Path
 import uuid
 import shutil
 from cadw.ops.linalg import knn_query_stream
+from cadw.steps.base import Model
 
 
 @dataclass
@@ -133,6 +136,8 @@ class LOFResult:
                 e = min(s + bsz, n_train)
                 yield np.ascontiguousarray(X_mm[s:e])
 
+        if mg is None:
+            mg = MemoryGuard(max_memory_mb=64)
         scores_sp = SpillArray(
             guard=mg, width=1, dtype=np.float64,
             name="lof_predict.scores", spill_ratio=0.5)
@@ -156,7 +161,7 @@ class LOFResult:
         thr = float(self.threshold)
         if scores.is_spilled:
             labels_sp = SpillArray(
-                guard=mg, width=1, dtype=np.int8,
+                guard=mg, width=1, dtype=np.dtype(np.int8),  # type: ignore[arg-type]
                 name="lof_predict.labels", spill_ratio=0.0)
             for chunk in scores:
                 labels_sp.write_array((chunk > thr).astype(np.int8))
@@ -430,7 +435,7 @@ def fit_lof(
 
         if scores.is_spilled:
             labels_sp = SpillArray(
-                guard=mg, width=1, dtype=np.int8,
+                guard=mg, width=1, dtype=np.dtype(np.int8),  # type: ignore[arg-type]
                 name="lof.labels",
                 spill_ratio=0.0)
             for chunk in scores:
@@ -457,3 +462,317 @@ def fit_lof(
     )
     log_fit("lof", state_bytes=result.state_nbytes())
     return result
+
+class LOF(Model):
+    """Local Outlier Factor novelty & anomaly detection step (Breunig et al., 2000; Pattern A — inline).
+
+    - fit(df, target=None) -> self: computes k-distance and Local Reachability
+      Density (LRD) on training points via 5-pass out-of-core `fit_lof`, storing
+      `X_train_`, `kdist_train_`, `lrd_train_`, and `threshold_`.
+    - predict(df) -> CadwDataFrame: streams query batches out-of-core, computes
+      kNN novelty LOF scores (`mean(lrd_train[idx]) / lrd_q`) and appends
+      `{score_col}` (`float64`) and `{label_col}` (`int64`).
+    - to_dict() / from_dict(d) — self-contained JSON state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_lof"
+
+    __slots__ = (
+        "_X_cols",
+        "_k",
+        "_contamination",
+        "_batch_size",
+        "_score_col",
+        "_label_col",
+        "_X_train",
+        "_kdist_train",
+        "_lrd_train",
+        "_threshold",
+        "_n_train",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        *,
+        k: int = 20,
+        contamination: Union[float, str, None] = None,
+        batch_size: Optional[int] = None,
+        score_col: str = "lof_score",
+        label_col: str = "is_outlier",
+    ) -> None:
+        if int(k) < 1:
+            raise ValueError(f"LOF: k must be >= 1; got {k}")
+        if contamination is not None:
+            if isinstance(contamination, str):
+                if contamination != "auto":
+                    raise ValueError(
+                        f"LOF: contamination str must be 'auto'; got {contamination!r}"
+                    )
+            elif not (0.0 < float(contamination) < 1.0):
+                raise ValueError(
+                    f"LOF: contamination must be None | float in (0, 1) | 'auto'; got {contamination!r}"
+                )
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._k = int(k)
+        self._contamination = contamination
+        self._batch_size = batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+
+        self._X_train: Optional[np.ndarray] = None
+        self._kdist_train: Optional[np.ndarray] = None
+        self._lrd_train: Optional[np.ndarray] = None
+        self._threshold: float = 1.0
+        self._n_train: int = 0
+
+    @property
+    def X_train_(self) -> Optional[np.ndarray]:
+        return self._X_train
+
+    @property
+    def kdist_train_(self) -> Optional[np.ndarray]:
+        return self._kdist_train
+
+    @property
+    def lrd_train_(self) -> Optional[np.ndarray]:
+        return self._lrd_train
+
+    @property
+    def threshold_(self) -> float:
+        return self._threshold
+
+    def _resolve_cols(self, df, target=None) -> list[str]:
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            cols = []
+            for c in df._columns:
+                if target is not None and c == target:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("LOF: X_cols is empty")
+        missing = [c for c in cols if c not in df._columns]
+        if missing:
+            raise KeyError(
+                f"LOF: columns not in df: {missing}; available: {df._columns}"
+            )
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        fit_out = (
+            "memory"
+            if (self._contamination is not None and not isinstance(self._contamination, str))
+            else "auto"
+        )
+        res = fit_lof(
+            df,
+            cols,
+            k=self._k,
+            contamination=self._contamination,
+            output=fit_out,
+            save_train_state=True,
+            batch_size=self._batch_size,
+            memory_guard=mg,
+        )
+        try:
+            assert res.train_spill_path is not None
+            fit_dir = Path(res.train_spill_path)
+            n_train = int(res.n_train)
+            d = len(cols)
+            if mg is not None and hasattr(mg, "check_state"):
+                mg.check_state(n_train * (d + 2) * 8 + 256, name="lof.step_state")
+
+            X_mm = np.memmap(
+                str(fit_dir / "X.bin"), dtype=np.float64, mode="r", shape=(n_train, d)
+            )
+            kdist_mm = np.memmap(
+                str(fit_dir / "kdist.bin"), dtype=np.float64, mode="r", shape=(n_train,)
+            )
+            lrd_mm = np.memmap(
+                str(fit_dir / "lrd.bin"), dtype=np.float64, mode="r", shape=(n_train,)
+            )
+            self._X_train = np.array(X_mm, dtype=np.float64, copy=True)
+            self._kdist_train = np.array(kdist_mm, dtype=np.float64, copy=True)
+            self._lrd_train = np.array(lrd_mm, dtype=np.float64, copy=True)
+            del X_mm, kdist_mm, lrd_mm
+
+            self._threshold = float(res.threshold)
+            self._n_train = n_train
+            self._fitted_ = True
+        finally:
+            res.release_train_state()
+
+        try:
+            log_fit("lof", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert (
+            self._X_cols is not None
+            and self._X_train is not None
+            and self._kdist_train is not None
+            and self._lrd_train is not None
+        )
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        X_train = self._X_train
+        kdist_train = self._kdist_train
+        lrd_train = self._lrd_train
+        n_train = self._n_train
+        d = len(cols)
+        k = self._k
+        thr = self._threshold
+        mg = getattr(df, "_memory_guard", None)
+
+        n_q = int(df.count())
+        bsz = (
+            max(1, int(self._batch_size))
+            if self._batch_size is not None
+            else _resolve_batch_size(max(n_q, 1), d, k, mg)
+        )
+
+        def _x_train_iter():
+            for s in range(0, n_train, bsz):
+                e = min(s + bsz, n_train)
+                yield np.ascontiguousarray(X_train[s:e])
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=bsz):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="lof_predict.Q", extra_factor=2.0)
+                Q = _batch_to_X(b, cols)
+                if len(Q) == 0:
+                    lof_b = np.zeros(0, dtype=np.float64)
+                else:
+                    idx_q, dist_q = knn_query_stream(
+                        _x_train_iter(), Q, k, return_dist=True, memory_guard=mg
+                    )
+                    kdist_q = kdist_train[idx_q]
+                    lrd_q = 1.0 / (np.maximum(dist_q, kdist_q).mean(axis=1) + 1e-10)
+                    lof_b = np.asarray(
+                        lrd_train[idx_q].mean(axis=1) / lrd_q, dtype=np.float64
+                    )
+                lab_b = (lof_b > thr).astype(np.int64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(lof_b, type=pa.float64()))
+                arrays.append(pa.array(lab_b, type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema))
+        try:
+            return int(
+                estimate_card_state_bytes("fit_lof", dc, d_override=d, k=self._k)
+            )
+        except KeyError:
+            n = max(1, int(dc.n_rows))
+            return int(256 + n * (d + 2) * 8)
+
+    def state_bytes(self) -> int:
+        if (
+            not self._fitted_
+            or self._X_train is None
+            or self._kdist_train is None
+            or self._lrd_train is None
+        ):
+            return 0
+        cols_b = sum(len(c) + 56 for c in (self._X_cols or ())) + 64
+        return int(
+            256
+            + cols_b
+            + self._X_train.nbytes
+            + self._kdist_train.nbytes
+            + self._lrd_train.nbytes
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "k": self._k,
+            "contamination": self._contamination,
+            "batch_size": self._batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "threshold": self._threshold,
+            "n_train": self._n_train,
+            "X_train": self._X_train.tolist() if self._X_train is not None else None,
+            "kdist_train": (
+                self._kdist_train.tolist() if self._kdist_train is not None else None
+            ),
+            "lrd_train": (
+                self._lrd_train.tolist() if self._lrd_train is not None else None
+            ),
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "LOF":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            k=d.get("k", 20),
+            contamination=d.get("contamination"),
+            batch_size=d.get("batch_size"),
+            score_col=d.get("score_col", "lof_score"),
+            label_col=d.get("label_col", "is_outlier"),
+        )
+        if d.get("fitted") and d.get("X_train") is not None:
+            obj._X_train = np.asarray(d["X_train"], dtype=np.float64)
+            obj._kdist_train = np.asarray(d["kdist_train"], dtype=np.float64)
+            obj._lrd_train = np.asarray(d["lrd_train"], dtype=np.float64)
+            obj._threshold = float(d.get("threshold", 1.0))
+            obj._n_train = int(d.get("n_train", len(obj._X_train)))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_lof():
+    """Register LOF with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(LOF.__name__, LOF)
+    except Exception:
+        pass
+
+
+_register_lof()
