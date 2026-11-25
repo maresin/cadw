@@ -16,17 +16,16 @@ point is retained after insertion -- the whole model is the tree itself.
 """
 from __future__ import annotations
 
-from cadw.ml._common import _stack_numeric as _stack_numeric_safe
-
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
+from cadw.ml._common import _stack_numeric as _stack_numeric_safe
 from cadw.ml._logging import log_fit
-
-
+from cadw.steps.base import Model
 
 
 class _CF:
@@ -49,8 +48,6 @@ class _CF:
         n2 = self.n + 1
         ls2 = self.ls + x
         ss2 = self.ss + x * x
-        # mean squared distance from centroid = (SS - 2*<LS,mu> + N*<mu,mu>)/N
-        # = SS/N - <mu,mu>, with mu = LS/N
         mu2 = ls2 / n2
         mse = float(np.sum(ss2) / n2 - np.sum(mu2 * mu2))
         return float(np.sqrt(max(mse, 0.0)))
@@ -74,6 +71,33 @@ class _Node:
     def __init__(self, branching_factor):
         self.entries = []
         self.branching_factor = int(branching_factor)
+
+
+def _node_to_dict(node: _Node) -> dict:
+    return {
+        "branching_factor": int(node.branching_factor),
+        "entries": [
+            {
+                "n": float(cf.n),
+                "ls": cf.ls.tolist(),
+                "ss": cf.ss.tolist(),
+                "children": [_node_to_dict(ch) for ch in cf.children],
+            }
+            for cf in node.entries
+        ],
+    }
+
+
+def _node_from_dict(d: dict, dim: int) -> _Node:
+    node = _Node(int(d.get("branching_factor", 50)))
+    for item in d.get("entries", []):
+        cf = _CF(dim)
+        cf.n = float(item["n"])
+        cf.ls = np.asarray(item["ls"], dtype=np.float64)
+        cf.ss = np.asarray(item["ss"], dtype=np.float64)
+        cf.children = [_node_from_dict(ch, dim) for ch in item.get("children", [])]
+        node.entries.append(cf)
+    return node
 
 
 class BIRCHModel:
@@ -100,13 +124,32 @@ class BIRCHModel:
                     stack.extend(cf.children)
 
     def state_nbytes(self):
-        d = self.centers_.shape[1]
+        _, d = self.centers_.shape
         per_cf = (2 * d + 1) * 8 + 32
         return int(self._cf_count() * per_cf + self.centers_.nbytes + 512)
 
     def to_dict(self):
-        return {"n_clusters": self.n_clusters_, "n_cf": self._cf_count(),
-                "params": self.params_}
+        return {
+            "n_clusters": self.n_clusters_,
+            "n_cf": self._cf_count(),
+            "params": self.params_,
+            "feature_cols": list(self.feature_cols_),
+            "centers": self.centers_.tolist(),
+            "cf_root": _node_to_dict(self.cf_root_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "BIRCHModel":
+        centers = np.asarray(d["centers"], dtype=np.float64)
+        _, dim = centers.shape
+        cf_root = _node_from_dict(d["cf_root"], dim)
+        return cls(
+            cf_root=cf_root,
+            n_clusters=int(d["n_clusters"]),
+            centers=centers,
+            feature_cols=d["feature_cols"],
+            params=d.get("params", {}),
+        )
 
     def _assign(self, X):
         d2 = (np.sum(X * X, axis=1)[:, None]
@@ -114,14 +157,22 @@ class BIRCHModel:
               + np.sum(self.centers_ * self.centers_, axis=1)[None, :])
         return np.argmin(np.maximum(d2, 0.0), axis=1).astype(np.int64)
 
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Predict cluster labels directly on a 2D numpy feature matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return self._assign(arr)
+
     def predict(self, df, memory_guard=None):
+        if isinstance(df, np.ndarray):
+            return self.predict_numpy(df)
         mg = memory_guard or df._memory_guard
         out = []
         for b in df._iter_filtered_batches():
             mg.check_batch(b, name="birch.predict", extra_factor=3.0)
             out.append(self._assign(_stack_numeric_safe(b, self.feature_cols_)))
         return np.concatenate(out) if out else np.zeros(0, dtype=np.int64)
-
 
 def _insert(root, x, threshold, branching_factor, d):
     """Streaming insert of one point into a one-level CF tree."""
@@ -146,15 +197,6 @@ def _insert(root, x, threshold, branching_factor, d):
     cf.add(x)
     entries.append(cf)
     if len(entries) > branching_factor:
-        # split: merge the two closest CFs and keep the rest -- keeps state
-        # bounded O(branching_factor) and is the paper's split policy.
-        #
-        # v0.9.116 (DEC-035): row-by-row argmin. Prior code materialised
-        # `(bf, bf, d)` = 4 MB intermediate per split (bf=50, d=200); split
-        # fires ~per-row on random-normal data → 16 GB churn → arena
-        # fragmentation → ~5-6 MB intercept in test_batch_coef_isolated.
-        # New: per-i `(bf-i-1, d)` sum (peak 80 KB), same sum-over-d order
-        # → bit-identical (i,j) minimal pair.
         centers = np.array([c.centroid for c in entries])
         n_e = len(entries)
         best_dist = np.inf
@@ -173,13 +215,7 @@ def fit_birch(df, X_cols, *, n_clusters=8, threshold=0.5,
               branching_factor=50, max_iter=20,
               memory_guard: Optional[MemoryGuard] = None,
               batch_size: "int | None" = None):
-    """Fit a BIRCH CF tree streaming over the input, then agglomerate.
-
-    v0.9.111 (DEC-033 OOC): `batch_size` kwarg. None (default) derives
-    from MemoryGuard via `get_batch_rows` with `state_est` upper bound
-    (cf_count <= branching_factor by 1-level tree split policy).
-    Int = explicit override (e.g. for bit-identical multi-batch tests).
-    """
+    """Fit a BIRCH CF tree streaming over the input, then agglomerate."""
     cols = [X_cols] if isinstance(X_cols, str) else list(X_cols)
     if not cols:
         raise ValueError("fit_birch: X_cols must be non-empty")
@@ -194,10 +230,6 @@ def fit_birch(df, X_cols, *, n_clusters=8, threshold=0.5,
             raise KeyError(f"fit_birch: column {c!r} not in {df._columns}")
     mg = memory_guard or df._memory_guard
     d = len(cols)
-    # v0.9.111 (DEC-033): derive batch_size from guard if not given.
-    # state_est = upper bound on tree size (cf_count <= branching_factor
-    # by split policy) + finalize (k*d*f64, k <= min(n_clusters, bf))
-    # + header 512.
     if batch_size is None:
         k_bound = min(int(n_clusters), int(branching_factor))
         state_est = int(
@@ -208,7 +240,7 @@ def fit_birch(df, X_cols, *, n_clusters=8, threshold=0.5,
         row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
         batch_size = mg.get_batch_rows(
             row_size_bytes=row_size,
-            expansion_factor=3.0,   # _stack_numeric: X + column_stack parts
+            expansion_factor=3.0,
             state_bytes=state_est,
         )
     root = _Node(branching_factor)
@@ -229,7 +261,6 @@ def fit_birch(df, X_cols, *, n_clusters=8, threshold=0.5,
     if not cfs:
         raise ValueError("fit_birch: no CFs built")
     k = min(int(n_clusters), len(cfs))
-    # phase 3: kmeans on CF centroids, initialised with weighted k-means++
     cents = np.array([c.centroid for c in cfs])
     wts = np.array([c.n for c in cfs])
     rng = np.random.RandomState(0)
@@ -267,3 +298,181 @@ def fit_birch(df, X_cols, *, n_clusters=8, threshold=0.5,
     log_fit("birch", state_bytes=model.state_nbytes())
     mg.check_state(model.state_nbytes(), name="birch.model")
     return model
+
+
+class BIRCH(Model):
+    """BIRCH CF-tree streaming clustering step.
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_birch` and `BIRCHModel` for Pipeline and standalone Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_birch"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str]] = None,
+        *,
+        n_clusters: int = 8,
+        threshold: float = 0.5,
+        branching_factor: int = 50,
+        max_iter: int = 20,
+        batch_size: Optional[int] = None,
+        output_col: str = "cluster",
+    ) -> None:
+        if isinstance(X_cols, str):
+            X_cols = [X_cols]
+        self._X_cols: Optional[list[str]] = (
+            list(X_cols) if X_cols is not None else None
+        )
+        self._n_clusters = int(n_clusters)
+        self._threshold = float(threshold)
+        self._branching_factor = int(branching_factor)
+        self._max_iter = int(max_iter)
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+        self._model: Optional[BIRCHModel] = None
+
+    @property
+    def model_(self) -> Optional[BIRCHModel]:
+        return self._model
+
+    @property
+    def centers_(self) -> Optional[np.ndarray]:
+        return self._model.centers_ if self._model is not None else None
+
+    @property
+    def n_clusters_(self) -> int:
+        return self._model.n_clusters_ if self._model is not None else 0
+
+    def _resolve_cols(self, df) -> list[str]:
+        if self._X_cols is not None:
+            return list(self._X_cols)
+        cols = []
+        for c in df.columns:
+            t = df._dataset.schema.field(c).type
+            if pa.types.is_integer(t) or pa.types.is_floating(t):
+                cols.append(c)
+        if not cols:
+            raise ValueError("BIRCH: X_cols must be non-empty")
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df)
+        self._X_cols = cols
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        self._model = fit_birch(
+            df,
+            cols,
+            n_clusters=self._n_clusters,
+            threshold=self._threshold,
+            branching_factor=self._branching_factor,
+            max_iter=self._max_iter,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(
+            self._X_cols, df._columns, operation="predict"
+        )
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        model = self._model
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="birch.predict", extra_factor=3.0)
+                X_b = _stack_numeric_safe(b, cols)
+                preds = model._assign(X_b)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(preds, type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to BIRCHModel.predict_numpy(X)."""
+        self._ensure_ready_for("predict_numpy")
+        return self._model.predict_numpy(X)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else len(dc.schema)
+        return int(
+            estimate_card_state_bytes(
+                "fit_birch",
+                dc,
+                d_override=d,
+                n_clusters=self._n_clusters,
+                branching_factor=self._branching_factor,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "n_clusters": self._n_clusters,
+            "threshold": self._threshold,
+            "branching_factor": self._branching_factor,
+            "max_iter": self._max_iter,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "BIRCH":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            n_clusters=d.get("n_clusters", 8),
+            threshold=d.get("threshold", 0.5),
+            branching_factor=d.get("branching_factor", 50),
+            max_iter=d.get("max_iter", 20),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "cluster"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = BIRCHModel.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+def _register_birch():
+    """Register BIRCH with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(BIRCH.__name__, BIRCH)
+    except Exception:
+        pass
+
+
+_register_birch()
