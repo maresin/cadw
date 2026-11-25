@@ -16,11 +16,16 @@ Pure numpy — no sklearn/scipy/aeon/torch in cadw/ (AST-guard).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 import numpy as np
 import pyarrow as pa
 
 from cadw.core.spill import SpillArray, AutoArrayResult
+from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
+from cadw.ml._logging import log_fit
+from cadw.steps.base import Model
 
 
 @dataclass
@@ -392,3 +397,346 @@ def _fit_hampel_series_impl(
         decision_scores=scores, labels=labels,
         threshold=threshold, window_size=window_size,
         n_sigma=n_sigma, contamination=contamination, is_spilled=False)
+
+def _hampel_batch_scores(
+    x_b: np.ndarray,
+    prev_tail: np.ndarray,
+    next_x: np.ndarray,
+    half: int,
+    window_size: int,
+    mg=None,
+) -> np.ndarray:
+    """Compute per-row Hampel scores for one batch with past/future context."""
+    n_chunk = len(x_b)
+    if n_chunk == 0:
+        return np.zeros(0, dtype=np.float64)
+
+    if len(prev_tail) >= half:
+        prefix = prev_tail[-half:].astype(np.float64, copy=False)
+    elif len(prev_tail) > 0:
+        pad_left = half - len(prev_tail)
+        prefix = np.concatenate([
+            np.full(pad_left, float(prev_tail.take(0)), dtype=np.float64),
+            prev_tail.astype(np.float64, copy=False),
+        ])
+    else:
+        prefix = np.full(half, float(x_b.take(0)), dtype=np.float64)
+
+    if len(next_x) >= half:
+        suffix = next_x[:half].astype(np.float64, copy=False)
+    elif len(next_x) > 0:
+        pad_right = half - len(next_x)
+        suffix = np.concatenate([
+            next_x.astype(np.float64, copy=False),
+            np.full(pad_right, float(next_x.take(-1)), dtype=np.float64),
+        ])
+    else:
+        suffix = np.full(half, float(x_b.take(-1)), dtype=np.float64)
+
+    extended = np.concatenate([prefix, x_b, suffix])
+    view = np.lib.stride_tricks.sliding_window_view(extended, window_size)
+    chunk_size = max(1, min(_resolve_chunk_nw_hampel(window_size, mg), n_chunk))
+    scores = np.empty(n_chunk, dtype=np.float64)
+
+    for i in range(0, n_chunk, chunk_size):
+        end = min(i + chunk_size, n_chunk)
+        nb = end - i
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(nb * window_size * 8 * 2, name="hampel.chunk")
+        blk = np.ascontiguousarray(view[i:end])
+        m_blk = np.median(blk, axis=1)
+        mad_blk = np.median(np.abs(blk - m_blk[:, None]), axis=1)
+        sigma_blk = 1.4826 * mad_blk
+        sigma_blk = np.where(sigma_blk < 1e-12, 1e-12, sigma_blk)
+        scores[i:end] = np.abs(x_b[i:end] - m_blk) / sigma_blk
+    return scores
+
+
+class HampelDetector(Model):
+    """Rolling median + MAD (Hampel filter) anomaly detector step (Pattern A — inline).
+
+    - fit(df, target=None) -> self: validates series length (>= 3), normalizes
+      odd window_size_, and calibrates `threshold_` (from `n_sigma` or
+      streaming `contamination` quantile) with O(1) state memory.
+    - predict(df) -> CadwDataFrame: streams batches out-of-core with
+      lookahead/lookbehind window context (`prev_tail`, `next_x`), appending
+      `{score_col}` (float64) and `{label_col}` (int64) without materializing
+      the full dataset.
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_hampel"
+
+    __slots__ = (
+        "_value_col",
+        "_window_size_init",
+        "_n_sigma",
+        "_contamination",
+        "_batch_size",
+        "_score_col",
+        "_label_col",
+        "_window_size",
+        "_threshold",
+    )
+
+    def __init__(
+        self,
+        value_col: Optional[str] = None,
+        *,
+        window_size: int = 7,
+        n_sigma: float = 3.0,
+        contamination: Optional[float] = None,
+        batch_size: Optional[int] = None,
+        score_col: str = "hampel_score",
+        label_col: str = "hampel_label",
+    ) -> None:
+        if int(window_size) < 3:
+            raise ValueError(f"HampelDetector: window_size must be >= 3, got {window_size}")
+        self._value_col: Optional[str] = value_col
+        self._window_size_init = int(window_size)
+        self._n_sigma = float(n_sigma)
+        self._contamination: Optional[float] = (
+            float(contamination) if contamination is not None else None
+        )
+        self._batch_size = batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+
+        self._window_size: int = (
+            int(window_size) if int(window_size) % 2 == 1 else int(window_size) + 1
+        )
+        self._threshold: float = float(n_sigma)
+
+    @property
+    def window_size_(self) -> int:
+        return self._window_size
+
+    @property
+    def threshold_(self) -> float:
+        return self._threshold
+
+    def _resolve_col(self, df, target=None) -> str:
+        col = self._value_col if self._value_col is not None else target
+        if col is None:
+            raise ValueError("HampelDetector: value_col (or target) is required")
+        if col not in df._columns:
+            raise KeyError(
+                f"HampelDetector: column {col!r} not in {df._columns}"
+            )
+        return col
+
+    def _iter_scores(self, df, col: str, w: int, bs: Optional[int], mg=None):
+        """Stream per-batch scores with lookahead/lookbehind context."""
+        half = w // 2
+        it = iter(df._iter_filtered_batches(batch_size=bs))
+        pending_x = np.empty(0, dtype=np.float64)
+        pending_batches: list[pa.RecordBatch] = []
+        prev_tail = np.empty(0, dtype=np.float64)
+        exhausted = False
+
+        def _pull():
+            nonlocal pending_x, exhausted
+            if exhausted:
+                return False
+            try:
+                b = next(it)
+            except StopIteration:
+                exhausted = True
+                return False
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="hampel.batch", extra_factor=2.0)
+            arr = (
+                b.column(col)
+                .cast(pa.float64(), safe=False)
+                .to_numpy(zero_copy_only=False)
+            )
+            pending_batches.append((b, arr))
+            if arr.size > 0:
+                pending_x = (
+                    arr if len(pending_x) == 0 else np.concatenate([pending_x, arr])
+                )
+            return True
+
+        while True:
+            while not pending_batches and not exhausted:
+                _pull()
+            if not pending_batches:
+                break
+            b, x_b = pending_batches.pop(0)
+            nb = len(x_b)
+            while len(pending_x) < nb + half and not exhausted:
+                if not _pull():
+                    break
+            pending_x = (
+                pending_x[nb:].copy()
+                if nb < len(pending_x)
+                else np.empty(0, dtype=np.float64)
+            )
+            next_x = (
+                pending_x[:half].copy()
+                if len(pending_x) > 0
+                else np.empty(0, dtype=np.float64)
+            )
+            scores_b = _hampel_batch_scores(x_b, prev_tail, next_x, half, w, mg)
+            if nb > 0:
+                combined = (
+                    np.concatenate([prev_tail, x_b])
+                    if len(prev_tail) > 0
+                    else x_b
+                )
+                prev_tail = (
+                    combined[-half:].copy()
+                    if len(combined) >= half
+                    else combined.copy()
+                )
+            yield b, scores_b
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_col(df, target=target)
+        self._value_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        n_total = int(df.count())
+        if n_total < 3:
+            raise ValueError(f"series too short for Hampel (min 3), got {n_total}")
+
+        w = self._window_size_init
+        if w % 2 == 0:
+            w += 1
+        if w > n_total:
+            w = n_total if n_total % 2 == 1 else n_total - 1
+        half = w // 2
+
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(256 + half * 8 * 4, name="hampel.streaming.state")
+
+        bs = self._batch_size
+        if bs is None and mg is not None and hasattr(mg, "estimate_row_size_from_schema"):
+            try:
+                row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
+                bs = mg.get_batch_rows(
+                    row_size_bytes=row_size,
+                    expansion_factor=3.0,
+                    state_bytes=4 * w * 8,
+                )
+            except Exception:
+                bs = None
+
+        self._window_size = int(w)
+        if self._contamination is not None:
+            parts = [
+                s_b for _, s_b in self._iter_scores(df, col, w, bs, mg=mg) if len(s_b) > 0
+            ]
+            all_scores = np.concatenate(parts) if parts else np.zeros(0, dtype=np.float64)
+            thresh = float(
+                np.percentile(all_scores, 100.0 * (1.0 - self._contamination))
+            )
+            self._threshold = thresh if thresh > 0 else float(self._n_sigma)
+        else:
+            for _, _ in self._iter_scores(df, col, w, bs, mg=mg):
+                pass
+            self._threshold = float(self._n_sigma)
+
+        self._fitted_ = True
+        try:
+            log_fit("hampel", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns([self._value_col], df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        col = self._value_col
+        w = self._window_size
+        thresh = self._threshold
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_out():
+            for b, scores_b in self._iter_scores(
+                df, col, w, self._batch_size, mg=mg
+            ):
+                labels_b = (scores_b > thresh).astype(np.int64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(scores_b, type=pa.float64()))
+                arrays.append(pa.array(labels_b, type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_out(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_hampel", dc, window_size=self._window_size
+                )
+            )
+        except KeyError:
+            return int(256 + (self._window_size // 2) * 32)
+
+    def state_bytes(self) -> int:
+        if not self._fitted_:
+            return 0
+        return int(len(self._value_col) + 192)
+
+    def to_dict(self) -> dict:
+        return {
+            "value_col": self._value_col,
+            "window_size_init": self._window_size_init,
+            "n_sigma": self._n_sigma,
+            "contamination": self._contamination,
+            "batch_size": self._batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "window_size": self._window_size,
+            "threshold": self._threshold,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "HampelDetector":
+        obj = cls(
+            value_col=d.get("value_col"),
+            window_size=d.get("window_size_init", 7),
+            n_sigma=d.get("n_sigma", 3.0),
+            contamination=d.get("contamination"),
+            batch_size=d.get("batch_size"),
+            score_col=d.get("score_col", "hampel_score"),
+            label_col=d.get("label_col", "hampel_label"),
+        )
+        if d.get("fitted"):
+            obj._window_size = int(d.get("window_size", obj._window_size))
+            obj._threshold = float(d.get("threshold", obj._n_sigma))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_hampel():
+    """Register HampelDetector with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(HampelDetector.__name__, HampelDetector)
+    except Exception:
+        pass
+
+
+_register_hampel()
