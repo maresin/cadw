@@ -12,16 +12,19 @@ from __future__ import annotations
 
 import shutil
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
 
-from cadw.core.spill import SpillDir
+from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
 from cadw.ops.linalg import nan_sq_dists
+from cadw.steps.base import StatefulTransformer
+
 
 
 @dataclass
@@ -452,3 +455,300 @@ def fit_knn_imputer(
         pass
 
     return result
+
+class KNNImputer(StatefulTransformer):
+    """Out-of-core k-Nearest Neighbors imputer step (sklearn parity; Pattern A — inline).
+
+    - fit(df, target=None) -> self: collects donor matrix `X_train_` (preserving NaNs),
+      drops all-NaN columns (recording `X_cols_kept_` and `X_cols_dropped_`), and
+      stores `fit_nan_counts_`.
+    - transform(df) -> CadwDataFrame: streams batches out-of-core, imputes NaNs in
+      `X_cols_kept_` via partial-distance kNN (`nan_sq_dists`), and drops
+      `X_cols_dropped_` while preserving any non-feature columns (such as target).
+    - to_dict() / from_dict(d) — self-contained JSON state serialization.
+    """
+    cadw_function = "fit_knn_imputer"
+
+    __slots__ = (
+        "_X_cols",
+        "_k",
+        "_weights",
+        "_batch_size",
+        "_X_train",
+        "_X_cols_kept",
+        "_X_cols_dropped",
+        "_fit_nan_counts",
+        "_n_train",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        *,
+        k: int = 5,
+        weights: str = "uniform",
+        batch_size: Optional[int] = None,
+    ) -> None:
+        if int(k) < 1:
+            raise ValueError(f"KNNImputer: k must be >= 1; got {k}")
+        if weights not in ("uniform", "distance"):
+            raise ValueError(
+                f"KNNImputer: weights must be 'uniform'|'distance'; got {weights!r}"
+            )
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._k = int(k)
+        self._weights = str(weights)
+        self._batch_size = batch_size
+
+        self._X_train: Optional[np.ndarray] = None
+        self._X_cols_kept: list[str] = []
+        self._X_cols_dropped: list[str] = []
+        self._fit_nan_counts: Optional[np.ndarray] = None
+        self._n_train: int = 0
+
+    @property
+    def X_cols_kept_(self) -> list[str]:
+        return list(self._X_cols_kept)
+
+    @property
+    def X_cols_dropped_(self) -> list[str]:
+        return list(self._X_cols_dropped)
+
+    @property
+    def fit_nan_counts_(self) -> Optional[np.ndarray]:
+        return self._fit_nan_counts
+
+    @property
+    def n_train_(self) -> int:
+        return self._n_train
+
+    def _resolve_cols(self, df, target=None) -> list[str]:
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            cols = []
+            for c in df._columns:
+                if target is not None and c == target:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("KNNImputer: X_cols is empty")
+        missing = [c for c in cols if c not in df._columns]
+        if missing:
+            raise KeyError(
+                f"KNNImputer: columns missing: {missing}; available: {df._columns}"
+            )
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        res = fit_knn_imputer(
+            df,
+            cols,
+            k=self._k,
+            weights=self._weights,
+            batch_size=self._batch_size,
+            memory_guard=mg,
+        )
+        try:
+            assert res.train_spill_path is not None
+            fit_dir = Path(res.train_spill_path)
+            d_kept = len(res.X_cols_kept)
+            n_train = int(res.n_train)
+            if mg is not None and hasattr(mg, "check_state"):
+                mg.check_state(n_train * d_kept * 8, name="knn_imputer.step_state")
+            X_mm = np.memmap(
+                str(fit_dir / "X.bin"),
+                dtype=np.float64,
+                mode="r",
+                shape=(n_train, d_kept),
+            )
+            self._X_train = np.array(X_mm, dtype=np.float64, copy=True)
+            del X_mm
+            self._X_cols_kept = list(res.X_cols_kept)
+            self._X_cols_dropped = list(res.X_cols_dropped)
+            self._fit_nan_counts = np.asarray(res.fit_nan_counts, dtype=np.int64).copy()
+            self._n_train = n_train
+            self._fitted_ = True
+        finally:
+            res.release_train_state()
+
+        try:
+            log_fit("knn_imputer", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        return self
+
+    def transform(self, df):
+        self._ensure_ready_for("transform")
+        assert self._X_train is not None and self._X_cols is not None
+        self._ensure_input_columns(
+            self._X_cols_kept, df._columns, operation="transform"
+        )
+
+        kept_cols = list(self._X_cols_kept)
+        dropped_set = set(self._X_cols_dropped)
+        feat_set = set(self._X_cols)
+        d_kept = len(kept_cols)
+        k = self._k
+        weights = self._weights
+        X_train = self._X_train
+
+        out_cols: list[str] = []
+        kept_inserted = False
+        for c in df._columns:
+            if c in dropped_set:
+                continue
+            if c in feat_set:
+                if not kept_inserted:
+                    out_cols.extend(kept_cols)
+                    kept_inserted = True
+            else:
+                out_cols.append(c)
+        if not kept_inserted:
+            out_cols.extend(kept_cols)
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        kept_set = set(kept_cols)
+        out_fields = [
+            pa.field(c, pa.float64()) if c in kept_set else orig_schema.field(c)
+            for c in out_cols
+        ]
+        out_schema = pa.schema(out_fields)
+
+        n_q = int(df.count())
+        mg = getattr(df, "_memory_guard", None)
+        if self._batch_size is not None:
+            bsz = max(1, int(self._batch_size))
+        else:
+            try:
+                avail = mg.available_bytes() if mg is not None else 8 << 20
+            except Exception:
+                avail = 8 << 20
+            target_b = min(8 << 20, max(1024, int(avail) // 20))
+            bsz = max(1, target_b // max(1, (d_kept + k + 4) * 16))
+            if n_q > 0:
+                bsz = min(int(bsz), n_q)
+
+        def _iter_imputed():
+            for qb in df._iter_filtered_batches(batch_size=bsz):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(qb, name="knn_imputer.Q", extra_factor=2.0)
+                Q = _batch_to_X(qb, kept_cols)
+                Q_out = Q.copy()
+                for j_kept in range(d_kept):
+                    _impute_col_in_Q_batch(
+                        Q_out, Q, j_kept, X_train, k, weights, mg
+                    )
+                imputed_map = {
+                    kept_cols[j]: pa.array(Q_out[:, j], type=pa.float64())
+                    for j in range(d_kept)
+                }
+                arrays = [
+                    imputed_map[c] if c in imputed_map else qb.column(c)
+                    for c in out_cols
+                ]
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_imputed(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema))
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_knn_imputer", dc, d_override=d, k=self._k
+                )
+            )
+        except KeyError:
+            n = max(1, int(dc.n_rows))
+            return int(256 + n * d * 8 + d * 8)
+
+    def state_bytes(self) -> int:
+        if not self._fitted_ or self._X_train is None or self._fit_nan_counts is None:
+            return 0
+        cols_b = sum(8 + len(c) for c in self._X_cols_kept) + sum(
+            8 + len(c) for c in self._X_cols_dropped
+        )
+        return int(
+            256
+            + self._X_train.nbytes
+            + self._fit_nan_counts.nbytes
+            + cols_b
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "k": self._k,
+            "weights": self._weights,
+            "batch_size": self._batch_size,
+            "X_cols_kept": list(self._X_cols_kept),
+            "X_cols_dropped": list(self._X_cols_dropped),
+            "fit_nan_counts": (
+                self._fit_nan_counts.tolist()
+                if self._fit_nan_counts is not None
+                else None
+            ),
+            "n_train": self._n_train,
+            "X_train": self._X_train.tolist() if self._X_train is not None else None,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "KNNImputer":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            k=d.get("k", 5),
+            weights=d.get("weights", "uniform"),
+            batch_size=d.get("batch_size"),
+        )
+        if d.get("fitted") and d.get("X_train") is not None:
+            obj._X_train = np.asarray(d["X_train"], dtype=np.float64)
+            obj._X_cols_kept = list(d.get("X_cols_kept", []))
+            obj._X_cols_dropped = list(d.get("X_cols_dropped", []))
+            obj._fit_nan_counts = np.asarray(
+                d.get("fit_nan_counts", np.zeros(len(obj._X_cols_kept), dtype=np.int64)),
+                dtype=np.int64,
+            )
+            obj._n_train = int(d.get("n_train", len(obj._X_train)))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_knn_imputer():
+    """Register KNNImputer with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(KNNImputer.__name__, KNNImputer)
+    except Exception:
+        pass
+
+
+_register_knn_imputer()
