@@ -29,9 +29,9 @@ import pyarrow as pa
 from cadw.core.memory_guard import MemoryGuard
 from cadw.ops.reduce import ReduceOp, reduce
 from cadw.ml.linear import _resolve_solver  # v0.9.93: shared threshold
-
-
+from cadw.steps.base import Model
 from cadw.ops.optim import LogisticGradOp
+
 
 def _stack_and_validate(
     batch: pa.RecordBatch,
@@ -113,9 +113,17 @@ class LogisticModel:
     fitted_: bool = True
     solver_: str = "closed"   # "closed" | "sgd" — v0.9.93
 
+    def state_nbytes(self) -> int:
+        if not self.fitted_:
+            return 0
+        cols_b = sum(len(c) + 56 for c in self.feature_names_) + 64
+        return int(self.coef_.nbytes + cols_b + 256)
+
     def to_dict(self) -> dict:
         return {
             "coefficients": dict(zip(self.feature_names_, self.coef_.tolist())),
+            "feature_names": list(self.feature_names_),
+            "target_col": self.target_col_,
             "intercept": float(self.intercept_),
             "alpha": float(self.alpha_),
             "n_rows": int(self.n_rows_),
@@ -124,6 +132,35 @@ class LogisticModel:
             "log_likelihood": float(self.log_likelihood_),
             "solver": self.solver_,
         }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "LogisticModel":
+        coeffs_map = d.get("coefficients", {})
+        feat_names = list(d.get("feature_names") or coeffs_map.keys())
+        coef_arr = np.asarray([float(coeffs_map[c]) for c in feat_names], dtype=np.float64)
+        return cls(
+            coef_=coef_arr,
+            intercept_=float(d.get("intercept", 0.0)),
+            feature_names_=feat_names,
+            target_col_=str(d.get("target_col", "y")),
+            alpha_=float(d.get("alpha", 1.0)),
+            n_rows_=int(d.get("n_rows", 0)),
+            n_iter_=int(d.get("n_iter", 0)),
+            converged_=bool(d.get("converged", True)),
+            log_likelihood_=float(d.get("log_likelihood", 0.0)),
+            fitted_=True,
+            solver_=str(d.get("solver", "closed")),
+        )
+
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Predict P(y=1|x) directly on a 2D numpy matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        return np.asarray(self.predict_proba(arr), dtype=np.float64)
+
+    def predict_numpy(self, X: np.ndarray, threshold: float = 0.5) -> np.ndarray:
+        """Predict binary labels (0/1) directly on a 2D numpy matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        return np.asarray(self.predict(arr, threshold=threshold), dtype=np.int64)
 
     def predict_proba(self, X):
         """P(y=1|x). Returns np.ndarray for np.ndarray input; for
@@ -155,7 +192,7 @@ class LogisticModel:
             if X.ndim == 1:
                 X = X.reshape(1, -1)
             proba = self.predict_proba(X)
-            return (proba >= threshold).astype(np.int64)
+            return (np.asarray(self.predict_proba(X), dtype=np.float64) >= threshold).astype(np.int64)
         return self._predict_df(X, proba_only=False, threshold=threshold)
 
     def _predict_df(self, X, *, proba_only: bool, threshold: float = 0.5):
@@ -175,6 +212,7 @@ class LogisticModel:
         pred_col = f"{self.target_col_}_pred"
 
         orig_schema = X._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in X._columns]
         out_fields.append(pa.field(prob_col, pa.float64(), nullable=True))
         if not proba_only:
@@ -235,12 +273,15 @@ def _fit_sgd_logistic(df, X_cols, y_col, alpha, sgd_lr, sgd_epochs, mg,
         # expansion_factor=3.0 covers _stack_and_validate (2x) +
         # sgd_streaming transients.
         _d_ = len(X_cols)
-        _row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
-        _bs = mg.get_batch_rows(
-            row_size_bytes=_row_size,
-            expansion_factor=3.0,
-            state_bytes=8 * _d_ + 256,
-        )
+        if mg is not None:
+            _row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
+            _bs = mg.get_batch_rows(
+                row_size_bytes=_row_size,
+                expansion_factor=3.0,
+                state_bytes=8 * _d_ + 256,
+            )
+        else:
+            _bs = 1000
     else:
         _bs = int(batch_size)
     # Count valid (non-null) rows — single pass for lam = alpha/n.
@@ -251,7 +292,7 @@ def _fit_sgd_logistic(df, X_cols, y_col, alpha, sgd_lr, sgd_epochs, mg,
     if n == 0:
         raise ValueError("fit_logistic: no valid (non-null, binary) rows")
 
-    if has_check_state:
+    if mg is not None and has_check_state:
         mg.check_state(3 * (d + 1) * 8 + 64,
                        name="logistic.sgd.state")
 
@@ -357,6 +398,7 @@ def fit_logistic(
         raise KeyError(f"fit_logistic: target {y_col!r} not in df")
 
     schema = df._dataset.schema
+    assert schema is not None
     for c in X_cols + [y_col]:
         t = schema.field(c).type
         if not (pa.types.is_integer(t) or pa.types.is_floating(t)):
@@ -476,3 +518,193 @@ def fit_logistic(
         log_likelihood_=float(ll),
         solver_="closed",
     )
+
+class LogisticRegressor(Model):
+    """Binary logistic regression step via Newton-Raphson IRLS or SGD.
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_logistic` and `LogisticModel` for Pipeline and standalone Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_logistic"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        y_col: Optional[str] = None,
+        *,
+        alpha: float = 1.0,
+        solver: str = "auto",
+        sgd_lr: float = 0.1,
+        sgd_epochs: int = 200,
+        max_iter: int = 100,
+        tol: float = 1e-6,
+        threshold: float = 0.5,
+        batch_size: Optional[int] = None,
+    ) -> None:
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._y_col: Optional[str] = str(y_col) if y_col is not None else None
+        self._alpha = float(alpha)
+        self._solver = str(solver)
+        self._sgd_lr = float(sgd_lr)
+        self._sgd_epochs = int(sgd_epochs)
+        self._max_iter = int(max_iter)
+        self._tol = float(tol)
+        self._threshold = float(threshold)
+        self._batch_size = batch_size
+        self._model: Optional[LogisticModel] = None
+
+    @property
+    def model_(self) -> Optional[LogisticModel]:
+        return self._model
+
+    @property
+    def coef_(self) -> Optional[np.ndarray]:
+        return self._model.coef_ if self._model is not None else None
+
+    @property
+    def intercept_(self) -> float:
+        return float(self._model.intercept_) if self._model is not None else 0.0
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        y_c = self._y_col if self._y_col is not None else target
+        if y_c is None:
+            raise ValueError("LogisticRegressor: y_col (or target) is required")
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            cols = []
+            for c in df._columns:
+                if c == y_c:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("LogisticRegressor: X_cols must be non-empty")
+        return cols, str(y_c)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._y_col = y_c
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+        self._model = fit_logistic(
+            df,
+            cols,
+            y_c,
+            alpha=self._alpha,
+            solver=self._solver,
+            sgd_lr=self._sgd_lr,
+            sgd_epochs=self._sgd_epochs,
+            max_iter=self._max_iter,
+            tol=self._tol,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._model is not None and self._X_cols is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+        from cadw.dataframe import CadwDataFrame
+        out = self._model.predict(df, threshold=self._threshold)
+        assert isinstance(out, CadwDataFrame)
+        return out
+
+    def predict_proba(self, df):
+        self._ensure_ready_for("predict_proba")
+        assert self._model is not None and self._X_cols is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict_proba")
+        from cadw.dataframe import CadwDataFrame
+        out = self._model.predict_proba(df)
+        assert isinstance(out, CadwDataFrame)
+        return out
+
+    def predict_numpy(self, X: np.ndarray, threshold: Optional[float] = None) -> np.ndarray:
+        """Alias to LogisticModel.predict(X)."""
+        self._ensure_ready_for("predict_numpy")
+        assert self._model is not None
+        thr = self._threshold if threshold is None else float(threshold)
+        return np.asarray(self._model.predict(np.asarray(X, dtype=np.float64), threshold=thr), dtype=np.int64)
+
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to LogisticModel.predict_proba(X)."""
+        self._ensure_ready_for("predict_proba_numpy")
+        assert self._model is not None
+        return np.asarray(self._model.predict_proba(np.asarray(X, dtype=np.float64)), dtype=np.float64)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 1)
+        return int(
+            estimate_card_state_bytes("fit_logistic", dc, d_override=d)
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "y_col": self._y_col,
+            "alpha": self._alpha,
+            "solver": self._solver,
+            "sgd_lr": self._sgd_lr,
+            "sgd_epochs": self._sgd_epochs,
+            "max_iter": self._max_iter,
+            "tol": self._tol,
+            "threshold": self._threshold,
+            "batch_size": self._batch_size,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "LogisticRegressor":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            y_col=d.get("y_col"),
+            alpha=d.get("alpha", 1.0),
+            solver=d.get("solver", "auto"),
+            sgd_lr=d.get("sgd_lr", 0.1),
+            sgd_epochs=d.get("sgd_epochs", 200),
+            max_iter=d.get("max_iter", 100),
+            tol=d.get("tol", 1e-6),
+            threshold=d.get("threshold", 0.5),
+            batch_size=d.get("batch_size"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = LogisticModel.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+def _register_logistic():
+    """Register LogisticRegressor with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(LogisticRegressor.__name__, LogisticRegressor)
+    except Exception:
+        pass
+
+
+_register_logistic()
