@@ -86,6 +86,8 @@ def test_hampel_detector_step_full_contract(tmp_path):
         HampelDetector("y", window_size=7).fit(df_multi, memory_guard=tight_mg)
 
     # 5. YAML card estimate_state_bytes
-    dc = DataChars(schema=df_multi._dataset.schema, n_rows=n, row_size_bytes=8)
+    schema = df_multi._dataset.schema
+    assert schema is not None
+    dc = DataChars(schema=schema, n_rows=n, row_size_bytes=8)
     est = step.estimate_state_bytes(dc)
     assert isinstance(est, int) and est > 0

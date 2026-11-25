@@ -42,8 +42,9 @@ class HampelResult:
         """v0.9.217: O(1) when spilled (256 header); O(n) legacy memory path."""
         if self.is_spilled:
             return 256
-        return int(self.decision_scores.nbytes + self.labels.nbytes + 8 + 256)
-
+        s_bytes = int(getattr(self.decision_scores, "nbytes", 0))
+        l_bytes = int(getattr(self.labels, "nbytes", 0))
+        return int(s_bytes + l_bytes + 8 + 256)
 
 def _resolve_chunk_nw_hampel(w: int, guard=None) -> int:
     default_target = 8 * 1024 * 1024
@@ -363,7 +364,7 @@ def _fit_hampel_series_impl(
     n_w = view.shape[0]
     chunk = _resolve_chunk_nw_hampel(window_size, guard)
 
-    if has_check_state:
+    if guard is not None and has_check_state:
         guard.check_state(int(5 * n_w * 8 + 256), name="hampel.output")
 
     med = np.empty(n_w, dtype=np.float64)
@@ -371,7 +372,7 @@ def _fit_hampel_series_impl(
     for i in range(0, n_w, chunk):
         end = min(i + chunk, n_w)
         nb = end - i
-        if has_check_state:
+        if guard is not None and has_check_state:
             guard.check_state(
                 nb * window_size * 8 * 2, name="hampel.chunk")
         blk = np.ascontiguousarray(view[i:end])
@@ -530,7 +531,7 @@ class HampelDetector(Model):
         half = w // 2
         it = iter(df._iter_filtered_batches(batch_size=bs))
         pending_x = np.empty(0, dtype=np.float64)
-        pending_batches: list[pa.RecordBatch] = []
+        pending_batches: list[tuple[pa.RecordBatch, np.ndarray]] = []
         prev_tail = np.empty(0, dtype=np.float64)
         exhausted = False
 
@@ -648,11 +649,18 @@ class HampelDetector(Model):
         self._ensure_ready_for("predict")
         self._ensure_input_columns([self._value_col], df._columns, operation="predict")
 
+        col = self._value_col
+        if col is None:
+            raise ValueError("HampelDetector: value_col is not set")
+
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
         out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
         out_schema = pa.schema(out_fields)
+
+        w = self._window_size
 
         col = self._value_col
         w = self._window_size
@@ -660,6 +668,7 @@ class HampelDetector(Model):
         mg = getattr(df, "_memory_guard", None)
 
         def _iter_out():
+            assert col is not None
             for b, scores_b in self._iter_scores(
                 df, col, w, self._batch_size, mg=mg
             ):
@@ -691,7 +700,7 @@ class HampelDetector(Model):
             return int(256 + (self._window_size // 2) * 32)
 
     def state_bytes(self) -> int:
-        if not self._fitted_:
+        if not self._fitted_ or self._value_col is None:
             return 0
         return int(len(self._value_col) + 192)
 
