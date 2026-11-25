@@ -13,15 +13,15 @@ pentagon-free hexagonal binning on a local equirectangular projection
 """
 from __future__ import annotations
 
-from cadw.ml._common import _stack_numeric as _stack_numeric_safe
-
 from typing import Optional
 
 import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
+from cadw.steps.base import StatefulTransformer
 
 EARTH_RADIUS_M = 6371008.8
 
@@ -55,16 +55,12 @@ def hex_cell(lat, lon, cell_size_m=1000.0, origin_lat=0.0, origin_lon=0.0):
     """
     lat = np.asarray(lat, dtype=np.float64)
     lon = np.asarray(lon, dtype=np.float64)
-    # metres east of origin (equirectangular, valid within cell radius)
     x = np.radians(lon - origin_lon) * EARTH_RADIUS_M * np.cos(np.radians(origin_lat))
     y = np.radians(lat - origin_lat) * EARTH_RADIUS_M
-    # hex grid with flat-topped cells of width cell_size_m: sqrt(3) spacing
     size = float(cell_size_m)
     r = np.round(y / (1.5 * size)).astype(np.int64)
     q = np.round(x / (np.sqrt(3.0) * size) - 0.5 * r).astype(np.int64)
     return q, r
-
-
 
 
 class GeoAggModel:
@@ -130,45 +126,262 @@ class GeoAggModel:
             out = np.asarray([acc[k][1] / max(acc[k][0], 1.0) for k in keys_sorted], dtype=np.float64)
         return uniq, out
 
+class GeoHexBinning(StatefulTransformer):
+    """Hexagonal geospatial binning transformer step (Pattern A — inline).
+
+    - fit(df, target=None) -> self: computes projection origin (origin_lat_,
+      origin_lon_) in a single streaming O(1)-RAM pass if not provided.
+    - transform(df) -> CadwDataFrame: streams batches and appends axial hex
+      coordinates `{q_col}` (int64) and `{r_col}` (int64) out-of-core.
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    cadw_function = "fit_geo_agg"
+
+    __slots__ = (
+        "_lat_col",
+        "_lon_col",
+        "_cell_size_m",
+        "_origin_lat_init",
+        "_origin_lon_init",
+        "_batch_size",
+        "_q_col",
+        "_r_col",
+        "_origin_lat",
+        "_origin_lon",
+    )
+
+    def __init__(
+        self,
+        lat_col: str = "lat",
+        lon_col: str = "lon",
+        *,
+        cell_size_m: float = 1000.0,
+        origin_lat: Optional[float] = None,
+        origin_lon: Optional[float] = None,
+        batch_size: Optional[int] = None,
+        q_col: str = "hex_q",
+        r_col: str = "hex_r",
+    ) -> None:
+        if float(cell_size_m) <= 0:
+            raise ValueError(
+                f"GeoHexBinning: cell_size_m must be > 0; got {cell_size_m}"
+            )
+        self._lat_col = str(lat_col)
+        self._lon_col = str(lon_col)
+        self._cell_size_m = float(cell_size_m)
+        self._origin_lat_init: Optional[float] = (
+            float(origin_lat) if origin_lat is not None else None
+        )
+        self._origin_lon_init: Optional[float] = (
+            float(origin_lon) if origin_lon is not None else None
+        )
+        self._batch_size = batch_size
+        self._q_col = str(q_col)
+        self._r_col = str(r_col)
+
+        self._origin_lat: float = 0.0
+        self._origin_lon: float = 0.0
+
+    @property
+    def origin_lat_(self) -> float:
+        return self._origin_lat
+
+    @property
+    def origin_lon_(self) -> float:
+        return self._origin_lon
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        if self._lat_col not in df._columns:
+            raise KeyError(
+                f"GeoHexBinning: column {self._lat_col!r} not in {df._columns}"
+            )
+        if self._lon_col not in df._columns:
+            raise KeyError(
+                f"GeoHexBinning: column {self._lon_col!r} not in {df._columns}"
+            )
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(256, name="geo.model")
+
+        if self._origin_lat_init is None or self._origin_lon_init is None:
+            bs = self._batch_size
+            if bs is None and mg is not None and hasattr(mg, "get_batch_rows"):
+                row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
+                bs = mg.get_batch_rows(
+                    row_size_bytes=row_size,
+                    expansion_factor=3.0,
+                    state_bytes=256,
+                )
+            sum_lat = 0.0
+            sum_lon = 0.0
+            n_rows = 0
+            for b in df._iter_filtered_batches(batch_size=bs):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="geo.fit", extra_factor=3.0)
+                la = (
+                    b.column(self._lat_col)
+                    .cast(pa.float64(), safe=False)
+                    .to_numpy(zero_copy_only=False)
+                )
+                lo = (
+                    b.column(self._lon_col)
+                    .cast(pa.float64(), safe=False)
+                    .to_numpy(zero_copy_only=False)
+                )
+                if np.isnan(la).any() or np.isnan(lo).any():
+                    raise ValueError("GeoHexBinning: nulls in lat/lon")
+                sum_lat += float(np.sum(la))
+                sum_lon += float(np.sum(lo))
+                n_rows += int(la.size)
+            if n_rows == 0:
+                raise ValueError("GeoHexBinning: empty input")
+            self._origin_lat = float(sum_lat / n_rows)
+            self._origin_lon = float(sum_lon / n_rows)
+        else:
+            self._origin_lat = float(self._origin_lat_init)
+            self._origin_lon = float(self._origin_lon_init)
+
+        self._fitted_ = True
+        try:
+            log_fit("geo_agg", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(512, name="geo.model")
+        return self
+
+    def transform(self, df):
+        self._ensure_ready_for("transform")
+        self._ensure_input_columns(
+            [self._lat_col, self._lon_col], df._columns, operation="transform"
+        )
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._q_col, pa.int64(), nullable=True))
+        out_fields.append(pa.field(self._r_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        lat_c = self._lat_col
+        lon_c = self._lon_col
+        csize = self._cell_size_m
+        olat = self._origin_lat
+        olon = self._origin_lon
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_out():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="geo.transform", extra_factor=3.0)
+                la = (
+                    b.column(lat_c)
+                    .cast(pa.float64(), safe=False)
+                    .to_numpy(zero_copy_only=False)
+                )
+                lo = (
+                    b.column(lon_c)
+                    .cast(pa.float64(), safe=False)
+                    .to_numpy(zero_copy_only=False)
+                )
+                q, r = hex_cell(la, lo, csize, olat, olon)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(q, type=pa.int64()))
+                arrays.append(pa.array(r, type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_out(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        try:
+            return int(estimate_card_state_bytes("fit_geo_agg", dc))
+        except KeyError:
+            return 256
+
+    def state_bytes(self) -> int:
+        if not self._fitted_:
+            return 0
+        return int(len(self._lat_col) + len(self._lon_col) + 192)
+
+    def to_dict(self) -> dict:
+        return {
+            "lat_col": self._lat_col,
+            "lon_col": self._lon_col,
+            "cell_size_m": self._cell_size_m,
+            "origin_lat_init": self._origin_lat_init,
+            "origin_lon_init": self._origin_lon_init,
+            "batch_size": self._batch_size,
+            "q_col": self._q_col,
+            "r_col": self._r_col,
+            "origin_lat": self._origin_lat,
+            "origin_lon": self._origin_lon,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "GeoHexBinning":
+        obj = cls(
+            lat_col=d.get("lat_col", "lat"),
+            lon_col=d.get("lon_col", "lon"),
+            cell_size_m=d.get("cell_size_m", 1000.0),
+            origin_lat=d.get("origin_lat_init"),
+            origin_lon=d.get("origin_lon_init"),
+            batch_size=d.get("batch_size"),
+            q_col=d.get("q_col", "hex_q"),
+            r_col=d.get("r_col", "hex_r"),
+        )
+        if d.get("fitted"):
+            obj._origin_lat = float(d.get("origin_lat", 0.0))
+            obj._origin_lon = float(d.get("origin_lon", 0.0))
+            obj._fitted_ = True
+        return obj
+
 
 def fit_geo_agg(df, lat_col, lon_col, *, cell_size_m=1000.0,
                 origin_lat=None, origin_lon=None,
                 batch_size=None,
                 memory_guard: Optional[MemoryGuard] = None):
-    """Fit a geo-aggregation config (cell size and origin) in O(1) RAM."""
-    if lat_col not in df._columns:
-        raise KeyError(f"fit_geo_agg: column {lat_col!r} not in {df._columns}")
-    if lon_col not in df._columns:
-        raise KeyError(f"fit_geo_agg: column {lon_col!r} not in {df._columns}")
-    if cell_size_m <= 0:
-        raise ValueError(f"fit_geo_agg: cell_size_m must be > 0; got {cell_size_m}")
-    mg = memory_guard or df._memory_guard
-    if mg is not None and hasattr(mg, "check_state"):
-        mg.check_state(256, name="geo.model")
-    if origin_lat is None or origin_lon is None:
-        if batch_size is None and mg is not None and hasattr(mg, "get_batch_rows"):
-            row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
-            batch_size = mg.get_batch_rows(row_size_bytes=row_size, expansion_factor=3.0, state_bytes=256)
-        sum_lat = 0.0
-        sum_lon = 0.0
-        n_rows = 0
-        for b in df._iter_filtered_batches(batch_size=batch_size):
-            mg.check_batch(b, name="geo.fit", extra_factor=3.0)
-            la = b.column(lat_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
-            lo = b.column(lon_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
-            if np.isnan(la).any() or np.isnan(lo).any():
-                raise ValueError("fit_geo_agg: nulls in lat/lon")
-            sum_lat += float(np.sum(la))
-            sum_lon += float(np.sum(lo))
-            n_rows += int(la.size)
-        if n_rows == 0:
-            raise ValueError("fit_geo_agg: empty input")
-        origin_lat = float(sum_lat / n_rows)
-        origin_lon = float(sum_lon / n_rows)
-    model = GeoAggModel(lat_col, lon_col,
-                        {"cell_size_m": float(cell_size_m),
-                         "origin_lat": float(origin_lat),
-                         "origin_lon": float(origin_lon)})
-    log_fit("geo_agg", state_bytes=model.state_nbytes())
-    mg.check_state(512, name="geo.model")
-    return model
+    """Fit a geo-aggregation config (cell size and origin) in O(1) RAM.
+
+    Compatibility wrapper around GeoHexBinning step.
+    """
+    step = GeoHexBinning(
+        lat_col=lat_col,
+        lon_col=lon_col,
+        cell_size_m=cell_size_m,
+        origin_lat=origin_lat,
+        origin_lon=origin_lon,
+        batch_size=batch_size,
+    )
+    step.fit(df, memory_guard=memory_guard)
+    return GeoAggModel(
+        lat_col,
+        lon_col,
+        {
+            "cell_size_m": float(cell_size_m),
+            "origin_lat": step.origin_lat_,
+            "origin_lon": step.origin_lon_,
+        },
+    )
+
+
+def _register_geo():
+    """Register GeoHexBinning with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(GeoHexBinning.__name__, GeoHexBinning)
+    except Exception:
+        pass
+
+
+_register_geo()
