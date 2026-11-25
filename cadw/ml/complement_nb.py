@@ -227,12 +227,12 @@ def _resolve_batch_size(mg, C: int, V: int) -> int:
     from cadw.core.models import DataChars
     state_bytes = estimate_card_state_bytes(
         "fit_complement_nb",
-        DataChars(n_rows=1, row_size_bytes=24, schema={"t": "int64"}),
+        DataChars(n_rows=1, row_size_bytes=24, schema=pa.schema([pa.field("t", pa.int64())])),
         n_classes=C,
         vocab_size=V,
     )
     avail = mg.available_bytes() if callable(mg.available_bytes) else mg.available_bytes
-    budget = avail - state_bytes
+    budget = int(avail) - state_bytes  # type: ignore[arg-type]
     if budget < 64:
         raise MemoryLimitExceeded(
             f"complement_nb: state {state_bytes} B (C={C}, V={V}) exceeds "
@@ -413,11 +413,14 @@ class ComplementNB(Model):
         return self
 
     def predict(self, df):
+        assert self._class_log_prior is not None and self._feature_log_prob is not None
         self._ensure_ready_for("predict")
+        assert self._class_log_prior is not None and self._feature_log_prob is not None
         self._ensure_input_columns(
             [self._term_col, self._count_col], df._columns, operation="predict"
         )
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
         out_schema = pa.schema(out_fields)
@@ -568,6 +571,7 @@ def fit_complement_nb(
         batch_size=batch_size,
     )
     step.fit(df, memory_guard=memory_guard)
+    assert step.classes_ is not None and step.feature_log_prob_ is not None and step.class_log_prior_ is not None and step.class_totals_ is not None
     return ComplementNBModel(
         classes_=step.classes_,
         feature_log_prob_=step.feature_log_prob_,

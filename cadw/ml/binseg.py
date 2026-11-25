@@ -346,7 +346,9 @@ class BinarySegmentation(Model):
         return self
 
     def predict(self, df):
+        assert self._value_col is not None
         self._ensure_ready_for("predict")
+        assert self._value_col is not None
         self._ensure_input_columns([self._value_col], df._columns, operation="predict")
 
         mg = getattr(df, "_memory_guard", None)
@@ -362,6 +364,7 @@ class BinarySegmentation(Model):
         labels = (scores > self._threshold).astype(np.int64)
 
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
         out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))

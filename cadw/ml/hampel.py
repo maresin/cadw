@@ -646,7 +646,9 @@ class HampelDetector(Model):
         return self
 
     def predict(self, df):
+        assert self._value_col is not None
         self._ensure_ready_for("predict")
+        assert self._value_col is not None
         self._ensure_input_columns([self._value_col], df._columns, operation="predict")
 
         col = self._value_col

@@ -779,6 +779,7 @@ class GBDTRegressor:
 
         out_col = f"{self.target_col_}_pred"
         orig_schema = X._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in X._columns]
         out_fields.append(pa.field(out_col, pa.float64(), nullable=True))
         out_schema = pa.schema(out_fields)
@@ -804,7 +805,7 @@ class GBDTRegressor:
                 arrays = [b.column(c) for c in X._columns]
                 arrays.append(pa.array(
                     pred, type=pa.float64(),
-                    mask=nan_rows if nan_rows.any() else None,
+                    mask=nan_rows if nan_rows.any() else None,  # type: ignore[call-overload]
                 ))
                 yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
 
@@ -893,7 +894,7 @@ class GBDTClassifier:
             )
         if isinstance(X, np.ndarray):
             proba = self.predict_proba(X)
-            return (proba >= threshold).astype(np.int64)
+            return (proba >= threshold).astype(np.int64)  # type: ignore[operator]
         return self._predict_df(X, proba_only=False, threshold=threshold)
 
     def _predict_df(self, X, *, proba_only: bool, threshold: float):
@@ -911,6 +912,7 @@ class GBDTClassifier:
         prob_col = f"{self.target_col_}_prob"
         pred_col = f"{self.target_col_}_pred"
         orig_schema = X._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in X._columns]
         out_fields.append(pa.field(prob_col, pa.float64(), nullable=True))
         if not proba_only:
@@ -939,13 +941,13 @@ class GBDTClassifier:
                 arrays = [b.column(c) for c in X._columns]
                 arrays.append(pa.array(
                     proba, type=pa.float64(),
-                    mask=nan_rows if nan_rows.any() else None,
+                    mask=nan_rows if nan_rows.any() else None,  # type: ignore[call-overload]
                 ))
                 if not proba_only:
                     pred01 = (proba >= threshold).astype(np.int64)
                     arrays.append(pa.array(
                         pred01, type=pa.int64(),
-                        mask=nan_rows if nan_rows.any() else None,
+                        mask=nan_rows if nan_rows.any() else None,  # type: ignore[call-overload]
                     ))
                 yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
 
@@ -1168,10 +1170,10 @@ def _fit_boosting(
             codes_b = np.asarray(codes_mm[off:off + n])
             cols = [pa.array(codes_b[:, j], type=pa.uint8())
                     for j in range(_d)]
-            cols.append(pa.array(g, type=pa.float64()))
-            cols.append(pa.array(h, type=pa.float64()))
-            cols.append(pa.array(lf, type=pa.int64()))
-            cols.append(pa.array(nm))
+            cols.append(pa.array(g, type=pa.float64()))  # type: ignore[arg-type]
+            cols.append(pa.array(h, type=pa.float64()))  # type: ignore[arg-type]
+            cols.append(pa.array(lf, type=pa.int64()))  # type: ignore[arg-type]
+            cols.append(pa.array(nm))  # type: ignore[arg-type]
             names = ([f"__code_{j}" for j in range(_d)]
                      + ["__g", "__h", "__leaf", "__nan_mask"])
             yield pa.RecordBatch.from_arrays(cols, names=names)
@@ -1479,16 +1481,16 @@ def _iter_class_enriched(
         n = b.num_rows
         if codes_mm is not None:
             codes_b = np.asarray(codes_mm[off:off + n])
-            nm_b = np.asarray(nan_mask[off:off + n])
+            nm_b = np.asarray(nan_mask[off:off + n])  # type: ignore[index]
             g = np.where(~nm_b, grad_all[off:off + n, c], 0.0)
             h = np.where(~nm_b, hess_all[off:off + n, c], 0.0)
             lf = cur_leaf_c[off:off + n]
             cols = [pa.array(codes_b[:, j], type=pa.uint8())
                     for j in range(d)]
-            cols.append(pa.array(g, type=pa.float64()))
-            cols.append(pa.array(h, type=pa.float64()))
-            cols.append(pa.array(lf, type=pa.int64()))
-            cols.append(pa.array(nm_b))
+            cols.append(pa.array(g, type=pa.float64()))  # type: ignore[arg-type]
+            cols.append(pa.array(h, type=pa.float64()))  # type: ignore[arg-type]
+            cols.append(pa.array(lf, type=pa.int64()))  # type: ignore[arg-type]
+            cols.append(pa.array(nm_b))  # type: ignore[arg-type]
             names = ([f"__code_{j}" for j in range(d)]
                      + ["__g", "__h", "__leaf", "__nan_mask"])
         else:
@@ -1626,6 +1628,7 @@ class GBDTMulticlassClassifier:
         pred_col = f"{target}_pred"
         prob_cols = [f"{target}_prob_{c}" for c in range(K)]
         orig_schema = X._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in X._columns]
         out_fields.append(pa.field(pred_col, pa.int64(), nullable=True))
         if proba_only:
@@ -1649,7 +1652,7 @@ class GBDTMulticlassClassifier:
                 arrays = [b.column(c) for c in X._columns]
                 arrays.append(pa.array(
                     labels, type=pa.int64(),
-                    mask=nan_rows if nan_rows.any() else None,
+                    mask=nan_rows if nan_rows.any() else None,  # type: ignore[call-overload]
                 ))
                 if proba_only:
                     for c in range(K):
@@ -1863,7 +1866,7 @@ def _fit_boosting_multiclass(
                         left_id = next_node_id
                         right_id = next_node_id + 1
                         next_node_id += 2
-                        tree[nid] = (j, thr, left_id, right_id,
+                        tree[nid] = (j, thr, left_id, right_id,  # type: ignore[index]
                                      float(gain))
                         tree[left_id] = None
                         tree[right_id] = None
@@ -2140,7 +2143,9 @@ class GBDTRegressorStep(_BaseModel):
         return self
 
     def predict(self, df):
+        assert self._X_cols is not None and self._model is not None
         self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._model is not None
         self._ensure_input_columns(
             self._X_cols, df._columns, operation="predict"
         )
@@ -2148,9 +2153,11 @@ class GBDTRegressorStep(_BaseModel):
 
     def predict_numpy(self, X: np.ndarray) -> np.ndarray:
         """Alias to GBDTRegressor.predict(np.ndarray)."""
+        assert self._model is not None
         self._ensure_ready_for("predict_numpy")
+        assert self._model is not None
         arr = np.asarray(X, dtype=np.float64)
-        return self._model._predict_np(arr)
+        return np.asarray(self._model._predict_np(arr))
 
     def estimate_state_bytes(self, dc) -> int:
         from cadw.core.yaml_formula_model import estimate_card_state_bytes
@@ -2295,7 +2302,9 @@ class GBDTClassifierStep(_BaseModel):
         return self
 
     def predict(self, df):
+        assert self._X_cols is not None and self._model is not None
         self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._model is not None
         self._ensure_input_columns(
             self._X_cols, df._columns, operation="predict"
         )
@@ -2307,17 +2316,21 @@ class GBDTClassifierStep(_BaseModel):
 
     def predict_numpy(self, X: np.ndarray) -> np.ndarray:
         """Alias to GBDTClassifier.predict(np.ndarray)."""
+        assert self._model is not None
         self._ensure_ready_for("predict_numpy")
+        assert self._model is not None
         arr = np.asarray(X, dtype=np.float64)
         if isinstance(self._model, GBDTClassifier):
-            return self._model.predict(arr, threshold=self._threshold)
-        return self._model.predict(arr)
+            return np.asarray(self._model.predict(arr, threshold=self._threshold))
+        return np.asarray(self._model.predict(arr))
 
     def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
         """Alias to GBDTClassifier.predict_proba(np.ndarray)."""
+        assert self._model is not None
         self._ensure_ready_for("predict_proba_numpy")
+        assert self._model is not None
         arr = np.asarray(X, dtype=np.float64)
-        return self._model.predict_proba(arr)
+        return np.asarray(self._model.predict_proba(arr))
 
     def estimate_state_bytes(self, dc) -> int:
         from cadw.core.yaml_formula_model import estimate_card_state_bytes
@@ -2461,7 +2474,9 @@ class GBDTMulticlassStep(_BaseModel):
         return self
 
     def predict(self, df):
+        assert self._X_cols is not None and self._model is not None
         self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._model is not None
         self._ensure_input_columns(
             self._X_cols, df._columns, operation="predict"
         )
@@ -2469,15 +2484,19 @@ class GBDTMulticlassStep(_BaseModel):
 
     def predict_numpy(self, X: np.ndarray) -> np.ndarray:
         """Alias to GBDTMulticlassClassifier.predict(np.ndarray)."""
+        assert self._model is not None
         self._ensure_ready_for("predict_numpy")
+        assert self._model is not None
         arr = np.asarray(X, dtype=np.float64)
-        return self._model.predict(arr)
+        return np.asarray(self._model.predict(arr))
 
     def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
         """Alias to GBDTMulticlassClassifier.predict_proba(np.ndarray)."""
+        assert self._model is not None
         self._ensure_ready_for("predict_proba_numpy")
+        assert self._model is not None
         arr = np.asarray(X, dtype=np.float64)
-        return self._model.predict_proba(arr)
+        return np.asarray(self._model.predict_proba(arr))
 
     def estimate_state_bytes(self, dc) -> int:
         from cadw.core.yaml_formula_model import estimate_card_state_bytes

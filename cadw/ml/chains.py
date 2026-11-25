@@ -183,7 +183,7 @@ class ChainsModel:
     def _predict_hard_batched(self, X, threshold):
         """Hard-label chaining: previous labels as 0/1 features."""
         n = X.shape[0]
-        out = np.zeros((n, len(self.models_)), dtype=np.int64)
+        out = np.zeros((n, len(self.models_)), dtype=np.float64)
         prev = []
         for k, m in enumerate(self.models_):
             if self.chain_ and prev:
@@ -208,7 +208,7 @@ class ChainsModel:
         if output == "memory":
             chunks = []
         else:
-            buf = SpillArray(guard=mg, width=K, dtype=np.int64,
+            buf = SpillArray(guard=mg, width=K, dtype=np.float64,
                              name="chains.predict",
                              spill_ratio=0.0 if output == "disk" else 0.5)
         for b in df._iter_filtered_batches():
@@ -221,7 +221,7 @@ class ChainsModel:
                 buf.write_array(preds)
         if output == "memory":
             raw = (np.vstack(chunks) if chunks
-                   else np.zeros((0, K), dtype=np.int64))
+                   else np.zeros((0, K), dtype=np.float64))
         else:
             raw = buf.finalize()
         # v0.9.95 (BREAKING): unified CadwDataFrame return.
@@ -247,7 +247,7 @@ class ChainsModel:
                 b.column(c).to_numpy(zero_copy_only=False)
                 for c in P_df.columns]))
         P = (np.concatenate(P_cols, axis=0) if P_cols
-             else np.zeros((0, len(P_df.columns)), dtype=np.int64))
+             else np.zeros((0, len(P_df.columns)), dtype=np.float64))
         return float(np.mean(np.all(P == Y.astype(np.int64), axis=1)))
 
 
@@ -285,7 +285,7 @@ def fit_chains(df, X_cols, label_cols, *, chain=True, n_estimators=30,
     model = ChainsModel(models, labels, cols, chain,
                         {"n_estimators": n_estimators, "max_depth": max_depth,
                          "learning_rate": learning_rate})
-    mg.check_state(model.state_nbytes(), name="chains.model")
+    if mg is not None: mg.check_state(model.state_nbytes(), name="chains.model")
     return model
 
 class ClassifierChains(Model):
@@ -377,13 +377,16 @@ class ClassifierChains(Model):
         return self
 
     def predict(self, df):
+        assert self._X_cols is not None and self._model is not None
         self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._model is not None
         self._ensure_input_columns(
             self._X_cols, df._columns, operation="predict"
         )
         K = len(self._model.models_)
         pred_names = [f"{self._output_prefix}_{i}" for i in range(K)]
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         for cname in pred_names:
             out_fields.append(pa.field(cname, pa.int64(), nullable=True))
@@ -416,12 +419,16 @@ class ClassifierChains(Model):
 
     def predict_numpy(self, X: np.ndarray) -> np.ndarray:
         """Alias to ChainsModel.predict_numpy(X)."""
+        assert self._model is not None
         self._ensure_ready_for("predict_numpy")
+        assert self._model is not None
         return self._model.predict_numpy(X, threshold=self._threshold)
 
     def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
         """Alias to ChainsModel.predict_proba_numpy(X)."""
+        assert self._model is not None
         self._ensure_ready_for("predict_proba_numpy")
+        assert self._model is not None
         return self._model.predict_proba_numpy(X)
 
     def estimate_state_bytes(self, dc) -> int:

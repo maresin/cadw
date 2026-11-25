@@ -92,7 +92,7 @@ class GeoAggModel:
         n_total = 0
         need_val = (value_col is not None and agg != "count")
         for b in df._iter_filtered_batches(batch_size=batch_size):
-            mg.check_batch(b, name="geo.hex_aggregate", extra_factor=3.0)
+            if mg is not None: mg.check_batch(b, name="geo.hex_aggregate", extra_factor=3.0)
             lat = b.column(self.lat_col_).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
             lon = b.column(self.lon_col_).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
             if lat.size == 0:
@@ -256,6 +256,7 @@ class GeoHexBinning(StatefulTransformer):
             [self._lat_col, self._lon_col], df._columns, operation="transform"
         )
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._q_col, pa.int64(), nullable=True))
         out_fields.append(pa.field(self._r_col, pa.int64(), nullable=True))

@@ -177,6 +177,7 @@ class ALSModel:
                 raise KeyError(f"ALSModel.predict: column {c!r} not in df")
 
         orig_schema = X._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in X._columns]
         out_fields.append(pa.field(output_col, pa.float64(), nullable=True))
         out_schema = pa.schema(out_fields)
@@ -412,7 +413,9 @@ class ALS(Model):
         return self
 
     def predict(self, df):
+        assert self._model is not None
         self._ensure_ready_for("predict")
+        assert self._model is not None
         self._ensure_input_columns(
             [self._user_col, self._item_col], df._columns, operation="predict"
         )
@@ -425,15 +428,21 @@ class ALS(Model):
 
     def predict_numpy(self, X: np.ndarray) -> np.ndarray:
         """Alias to ALSModel.predict(np.ndarray)."""
+        assert self._model is not None
         self._ensure_ready_for("predict_numpy")
-        return self._model.predict(X)
+        assert self._model is not None
+        return np.asarray(self._model.predict(X))
 
     def scores(self, user, items=None) -> np.ndarray:
+        assert self._model is not None
         self._ensure_ready_for("scores")
+        assert self._model is not None
         return self._model.scores(user, items=items)
 
     def recommend(self, user, n: int = 10, exclude=None):
+        assert self._model is not None
         self._ensure_ready_for("recommend")
+        assert self._model is not None
         return self._model.recommend(user, n=n, exclude=exclude)
 
     def estimate_state_bytes(self, dc) -> int:

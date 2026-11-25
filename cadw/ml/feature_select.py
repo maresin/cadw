@@ -334,7 +334,7 @@ def _boruta_selector(X, y, rng, n_estimators, max_iter):
         Xa = np.hstack([X, shadows])
         cols = [f"__f{j}" for j in range(Xa.shape[1])]
         d_ = {c: pa.array(Xa[:, j]) for j, c in enumerate(cols)}
-        d_["__y"] = pa.array(y, type=pa.float64())
+        d_["__y"] = pa.array(y, type=pa.float64())  # type: ignore[call-overload,arg-type]
         sub = CadwDataFrame.from_table(pa.table(d_))
         m = fit_gbdt_classifier(sub, cols, "__y", n_estimators=n_estimators,
                                 max_depth=3)
@@ -546,7 +546,9 @@ class FeatureSelector(StatefulTransformer):
         return self
 
     def transform(self, df):
+        assert self._X_cols is not None
         self._ensure_ready_for("transform")
+        assert self._X_cols is not None
         self._ensure_input_columns(
             self._selected, df._columns, operation="transform"
         )
@@ -564,6 +566,7 @@ class FeatureSelector(StatefulTransformer):
             keep_cols.extend(self._selected)
 
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_schema = pa.schema([orig_schema.field(c) for c in keep_cols])
         mg = getattr(df, "_memory_guard", None)
 

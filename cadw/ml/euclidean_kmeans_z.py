@@ -283,7 +283,7 @@ class EuclideanKMeansZ(Model):
                     ]
                 )
                 nb = len(X_b)
-                labels[pos:pos + nb] = km.predict(X_b)
+                labels[pos:pos + nb] = np.asarray(km.predict(X_b), dtype=np.int64)
                 pos += nb
         finally:
             shutil.rmtree(work_dir, ignore_errors=True)
@@ -303,11 +303,14 @@ class EuclideanKMeansZ(Model):
         return self
 
     def predict(self, df):
+        assert self._X_cols is not None and self._cluster_centers is not None
         self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._cluster_centers is not None
         self._ensure_input_columns(
             self._X_cols, df._columns, operation="predict"
         )
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
         out_schema = pa.schema(out_fields)
@@ -445,7 +448,7 @@ def fit_euclidean_kmeans_z(
     labels = step._fit_with_labels(df, memory_guard=memory_guard)
     return EuclideanKMeansZResult(
         labels_=labels,
-        cluster_centers_=step.cluster_centers_.copy(),
+        cluster_centers_=np.asarray(step.cluster_centers_).copy(),
         k=int(k),
         X_cols=list(X_cols),
         n_train_=step.n_train_,

@@ -152,7 +152,7 @@ class CoxPHModel:
             n_events=int(d.get("n_events", 0)),
             n_iter=int(d.get("n_iter", 0)),
             converged=bool(d.get("converged", True)),
-            loglik=float(d.get("log_likelihood", 0.0)),
+            loglik=float(d.get("log_likelihood") or 0.0),
             solver=str(d.get("solver", "closed")),
         )
 
@@ -363,7 +363,7 @@ def _breslow_streaming(sorted_reader, X_cols, time_col, event_col, b, mg,
     pending_Es = []
     pending_T = None
     pending_bytes = 0
-    pending_budget = mg.state_limit_bytes // 8
+    pending_budget = (mg.state_limit_bytes if mg is not None else 1 << 40) // 8
 
     def _flush_block():
         nonlocal S0, S1, S2, grad, info, ll, n_events, pending_bytes
@@ -457,7 +457,7 @@ def _baseline_hazard_streaming(sorted_reader, X_cols, time_col, event_col,
         S0 = S0 + float(w.sum())
         d_ev = float(Eb.sum())
         if d_ev > 0.0:
-            times.append(float(pending_T))
+            times.append(float(pending_T))  # type: ignore[arg-type]
             haz.append(d_ev / S0)
         pending_Xs.clear()
         pending_Es.clear()
@@ -636,7 +636,7 @@ def fit_coxph(df, X_cols, time_col, event_col, *, max_iter=50, tol=1e-7,
                         mg.available_bytes):
                     try:
                         avail = mg.available_bytes()
-                        solver = ("sgd" if est_closed > int(avail * 0.5)
+                        solver = ("sgd" if est_closed > int(avail * 0.5)  # type: ignore[operator]
                                   else "closed")
                     except Exception:
                         solver = "closed"
@@ -654,9 +654,9 @@ def fit_coxph(df, X_cols, time_col, event_col, *, max_iter=50, tol=1e-7,
                 sorted_path, cols, time_col, event_col,
                 sgd_lr, sgd_epochs, mg)
             # Baseline hazard: O(n_events) state, guard before alloc.
-            mg.check_state(2 * n_events * 8 + 256,
+            if mg is not None: mg.check_state(2 * n_events * 8 + 256,
                            name="coxph.baseline")
-            reader = ArrowIPCBatchReader(sorted_path, None)
+            reader = ArrowIPCBatchReader(sorted_path, None)  # type: ignore[arg-type]
             try:
                 bt, bh = _baseline_hazard_streaming(
                     reader, cols, time_col, event_col, beta, mg)
@@ -664,7 +664,7 @@ def fit_coxph(df, X_cols, time_col, event_col, *, max_iter=50, tol=1e-7,
                 reader.close()
             model = CoxPHModel(beta, None, bt, bh, cols, n_events,
                                sgd_epochs, True, ll, solver="sgd")
-            mg.check_state(model.state_nbytes(), name="coxph.model")
+            if mg is not None: mg.check_state(model.state_nbytes(), name="coxph.model")
             return model
 
         # Newton-Raphson (solver="closed" or resolved "auto").
@@ -674,16 +674,16 @@ def fit_coxph(df, X_cols, time_col, event_col, *, max_iter=50, tol=1e-7,
         ll = 0.0
         for it in range(int(max_iter)):
             n_iter = it + 1
-            reader = ArrowIPCBatchReader(sorted_path, None)
+            reader = ArrowIPCBatchReader(sorted_path, None)  # type: ignore[arg-type]
             try:
                 grad, info, ll, _n_ev = _breslow_streaming(
                     reader, cols, time_col, event_col, beta, mg)
             finally:
                 reader.close()
             try:
-                step = np.linalg.solve(info + 1e-10 * np.eye(d), grad)
+                step = np.linalg.solve(info + 1e-10 * np.eye(d), grad)  # type: ignore[operator]
             except np.linalg.LinAlgError:
-                step = np.linalg.lstsq(info, grad, rcond=None)[0]
+                step = np.linalg.lstsq(info, grad, rcond=None)[0]  # type: ignore[call-overload]
             beta = beta + step
             log_fit("coxph", iter_i=it + 1, iter_n=int(max_iter), loss=-ll,
                     state_bytes=d * d * 8)
@@ -692,19 +692,19 @@ def fit_coxph(df, X_cols, time_col, event_col, *, max_iter=50, tol=1e-7,
                 break
 
         # Final info at converged beta.
-        reader = ArrowIPCBatchReader(sorted_path, None)
+        reader = ArrowIPCBatchReader(sorted_path, None)  # type: ignore[arg-type]
         try:
             _, info, ll, _n_ev = _breslow_streaming(
                 reader, cols, time_col, event_col, beta, mg)
         finally:
             reader.close()
-        cov = np.linalg.pinv(info)
+        cov = np.linalg.pinv(info)  # type: ignore[call-overload]
 
         # Baseline arrays O(n_events); guard before allocation.
         from cadw.core.yaml_formula_model import estimate_card_state_bytes
-        mg.check_state(estimate_card_state_bytes("fit_coxph", df, d_override=d, n_events=n_events),
+        if mg is not None: mg.check_state(estimate_card_state_bytes("fit_coxph", df, d_override=d, n_events=n_events),
                        name="coxph.baseline")
-        reader = ArrowIPCBatchReader(sorted_path, None)
+        reader = ArrowIPCBatchReader(sorted_path, None)  # type: ignore[arg-type]
         try:
             bt, bh = _baseline_hazard_streaming(
                 reader, cols, time_col, event_col, beta, mg)
@@ -713,7 +713,7 @@ def fit_coxph(df, X_cols, time_col, event_col, *, max_iter=50, tol=1e-7,
 
         model = CoxPHModel(beta, cov, bt, bh, cols, n_events, n_iter,
                            converged, ll, solver="closed")
-        mg.check_state(model.state_nbytes(), name="coxph.model")
+        if mg is not None: mg.check_state(model.state_nbytes(), name="coxph.model")
         return model
     finally:
         if _cleanup:
@@ -810,11 +810,14 @@ class CoxPH(Model):
         return self
 
     def predict(self, df):
+        assert self._X_cols is not None and self._model is not None
         self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._model is not None
         self._ensure_input_columns(
             self._X_cols, df._columns, operation="predict"
         )
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._output_col, pa.float64(), nullable=True))
         out_schema = pa.schema(out_fields)
@@ -843,12 +846,16 @@ class CoxPH(Model):
 
     def predict_numpy(self, X: np.ndarray) -> np.ndarray:
         """Alias to CoxPHModel.predict_numpy(X)."""
+        assert self._model is not None
         self._ensure_ready_for("predict_numpy")
+        assert self._model is not None
         return self._model.predict_numpy(X)
 
     def concordance_index(self, df, time_col: Optional[str] = None,
                           event_col: Optional[str] = None) -> float:
+        assert self._X_cols is not None and self._model is not None
         self._ensure_ready_for("concordance_index")
+        assert self._X_cols is not None and self._model is not None
         t_c = time_col if time_col is not None else self._time_col
         e_c = event_col if event_col is not None else self._event_col
         return self._model.concordance_index(df, t_c, e_c, X_cols=self._X_cols)

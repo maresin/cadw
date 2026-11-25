@@ -177,8 +177,8 @@ class _EIFTree:
         if self.leaf_size > 0:
             return float(depth) + _c(self.leaf_size)
         if float(x @ self.v) < self.alpha:
-            return self.left.path_length(x, depth + 1)
-        return self.right.path_length(x, depth + 1)
+            return self.left.path_length(x, depth + 1)  # type: ignore[union-attr]
+        return self.right.path_length(x, depth + 1)  # type: ignore[union-attr]
 
 
 # ── Forest ────────────────────────────────────────────────────────
@@ -504,7 +504,7 @@ def _fit_eif_series_impl(
     d = d_pre
     if max_samples == "auto":
         max_samples = min(256, n_w)
-    if max_samples > n_w:
+    if max_samples > n_w:  # type: ignore[operator]
         max_samples = n_w
     if extension_level is None:
         extension_level = d - 1
@@ -519,7 +519,7 @@ def _fit_eif_series_impl(
     tree_indices: list = []
     unique_set: set = set()
     for _ in range(int(n_estimators)):
-        idx = rng_fit.choice(n_w, size=psi_actual, replace=False)
+        idx = rng_fit.choice(n_w, size=psi_actual, replace=False)  # type: ignore[call-overload]
         tree_indices.append(idx)
         unique_set.update(int(i) for i in idx)
     unique_sorted = np.array(sorted(unique_set), dtype=np.int64)
@@ -540,25 +540,25 @@ def _fit_eif_series_impl(
     # Phase 3: build trees with rng state identical to _EIFForest.fit.
     forest = _EIFForest(
         n_estimators=n_estimators,
-        max_samples=max_samples,
-        extension_level=extension_level,
+        max_samples=max_samples,  # type: ignore[arg-type]
+        extension_level=extension_level,  # type: ignore[arg-type]
         random_state=random_state,
     )
     forest.max_depth = int(np.ceil(np.log2(max(psi_actual, 2))))
-    forest._c_psi = _c(psi_actual)
+    forest._c_psi = _c(psi_actual)  # type: ignore[arg-type]
     forest.trees = []
     rng_build = np.random.default_rng(random_state)
     for t in range(int(n_estimators)):
         # Advance rng_build exactly as _EIFForest.fit would
         # (result discarded — we already have tree_indices[t]).
-        _ = rng_build.choice(n_w, size=psi_actual, replace=False)
+        _ = rng_build.choice(n_w, size=psi_actual, replace=False)  # type: ignore[call-overload]
         local_idx = np.fromiter(
             (pos_map[int(i)] for i in tree_indices[t]),
-            dtype=np.int64, count=psi_actual)
+            dtype=np.int64, count=psi_actual)  # type: ignore[arg-type]
         sample_t = gathered[local_idx]
         tree = _EIFTree().fit(
             sample_t, np.arange(psi_actual, dtype=np.int64), 0,
-            forest.max_depth, extension_level, rng_build)
+            forest.max_depth, extension_level, rng_build)  # type: ignore[arg-type]
         forest.trees.append(tree)
 
     # Chunked scoring: window_scores is (n_w,) output — acceptable.
@@ -586,8 +586,8 @@ def _fit_eif_series_impl(
         threshold=threshold,
         window_scores=window_scores,
         n_estimators=n_estimators,
-        max_samples=max_samples,
-        extension_level=extension_level,
+        max_samples=max_samples,  # type: ignore[arg-type]
+        extension_level=extension_level,  # type: ignore[arg-type]
         window_size=window_size,
         stride=stride,
         contamination=contamination,
@@ -897,7 +897,9 @@ class ExtendedIsolationForest(Model):
         return self
 
     def predict(self, df):
+        assert self._forest is not None and self._value_col is not None
         self._ensure_ready_for("predict")
+        assert self._forest is not None and self._value_col is not None
         self._ensure_input_columns(self._value_col, df._columns, operation="predict")
 
         mg = getattr(df, "_memory_guard", None)
@@ -921,6 +923,7 @@ class ExtendedIsolationForest(Model):
         labels = (scores > self._threshold).astype(np.int64)
 
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
         out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
@@ -1022,7 +1025,7 @@ class ExtendedIsolationForest(Model):
             )
             forest.max_depth = int(fp["max_depth"])
             forest._c_psi = float(fp["c_psi"])
-            forest.trees = [_eif_tree_from_dict(td) for td in fp.get("trees", [])]
+            forest.trees = [t for td in fp.get("trees", []) if (t := _eif_tree_from_dict(td)) is not None]
             obj._forest = forest
             obj._threshold = float(d.get("threshold", 0.5))
             obj._n_channels = int(d.get("n_channels", 1))

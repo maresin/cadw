@@ -450,11 +450,14 @@ class GMM(Model):
         return self
 
     def predict(self, df):
+        assert self._X_cols is not None and self._model is not None
         self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._model is not None
         self._ensure_input_columns(
             self._X_cols, df._columns, operation="predict"
         )
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
         out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
@@ -505,12 +508,16 @@ class GMM(Model):
 
     def predict_numpy(self, X: np.ndarray) -> np.ndarray:
         """Alias to GMMModel.predict_numpy(X)."""
+        assert self._model is not None
         self._ensure_ready_for("predict_numpy")
+        assert self._model is not None
         return self._model.predict_numpy(X)
 
     def score_samples_numpy(self, X: np.ndarray) -> np.ndarray:
         """Alias to GMMModel.score_samples_numpy(X)."""
+        assert self._model is not None
         self._ensure_ready_for("score_samples_numpy")
+        assert self._model is not None
         return self._model.score_samples_numpy(X)
 
     def estimate_state_bytes(self, dc) -> int:

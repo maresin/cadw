@@ -411,7 +411,8 @@ def _fit_autoencoder_series_impl(
                         + hidden_size * latent_size + latent_size
                         + latent_size * hidden_size + hidden_size
                         + hidden_size * d + d) * 8 * 2)
-        guard.check_state(est_bytes, name="autoencoder.chunked")
+        guard.check_state(  # type: ignore[union-attr]
+            est_bytes, name="autoencoder.chunked")
 
         rng = np.random.default_rng(random_state)
         W1 = _xavier_init(d, hidden_size, rng)
@@ -645,7 +646,9 @@ class Autoencoder(Model):
         return self
 
     def predict(self, df):
+        assert self._value_col is not None
         self._ensure_ready_for("predict")
+        assert self._value_col is not None
         self._ensure_input_columns([self._value_col], df._columns, operation="predict")
 
         mg = getattr(df, "_memory_guard", None)
@@ -669,6 +672,7 @@ class Autoencoder(Model):
 
         n_w = n - self._window_size + 1
         chunk_nw = _resolve_chunk_nw_ae(self._window_size, self._batch_size, mg)
+        assert self._encoder_weights is not None and self._decoder_weights is not None
         W1, b1, W2, b2 = self._encoder_weights
         W3, b3, W4, b4 = self._decoder_weights
         params = [W1, b1, W2, b2, W3, b3, W4, b4]
@@ -690,6 +694,7 @@ class Autoencoder(Model):
         labels = (scores > self._threshold).astype(np.int64)
 
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
         out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))

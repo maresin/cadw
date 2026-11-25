@@ -24,6 +24,8 @@ import pyarrow as pa
 import sys as _sys
 
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
+from cadw.core.models import CostEstimate
+from cadw.core.models import CostEstimate
 from cadw.dataset import Dataset
 from cadw.steps.base import Model
 
@@ -47,7 +49,7 @@ def welch_t(a, b):
     if a.size < 2 or b.size < 2:
         raise ValueError("welch_t: both samples need >= 2 observations")
     res = ttest_ind(a, b, equal_var=False)
-    return float(res.statistic), float(res.pvalue), float(a.mean() - b.mean())
+    return float(getattr(res, 'statistic', res)), float(getattr(res, 'pvalue', res)), float(a.mean() - b.mean())  # type: ignore[arg-type]
 
 
 def mann_whitney(a, b):
@@ -57,7 +59,7 @@ def mann_whitney(a, b):
     if a.size < 2 or b.size < 2:
         raise ValueError("mann_whitney: both samples need >= 2 observations")
     res = mannwhitneyu(a, b, alternative="two-sided")
-    return float(res.statistic), float(res.pvalue)
+    return float(getattr(res, 'statistic', res)), float(getattr(res, 'pvalue', res))  # type: ignore[arg-type]
 
 
 def cuped(y, x, t):
@@ -371,7 +373,7 @@ def estimate_ab_test_cost(
     df, outcome_col: str, treatment_col: str, *,
     covariate_col: Optional[str] = None, method: str = "t",
     memory_guard: Optional[MemoryGuard] = None,
-) -> "CostEstimate":
+) -> CostEstimate:
     """RAM+time estimate for fit_ab_test (AP22, v0.9.119)."""
     from cadw.core.models import DataChars, CostEstimate
     mg = memory_guard or df._memory_guard
@@ -526,10 +528,10 @@ def fit_ab_test(df, outcome_col, treatment_col, *, covariate_col=None,
 
     it = df._iter_filtered_batches(batch_size=batch_size)
     if method == "t":
-        agg = _reduce(it, op, mg, log=False)
+        agg = _reduce(it, op, mg, log=False)  # type: ignore[arg-type]
         result = _welch_from_aggregates(agg)
     elif method == "cuped":
-        agg = _reduce(it, op, mg, log=False)
+        agg = _reduce(it, op, mg, log=False)  # type: ignore[arg-type]
         result = _cuped_from_aggregates(agg)
     else:  # mw
         result = _mann_whitney_ooc(df, outcome_col, treatment_col, mg, batch_size)
@@ -665,7 +667,7 @@ class DriftDetector(Model):
             res = ks_2samp(cur_arr, ref_arr)
             if isinstance(res, tuple):
                 return float(res[0]), float(res[1])
-            return float(getattr(res, "statistic", res)), float(getattr(res, "pvalue", 1.0))
+            return float(getattr(res, "statistic", res)), float(getattr(res, "pvalue", 1.0))  # type: ignore[arg-type]
         val = psi(ref_arr, cur_arr, n_bins=self._n_bins)
         return float(val), float("nan")
 
@@ -684,7 +686,9 @@ class DriftDetector(Model):
         return self
 
     def predict(self, df):
+        assert self._col is not None and self._reference_col is not None
         self._ensure_ready_for("predict")
+        assert self._col is not None and self._reference_col is not None
         self._ensure_input_columns(
             [self._col, self._reference_col], df._columns, operation="predict"
         )
@@ -692,6 +696,7 @@ class DriftDetector(Model):
         stat, _ = self._compute_drift(df, self._col, self._reference_col, mg=mg)
 
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._output_col, pa.float64(), nullable=True))
         out_schema = pa.schema(out_fields)
@@ -859,10 +864,10 @@ class ABTest(Model):
 
         it = df._iter_filtered_batches(batch_size=bs)
         if self._method == "t":
-            agg = _reduce(it, op, mg, log=False)
+            agg = _reduce(it, op, mg, log=False)  # type: ignore[arg-type]
             self._result = _welch_from_aggregates(agg)
         elif self._method == "cuped":
-            agg = _reduce(it, op, mg, log=False)
+            agg = _reduce(it, op, mg, log=False)  # type: ignore[arg-type]
             self._result = _cuped_from_aggregates(agg)
         else:
             self._result = _mann_whitney_ooc(df, y_c, t_c, mg, bs)
@@ -872,7 +877,9 @@ class ABTest(Model):
         return self
 
     def predict(self, df):
+        assert self._result is not None
         self._ensure_ready_for("predict")
+        assert self._result is not None
         self._ensure_input_columns(
             [self._outcome_col, self._treatment_col],
             df._columns,
@@ -886,6 +893,7 @@ class ABTest(Model):
             val = float(self._result.get("statistic", 0.0))
 
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._output_col, pa.float64(), nullable=True))
         out_schema = pa.schema(out_fields)

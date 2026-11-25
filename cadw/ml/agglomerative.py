@@ -265,13 +265,16 @@ class AgglomerativeClustering(Model):
         return self
 
     def predict(self, df):
+        assert self._X_cols is not None
         self._ensure_ready_for("predict")
+        assert self._X_cols is not None
         self._ensure_input_columns(
             self._X_cols, df._columns, operation="predict"
         )
         from cadw.dataframe import CadwDataFrame
 
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
         out_schema = pa.schema(out_fields)

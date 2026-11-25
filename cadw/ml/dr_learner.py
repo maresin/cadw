@@ -154,7 +154,7 @@ class DRLearnerModel:
             e = self.propensity_.predict_proba(X)
             m1 = self.mu1_.predict_proba(X)
             m0 = self.mu0_.predict_proba(X)
-            out[off:off + b.num_rows] = dr_score(y, t, m0, m1, e)
+            out[off:off + b.num_rows] = dr_score(y, t, np.asarray(m0), np.asarray(m1), np.asarray(e))
             off += b.num_rows
         if off != n_total:
             out = out[:off]
@@ -348,7 +348,7 @@ class DRLearner(Model):
             e = propensity.predict_proba(X)
             m1 = mu1.predict_proba(X)
             m0 = mu0.predict_proba(X)
-            psi = dr_score(y, t, m0, m1, e)
+            psi = dr_score(y, t, np.asarray(m0), np.asarray(m1), np.asarray(e))
             psi_sum += float(psi.sum())
             psi_sum_sq += float((psi * psi).sum())
             n_seen += b.num_rows
@@ -374,11 +374,14 @@ class DRLearner(Model):
         return self
 
     def predict(self, df):
+        assert self._X_cols is not None and self._mu0 is not None and self._mu1 is not None
         self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._mu0 is not None and self._mu1 is not None
         self._ensure_input_columns(
             self._X_cols, df._columns, operation="predict"
         )
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._output_col, pa.float64(), nullable=True))
         out_schema = pa.schema(out_fields)
@@ -393,7 +396,7 @@ class DRLearner(Model):
                 if mg is not None and hasattr(mg, "check_batch"):
                     mg.check_batch(b, name="dr_learner.predict", extra_factor=3.0)
                 X = _stack_X(b, cols)
-                cate_b = mu1.predict_proba(X) - mu0.predict_proba(X)
+                cate_b = np.asarray(mu1.predict_proba(X)) - np.asarray(mu0.predict_proba(X))
                 arrays = [b.column(c) for c in df._columns]
                 arrays.append(pa.array(cate_b, type=pa.float64()))
                 yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
@@ -418,8 +421,8 @@ class DRLearner(Model):
             return 0
         return int(
             _one_model_state_nbytes(self._propensity)
-            + _one_model_state_nbytes(self._mu0)
-            + _one_model_state_nbytes(self._mu1)
+            + _one_model_state_nbytes(self._mu0)  # type: ignore[arg-type]
+            + _one_model_state_nbytes(self._mu1)  # type: ignore[arg-type]
             + 256
         )
 
@@ -496,6 +499,7 @@ def fit_dr_learner(
         batch_size=batch_size,
     )
     step.fit(df, memory_guard=memory_guard)
+    assert step.propensity_ is not None and step.mu0_ is not None and step.mu1_ is not None and step._X_cols is not None
     return DRLearnerModel(
         propensity_=step.propensity_,
         mu0_=step.mu0_,

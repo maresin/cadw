@@ -123,10 +123,10 @@ def _iter_group_counts(df, cols, mg, batch_size: Optional[int] = None):
         s = b.column(sens)
         if s.null_count:
             raise ValueError(f"fairness: sensitive column {sens!r} has nulls")
-        tp = pc.and_(pc.equal(yt, 1), pc.equal(yp, 1)).cast(pa.int64())
-        fp = pc.and_(pc.equal(yt, 0), pc.equal(yp, 1)).cast(pa.int64())
-        fn = pc.and_(pc.equal(yt, 1), pc.equal(yp, 0)).cast(pa.int64())
-        tn = pc.and_(pc.equal(yt, 0), pc.equal(yp, 0)).cast(pa.int64())
+        tp = pc.and_(pc.equal(yt, pa.scalar(1, pa.int64())), pc.equal(yp, pa.scalar(1, pa.int64()))).cast(pa.int64())
+        fp = pc.and_(pc.equal(yt, pa.scalar(0, pa.int64())), pc.equal(yp, pa.scalar(1, pa.int64()))).cast(pa.int64())
+        fn = pc.and_(pc.equal(yt, pa.scalar(1, pa.int64())), pc.equal(yp, pa.scalar(0, pa.int64()))).cast(pa.int64())
+        tn = pc.and_(pc.equal(yt, pa.scalar(0, pa.int64())), pc.equal(yp, pa.scalar(0, pa.int64()))).cast(pa.int64())
         tbl = pa.table({"g": s, "tp": tp, "fp": fp, "fn": fn, "tn": tn})
         agg = tbl.group_by("g").aggregate([
             ("tn", "sum"), ("fp", "sum"), ("fn", "sum"), ("tp", "sum"),
@@ -299,6 +299,7 @@ class FairnessAudit(Model):
         val = float(self._metrics.get(self._metric_key, 0.0))
 
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._output_col, pa.float64(), nullable=True))
         out_schema = pa.schema(out_fields)

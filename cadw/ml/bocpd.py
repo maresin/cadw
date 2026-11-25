@@ -498,12 +498,12 @@ def _fit_bocpd_df_streaming(df, value_col, *,
         t_off += nb
 
     return BOCPDResult(
-        decision_scores=score_buf_masked.finalize(),
-        labels=labels_buf.finalize(),
+        decision_scores=np.asarray(score_buf_masked.finalize()),
+        labels=np.asarray(labels_buf.finalize()),
         threshold=threshold,
         changepoints=np.asarray(changepoints, dtype=np.int64),
         run_length_posterior=run_length_posterior,
-        argmax_run_length=argmax_buf.finalize(),
+        argmax_run_length=np.asarray(argmax_buf.finalize()),
         hazard_rate=H,
         mu0=mu0, kappa0=kappa0, alpha0=alpha0, beta0=beta0,
         run_length_threshold=run_length_threshold,
@@ -933,7 +933,9 @@ class BOCPD(Model):
         return self
 
     def predict(self, df):
+        assert self._mu0 is not None and self._value_col is not None
         self._ensure_ready_for("predict")
+        assert self._mu0 is not None and self._value_col is not None
         self._ensure_input_columns([self._value_col], df._columns, operation="predict")
         mg = getattr(df, "_memory_guard", None)
 
@@ -956,13 +958,14 @@ class BOCPD(Model):
             output=self._output,
         )
         scores_arr = (
-            res.decision_scores.to_numpy().ravel().astype(np.float64)
+            res.decision_scores  # type: ignore[attr-defined].ravel().astype(np.float64)
             if hasattr(res.decision_scores, "to_numpy")
             else np.asarray(res.decision_scores, dtype=np.float64).ravel()
         )
         labels_arr = (scores_arr > self._threshold).astype(np.int64)
 
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
         out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))

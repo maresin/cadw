@@ -85,7 +85,7 @@ def fit_cusum(
     guard=None,
     output: str = "auto",
     batch_size: "int | None" = None,
-) -> CusumResult:
+) -> CUSUMResult:
     """Two-sided CUSUM changepoint detection (v0.9.113 dual dispatch).
 
     df path (new, OOC-capable):
@@ -138,9 +138,9 @@ def _fit_cusum_df(df, value_col, *, k, h, contamination, guard, output, batch_si
     if batch_size is None:
         try:
             schema = df._dataset.schema
-            row_size = mg.estimate_row_size_from_schema(schema)
+            row_size = mg.estimate_row_size_from_schema(schema)  # type: ignore[union-attr]
             state_bytes = 64
-            batch_size = mg.get_batch_rows(
+            batch_size = mg.get_batch_rows(  # type: ignore[union-attr]
                 row_size_bytes=row_size,
                 expansion_factor=3.0,
                 state_bytes=state_bytes,
@@ -226,8 +226,8 @@ def _fit_cusum_df(df, value_col, *, k, h, contamination, guard, output, batch_si
         if output == "memory":
             all_scores.append(scores_b)
         else:
-            scores_buf.write_array(scores_b.reshape(-1, 1))
-            labels_buf.write_array(
+            scores_buf.write_array(scores_b.reshape(-1, 1))  # type: ignore[union-attr]
+            labels_buf.write_array(  # type: ignore[union-attr]
                 (scores_b > h_scaled).astype(np.float64).reshape(-1, 1))
 
     if output == "memory":
@@ -247,8 +247,8 @@ def _fit_cusum_df(df, value_col, *, k, h, contamination, guard, output, batch_si
             contamination=contamination, is_spilled=False,
         )
     return CUSUMResult(
-        decision_scores=scores_buf.finalize(),
-        labels=labels_buf.finalize(),
+        decision_scores=scores_buf.finalize(),  # type: ignore[union-attr]
+        labels=labels_buf.finalize(),  # type: ignore[union-attr]
         threshold=float(h_scaled), k=k, h=h,
         target_mean=target, target_std=sigma,
         contamination=contamination, is_spilled=True,
@@ -573,10 +573,13 @@ class CUSUM(Model):
         return self
 
     def predict(self, df):
+        assert self._value_col is not None
         self._ensure_ready_for("predict")
+        assert self._value_col is not None
         self._ensure_input_columns([self._value_col], df._columns, operation="predict")
 
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
         out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))

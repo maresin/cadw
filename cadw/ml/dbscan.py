@@ -124,7 +124,7 @@ class DBSCANResult:
         if self.core_sample_indices_ is not None:
             sz += int(self.core_sample_indices_.nbytes)
         if self.labels_ is not None and hasattr(self.labels_, "nbytes"):
-            sz += int(self.labels_.nbytes)
+            sz += int(getattr(self.labels_, "nbytes", 0))
         return int(sz)
 
     def to_dict(self) -> dict:
@@ -409,7 +409,7 @@ class DBSCAN(Model):
 
         spill_ratio = {"memory": 1.0, "auto": 0.5, "disk": 0.0}.get(self._output, 0.5)
         buf = SpillArray(
-            guard=mg, width=1, dtype=np.int64,
+            guard=mg, width=1, dtype=np.float64,
             name="dbscan.labels", spill_ratio=spill_ratio,
         )
         CHUNK = 4096
@@ -434,11 +434,14 @@ class DBSCAN(Model):
         return self
 
     def predict(self, df):
+        assert self._X_cols is not None and self._core_labels is not None and self._core_samples is not None
         self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._core_labels is not None and self._core_samples is not None
         self._ensure_input_columns(
             self._X_cols, df._columns, operation="predict"
         )
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
         out_schema = pa.schema(out_fields)

@@ -321,7 +321,7 @@ class _BaseBanditStep(Model):
         self._fitted_ = True
 
         try:
-            log_fit(self.cadw_function, state_bytes=self.state_bytes())
+            log_fit(str(self.cadw_function), state_bytes=self.state_bytes())
         except Exception:
             pass
         return self
@@ -335,6 +335,7 @@ class _BaseBanditStep(Model):
     def predict(self, df):
         self._ensure_ready_for("predict")
         orig_schema = df._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in df._columns]
         out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
         out_schema = pa.schema(out_fields)
@@ -364,7 +365,7 @@ class _BaseBanditStep(Model):
         n_arms_est = self._n_arms if self._n_arms > 0 else (self._n_arms_init or 10)
         return int(
             estimate_card_state_bytes(
-                self.cadw_function,
+                str(self.cadw_function),
                 dc,
                 n_arms=int(n_arms_est),
             )
@@ -401,6 +402,7 @@ class EpsilonGreedy(_BaseBanditStep):
 
     def _post_fit_stats(self, q: np.ndarray, n: np.ndarray, succ, n_arms: int) -> None:
         super()._post_fit_stats(q, n, succ, n_arms)
+        assert self._n is not None and self._q is not None
         self._total_pulls = int(self._n.sum())
 
     def current_eps(self) -> float:
@@ -414,7 +416,7 @@ class EpsilonGreedy(_BaseBanditStep):
             return int(self._total_pulls)
         if self._rng.random() < self.current_eps():
             return int(self._rng.integers(0, self._n_arms))
-        return int(np.argmax(self._q))
+        return int(np.argmax(self._q))  # type: ignore[index,arg-type,union-attr,call-overload]
 
     def update(self, arm: int, reward: float) -> None:
         self._ensure_ready_for("update")
@@ -423,8 +425,8 @@ class EpsilonGreedy(_BaseBanditStep):
         if np.isnan(reward):
             return
         self._total_pulls += 1
-        self._n[arm] += 1
-        self._q[arm] += (reward - self._q[arm]) / self._n[arm]
+        self._n[arm] += 1  # type: ignore[index,arg-type,union-attr,call-overload]
+        self._q[arm] += (reward - self._q[arm]) / self._n[arm]  # type: ignore[index,arg-type,union-attr,call-overload]
 
     def state_bytes(self) -> int:
         if self._q is None or self._n is None:
@@ -500,9 +502,9 @@ class UCB1(_BaseBanditStep):
 
     def ucb_scores(self) -> np.ndarray:
         self._ensure_ready_for("ucb_scores")
-        total = max(int(self._n.sum()), 1)
+        total = max(int(self._n.sum()), 1)  # type: ignore[union-attr,call-overload,arg-type]
         bonus = self._c * np.sqrt(
-            2.0 * np.log(total + 1.0) / np.maximum(self._n, 1)
+            2.0 * np.log(total + 1.0) / np.maximum(self._n, 1)  # type: ignore[union-attr,call-overload,arg-type]
         )
         scores = self._q + bonus
         unexplored = self._n == 0
@@ -520,8 +522,8 @@ class UCB1(_BaseBanditStep):
             raise IndexError(f"arm={arm} out of range [0,{self._n_arms})")
         if np.isnan(reward):
             return
-        self._n[arm] += 1
-        self._q[arm] += (reward - self._q[arm]) / self._n[arm]
+        self._n[arm] += 1  # type: ignore[index,arg-type,union-attr,call-overload]
+        self._q[arm] += (reward - self._q[arm]) / self._n[arm]  # type: ignore[index,arg-type,union-attr,call-overload]
 
     def state_bytes(self) -> int:
         if self._q is None or self._n is None:
@@ -602,11 +604,11 @@ class ThompsonSampling(_BaseBanditStep):
         super()._post_fit_stats(q, n, succ, n_arms)
         succ_arr = np.asarray(succ, dtype=np.float64)
         self._alpha = 1.0 + succ_arr
-        self._beta = 1.0 + (self._n.astype(np.float64) - succ_arr)
+        self._beta = 1.0 + (self._n.astype(np.float64) - succ_arr)  # type: ignore[union-attr,call-overload,arg-type]
 
     def select(self, context=None) -> int:
         self._ensure_ready_for("select")
-        theta = self._rng.beta(self._alpha, self._beta)
+        theta = self._rng.beta(self._alpha, self._beta)  # type: ignore[index,arg-type,union-attr,call-overload]
         return int(np.argmax(theta))
 
     def update(self, arm: int, reward: float) -> None:
@@ -615,11 +617,11 @@ class ThompsonSampling(_BaseBanditStep):
             raise IndexError(f"arm={arm} out of range [0,{self._n_arms})")
         if np.isnan(reward):
             return
-        self._n[arm] += 1
+        self._n[arm] += 1  # type: ignore[index,arg-type,union-attr,call-overload]
         success = 1 if reward > 0.5 else 0
-        self._alpha[arm] += success
-        self._beta[arm] += (1 - success)
-        self._q[arm] += (reward - self._q[arm]) / self._n[arm]
+        self._alpha[arm] += success  # type: ignore[index,arg-type,union-attr,call-overload]
+        self._beta[arm] += (1 - success)  # type: ignore[index,arg-type,union-attr,call-overload]
+        self._q[arm] += (reward - self._q[arm]) / self._n[arm]  # type: ignore[index,arg-type,union-attr,call-overload]
 
     def state_bytes(self) -> int:
         if self._q is None or self._n is None or self._alpha is None or self._beta is None:
@@ -691,11 +693,11 @@ def fit_epsilon_greedy(
     step.fit(df, memory_guard=memory_guard)
     return EpsilonGreedyPolicy(
         n_arms=step.n_arms_,
-        q_=step.q_,
-        n_=step.n_,
+        q_=step.q_,  # type: ignore[arg-type]
+        n_=step.n_,  # type: ignore[arg-type]
         eps0=float(eps0),
         decay=float(decay),
-        total_pulls=int(step.n_.sum()),
+        total_pulls=int(step.n_.sum()),  # type: ignore[union-attr]
         rng=np.random.default_rng(seed),
     )
 
@@ -717,8 +719,8 @@ def fit_ucb1(
     step.fit(df, memory_guard=memory_guard)
     return UCB1Policy(
         n_arms=step.n_arms_,
-        q_=step.q_,
-        n_=step.n_,
+        q_=step.q_,  # type: ignore[arg-type]
+        n_=step.n_,  # type: ignore[arg-type]
         c=float(c),
         rng=np.random.default_rng(seed),
     )
@@ -740,10 +742,10 @@ def fit_thompson_sampling(
     step.fit(df, memory_guard=memory_guard)
     return ThompsonSamplingPolicy(
         n_arms=step.n_arms_,
-        q_=step.q_,
-        n_=step.n_,
-        alpha_=step.alpha_,
-        beta_=step.beta_,
+        q_=step.q_,  # type: ignore[arg-type]
+        n_=step.n_,  # type: ignore[arg-type]
+        alpha_=step.alpha_,  # type: ignore[arg-type]
+        beta_=step.beta_,  # type: ignore[arg-type]
         rng=np.random.default_rng(seed),
     )
 
