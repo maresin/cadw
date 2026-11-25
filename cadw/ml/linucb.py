@@ -14,14 +14,15 @@ from __future__ import annotations
 
 from cadw.ml._common import _stack_numeric as _stack_numeric_safe
 
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
-
+from cadw.steps.base import Model
 
 
 
@@ -207,10 +208,12 @@ def fit_linucb(df, X_cols, *, arm_col, reward_col, alpha=1.0, l2=1.0,
             newA = np.zeros((k_here, d, d), dtype=np.float64)
             newb = np.zeros((k_here, d), dtype=np.float64)
             if K:
+                assert A is not None and b is not None
                 newA[:K] = A
                 newb[:K] = b
             A, b, K = newA, newb, k_here
             mg.mark(f"b{batch_idx}.after_grow")
+        assert A is not None and b is not None
         for a in range(K):
             mask = arms == a
             if not mask.any():
@@ -227,3 +230,286 @@ def fit_linucb(df, X_cols, *, arm_col, reward_col, alpha=1.0, l2=1.0,
                                      "n_arms": K, "n_obs": n})
     log_fit("linucb", state_bytes=model.state_nbytes())
     return model
+
+class LinUCB(Model):
+    """Disjoint LinUCB contextual bandit step (Li et al., WWW 2010; Pattern A — inline).
+
+    - fit(df, target=None) -> self: streams bandit logs over batches and
+      accumulates per-arm ridge sufficient statistics `A_` `(K, d, d)` and
+      `b_` `(K, d)` (`O(K * d^2 + K * d)` state, independent of `n`).
+    - predict(df) -> CadwDataFrame: streams feature batches out-of-core and
+      appends greedy UCB arm `{output_col}` (`int64`) and max UCB score
+      `{score_col}` (`float64`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_linucb"
+
+    __slots__ = (
+        "_X_cols",
+        "_arm_col",
+        "_reward_col",
+        "_alpha",
+        "_l2",
+        "_batch_size",
+        "_k_max_hint",
+        "_output_col",
+        "_score_col",
+        "_A",
+        "_b",
+        "_n_arms",
+        "_n_obs",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        *,
+        arm_col: str = "arm",
+        reward_col: Optional[str] = "r",
+        alpha: float = 1.0,
+        l2: float = 1.0,
+        batch_size: Optional[int] = None,
+        k_max_hint: Optional[int] = None,
+        output_col: str = "arm_pred",
+        score_col: str = "ucb_score",
+    ) -> None:
+        if float(alpha) <= 0.0:
+            raise ValueError("LinUCB: alpha must be > 0")
+        if float(l2) <= 0.0:
+            raise ValueError("LinUCB: l2 must be > 0")
+        if k_max_hint is not None and int(k_max_hint) < 1:
+            raise ValueError("LinUCB: k_max_hint must be >= 1")
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._arm_col = str(arm_col)
+        self._reward_col: Optional[str] = (
+            str(reward_col) if reward_col is not None else None
+        )
+        self._alpha = float(alpha)
+        self._l2 = float(l2)
+        self._batch_size = batch_size
+        self._k_max_hint: Optional[int] = (
+            int(k_max_hint) if k_max_hint is not None else None
+        )
+        self._output_col = str(output_col)
+        self._score_col = str(score_col)
+
+        self._A: Optional[np.ndarray] = None
+        self._b: Optional[np.ndarray] = None
+        self._n_arms: int = 0
+        self._n_obs: int = 0
+
+    @property
+    def A_(self) -> Optional[np.ndarray]:
+        return self._A
+
+    @property
+    def b_(self) -> Optional[np.ndarray]:
+        return self._b
+
+    @property
+    def n_arms_(self) -> int:
+        return self._n_arms
+
+    @property
+    def n_obs_(self) -> int:
+        return self._n_obs
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        rew_c = self._reward_col if self._reward_col is not None else target
+        if rew_c is None:
+            raise ValueError("LinUCB: reward_col (or target) is required")
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            exclude = {self._arm_col, str(rew_c)}
+            cols = []
+            for c in df._columns:
+                if c in exclude:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("LinUCB: X_cols must be non-empty")
+        for c in cols + [self._arm_col, str(rew_c)]:
+            if c not in df._columns:
+                raise KeyError(f"LinUCB: column {c!r} not in {df._columns}")
+        return cols, str(rew_c)
+
+    def theta(self) -> np.ndarray:
+        self._ensure_ready_for("theta")
+        assert self._A is not None and self._b is not None
+        K = self._n_arms
+        th = np.empty_like(self._b)
+        for a in range(K):
+            th[a] = np.linalg.solve(self._A[a], self._b[a])
+        return th
+
+    def _ucb(self, X: np.ndarray, alpha: float) -> np.ndarray:
+        assert self._A is not None and self._b is not None
+        th = self.theta()
+        K = len(th)
+        mean = X @ th.T
+        out = np.empty_like(mean)
+        for a in range(K):
+            Ainv = np.linalg.inv(self._A[a])
+            tmp = X @ Ainv
+            var = np.einsum("ij,ij->i", tmp, X)
+            out[:, a] = mean[:, a] + alpha * np.sqrt(np.maximum(var, 0.0))
+        return out
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, rew_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._reward_col = rew_c
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        model = fit_linucb(
+            df,
+            cols,
+            arm_col=self._arm_col,
+            reward_col=rew_c,
+            alpha=self._alpha,
+            l2=self._l2,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+            k_max_hint=self._k_max_hint,
+        )
+        self._A = np.asarray(model.A_, dtype=np.float64).copy()
+        self._b = np.asarray(model.b_, dtype=np.float64).copy()
+        self._n_arms = int(model.n_arms_)
+        self._n_obs = int(model.params_.get("n_obs", 0))
+        self._fitted_ = True
+        return self
+
+    def ucb_numpy(self, X: np.ndarray, alpha: Optional[float] = None) -> np.ndarray:
+        self._ensure_ready_for("ucb_numpy")
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        al = self._alpha if alpha is None else float(alpha)
+        return self._ucb(arr, al)
+
+    def predict_numpy(self, X: np.ndarray, alpha: Optional[float] = None) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        scores = self.ucb_numpy(X, alpha=alpha)
+        return np.argmax(scores, axis=1).astype(np.int64)
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._A is not None and self._b is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        al = self._alpha
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="linucb.predict", extra_factor=3.0)
+                scores_b = self._ucb(_stack_numeric_safe(b, cols), al)
+                arms_b = np.argmax(scores_b, axis=1).astype(np.int64)
+                max_sc_b = np.max(scores_b, axis=1).astype(np.float64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(arms_b, type=pa.int64()))
+                arrays.append(pa.array(max_sc_b, type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 2)
+        k_est = self._n_arms if self._n_arms > 0 else (self._k_max_hint or 4)
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_linucb", dc, d_override=d, k=k_est
+                )
+            )
+        except KeyError:
+            return int(k_est * d * d * 8 + k_est * d * 8 + 256)
+
+    def state_bytes(self) -> int:
+        if not self._fitted_ or self._A is None or self._b is None:
+            return 0
+        return int(self._A.nbytes + self._b.nbytes + 256)
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "arm_col": self._arm_col,
+            "reward_col": self._reward_col,
+            "alpha": self._alpha,
+            "l2": self._l2,
+            "batch_size": self._batch_size,
+            "k_max_hint": self._k_max_hint,
+            "output_col": self._output_col,
+            "score_col": self._score_col,
+            "n_arms": self._n_arms,
+            "n_obs": self._n_obs,
+            "A": self._A.tolist() if self._A is not None else None,
+            "b": self._b.tolist() if self._b is not None else None,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "LinUCB":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            arm_col=d.get("arm_col", "arm"),
+            reward_col=d.get("reward_col", "r"),
+            alpha=d.get("alpha", 1.0),
+            l2=d.get("l2", 1.0),
+            batch_size=d.get("batch_size"),
+            k_max_hint=d.get("k_max_hint"),
+            output_col=d.get("output_col", "arm_pred"),
+            score_col=d.get("score_col", "ucb_score"),
+        )
+        if d.get("fitted") and d.get("A") is not None and d.get("b") is not None:
+            obj._A = np.asarray(d["A"], dtype=np.float64)
+            obj._b = np.asarray(d["b"], dtype=np.float64)
+            obj._n_arms = int(d.get("n_arms", len(obj._A)))
+            obj._n_obs = int(d.get("n_obs", 0))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_linucb():
+    """Register LinUCB with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(LinUCB.__name__, LinUCB)
+    except Exception:
+        pass
+
+
+_register_linucb()
