@@ -16,7 +16,7 @@ OOC (Pattern #1 batch-layer, axis=n):
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
 import numpy as np
@@ -24,8 +24,10 @@ import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
 from cadw.core.spill import SpillArray
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
 from cadw.ml.tfidf import fit_tfidf, TfidfModel
+from cadw.steps.base import StatefulTransformer
 
 
 @dataclass
@@ -79,6 +81,8 @@ class LsaModel:
             raise RuntimeError("LsaModel.transform: model released")
         text_col = text_col or self.text_col
         mg = memory_guard or getattr(df, "_memory_guard", None)
+        if mg is None:
+            mg = MemoryGuard(max_memory_mb=64)
         k = self.n_components_
         spill_ratio = {"memory": 1.0, "auto": 0.5, "disk": 0.0}.get(
             output, 0.5)
@@ -89,8 +93,9 @@ class LsaModel:
                 df, text_col=text_col, batch_size=batch_size,
                 memory_guard=mg):
             Z_b = M_b @ comp_T
-            if hasattr(Z_b, "toarray"):
-                Z_b = Z_b.toarray()
+            to_arr = getattr(Z_b, "toarray", None)
+            if callable(to_arr):
+                Z_b = to_arr()
             buf.write_array(np.asarray(Z_b, dtype=np.float64))
         result = buf.finalize()
 
@@ -291,3 +296,295 @@ def fit_lsa(
         pass
 
     return model
+
+class LSA(StatefulTransformer):
+    """Latent Semantic Analysis transformer step (TF-IDF + sparse randomized SVD; Pattern A — inline).
+
+    Deerwester et al., 1990; Halko, Martinsson, Tropp, 2011.
+    - fit(df, target=None) -> self: fits streaming TF-IDF vocabulary and runs
+      sparse randomized SVD `Y = X^T X Omega` on `text_col`, storing
+      `components_` `(k, V)`, `singular_values_` `(k,)`, `vocab_`, and `idf_`.
+    - transform(df) -> CadwDataFrame: streams batches out-of-core, projects
+      TF-IDF vectors onto `components_.T`, and appends `{output_prefix}_{0..k-1}`
+      (`float64`).
+    - to_dict() / from_dict(d) — self-contained JSON state serialization.
+    """
+    cadw_function = "fit_lsa"
+
+    __slots__ = (
+        "_text_col",
+        "_n_components_init",
+        "_vocab_size_init",
+        "_sublinear_tf",
+        "_n_oversamples",
+        "_n_power_iter",
+        "_seed",
+        "_batch_size",
+        "_output_prefix",
+        "_components",
+        "_singular_values",
+        "_vocab",
+        "_idf",
+        "_n_components",
+        "_n_docs",
+    )
+
+    def __init__(
+        self,
+        text_col: Optional[str] = None,
+        *,
+        n_components: int = 100,
+        vocab_size: int = 10000,
+        sublinear_tf: bool = True,
+        n_oversamples: int = 10,
+        n_power_iter: int = 4,
+        seed: int = 0,
+        batch_size: Optional[int] = None,
+        output_prefix: str = "lsa",
+    ) -> None:
+        if int(n_components) < 1:
+            raise ValueError(f"LSA: n_components must be >= 1; got {n_components}")
+        if int(vocab_size) < int(n_components):
+            raise ValueError(
+                f"LSA: vocab_size={vocab_size} < n_components={n_components}"
+            )
+        self._text_col: Optional[str] = str(text_col) if text_col is not None else None
+        self._n_components_init = int(n_components)
+        self._vocab_size_init = int(vocab_size)
+        self._sublinear_tf = bool(sublinear_tf)
+        self._n_oversamples = int(n_oversamples)
+        self._n_power_iter = int(n_power_iter)
+        self._seed = int(seed)
+        self._batch_size = batch_size
+        self._output_prefix = str(output_prefix)
+
+        self._components: Optional[np.ndarray] = None
+        self._singular_values: Optional[np.ndarray] = None
+        self._vocab: list[str] = []
+        self._idf: Optional[np.ndarray] = None
+        self._n_components: int = 0
+        self._n_docs: int = 0
+
+    @property
+    def components_(self) -> Optional[np.ndarray]:
+        return self._components
+
+    @property
+    def singular_values_(self) -> Optional[np.ndarray]:
+        return self._singular_values
+
+    @property
+    def vocab_(self) -> list[str]:
+        return list(self._vocab)
+
+    @property
+    def n_components_(self) -> int:
+        return self._n_components
+
+    def _resolve_text_col(self, df) -> str:
+        if self._text_col is not None:
+            col = self._text_col
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            col = None
+            for c in df._columns:
+                t = orig_schema.field(c).type
+                if pa.types.is_string(t) or pa.types.is_large_string(t):
+                    col = c
+                    break
+            if col is None:
+                raise ValueError("LSA: text_col must be non-empty str")
+        if col not in df._columns:
+            raise KeyError(f"LSA: column {col!r} not in {df._columns}")
+        return str(col)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_text_col(df)
+        self._text_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        model = fit_lsa(
+            df,
+            col,
+            n_components=self._n_components_init,
+            vocab_size=self._vocab_size_init,
+            sublinear_tf=self._sublinear_tf,
+            n_oversamples=self._n_oversamples,
+            n_power_iter=self._n_power_iter,
+            seed=self._seed,
+            batch_size=self._batch_size,
+            memory_guard=mg,
+        )
+        assert (
+            model.components_ is not None
+            and model.singular_values_ is not None
+            and model.tfidf_model_ is not None
+        )
+        self._components = np.asarray(model.components_, dtype=np.float64).copy()
+        self._singular_values = np.asarray(model.singular_values_, dtype=np.float64).copy()
+        self._vocab = list(model.tfidf_model_.vocab_)
+        self._idf = np.asarray(model.tfidf_model_.idf_, dtype=np.float64).copy()
+        self._n_components = int(model.n_components_)
+        self._n_docs = int(model.n_docs_)
+        self._fitted_ = True
+        return self
+
+    def transform(self, df):
+        self._ensure_ready_for("transform")
+        assert (
+            self._text_col is not None
+            and self._components is not None
+            and self._idf is not None
+        )
+        self._ensure_input_columns([self._text_col], df._columns, operation="transform")
+
+        k = self._n_components
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        for j in range(k):
+            out_fields.append(
+                pa.field(f"{self._output_prefix}_{j}", pa.float64(), nullable=True)
+            )
+        out_schema = pa.schema(out_fields)
+
+        col = self._text_col
+        comp_T = self._components.T
+        tfidf_helper = TfidfModel(
+            vocab=list(self._vocab),
+            idf=self._idf,
+            params={"sublinear_tf": self._sublinear_tf},
+        )
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b, M_b in zip(
+                df._iter_filtered_batches(batch_size=self._batch_size),
+                tfidf_helper.transform_iter(
+                    df,
+                    text_col=col,
+                    batch_size=self._batch_size,
+                    memory_guard=mg,
+                ),
+            ):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="lsa.transform", extra_factor=2.0)
+                Z_b = M_b @ comp_T
+                to_arr = getattr(Z_b, "toarray", None)
+                if callable(to_arr):
+                    Z_b = to_arr()
+                Z_arr = np.asarray(Z_b, dtype=np.float64)
+                arrays = [b.column(c) for c in df._columns]
+                for j in range(k):
+                    arrays.append(pa.array(Z_arr[:, j], type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        V = len(self._vocab) if self._vocab else self._vocab_size_init
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_lsa",
+                    dc,
+                    d_override=V,
+                    k=self._n_components_init,
+                    n_oversamples=self._n_oversamples,
+                )
+            )
+        except KeyError:
+            L = min(V, self._n_components_init + self._n_oversamples)
+            return int(V * L * 8 * 2 + L * L * 8 + 256)
+
+    def state_bytes(self) -> int:
+        if (
+            not self._fitted_
+            or self._components is None
+            or self._singular_values is None
+            or self._idf is None
+        ):
+            return 0
+        tfidf_helper = TfidfModel(
+            vocab=self._vocab,
+            idf=self._idf,
+            params={"sublinear_tf": self._sublinear_tf},
+        )
+        return int(
+            256
+            + self._components.nbytes
+            + self._singular_values.nbytes
+            + tfidf_helper.state_nbytes()
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "text_col": self._text_col,
+            "n_components_init": self._n_components_init,
+            "vocab_size_init": self._vocab_size_init,
+            "sublinear_tf": self._sublinear_tf,
+            "n_oversamples": self._n_oversamples,
+            "n_power_iter": self._n_power_iter,
+            "seed": self._seed,
+            "batch_size": self._batch_size,
+            "output_prefix": self._output_prefix,
+            "n_components": self._n_components,
+            "n_docs": self._n_docs,
+            "vocab": list(self._vocab),
+            "idf": self._idf.tolist() if self._idf is not None else None,
+            "components": self._components.tolist() if self._components is not None else None,
+            "singular_values": (
+                self._singular_values.tolist()
+                if self._singular_values is not None
+                else None
+            ),
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "LSA":
+        obj = cls(
+            text_col=d.get("text_col"),
+            n_components=d.get("n_components_init", 100),
+            vocab_size=d.get("vocab_size_init", 10000),
+            sublinear_tf=d.get("sublinear_tf", True),
+            n_oversamples=d.get("n_oversamples", 10),
+            n_power_iter=d.get("n_power_iter", 4),
+            seed=d.get("seed", 0),
+            batch_size=d.get("batch_size"),
+            output_prefix=d.get("output_prefix", "lsa"),
+        )
+        if d.get("fitted") and d.get("components") is not None:
+            obj._components = np.asarray(d["components"], dtype=np.float64)
+            obj._singular_values = np.asarray(d["singular_values"], dtype=np.float64)
+            obj._vocab = list(d.get("vocab", []))
+            obj._idf = np.asarray(d["idf"], dtype=np.float64)
+            obj._n_components = int(d.get("n_components", len(obj._singular_values)))
+            obj._n_docs = int(d.get("n_docs", 0))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_lsa():
+    """Register LSA with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(LSA.__name__, LSA)
+    except Exception:
+        pass
+
+
+_register_lsa()
