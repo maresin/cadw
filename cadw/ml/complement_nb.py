@@ -12,18 +12,46 @@ if C*V*8 > state_limit_bytes (honest per AI_CONSTITUTION §2 p.6).
 """
 from __future__ import annotations
 
+import sys as _sys
 import warnings
 from dataclasses import dataclass
-from typing import Iterator, Optional, Sequence
+from typing import Iterator, Optional
 
 import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
+from cadw.dataset import Dataset
+from cadw.ml._logging import log_fit
 from cadw.ops.reduce import ReduceOp, reduce
+from cadw.steps.base import Model
 
 
 _HEADER_BYTES = 256
+
+
+def _state_bytes_recursive(obj, seen=None) -> int:
+    """Honest state_bytes for Python containers + numpy arrays."""
+    if seen is None:
+        seen = set()
+    if id(obj) in seen:
+        return 0
+    seen.add(id(obj))
+    if isinstance(obj, dict):
+        return (
+            _sys.getsizeof(obj)
+            + sum(
+                _sys.getsizeof(k) + _state_bytes_recursive(v, seen)
+                for k, v in obj.items()
+            )
+        )
+    if isinstance(obj, (list, tuple)):
+        return _sys.getsizeof(obj) + sum(
+            _state_bytes_recursive(v, seen) for v in obj
+        )
+    if isinstance(obj, np.ndarray):
+        return int(obj.nbytes)
+    return _sys.getsizeof(obj)
 
 
 class _CNBStatsOp(ReduceOp):
@@ -50,8 +78,6 @@ class _CNBStatsOp(ReduceOp):
                    + 8 * self.n_classes + _HEADER_BYTES)
 
     def init(self):
-        # G5/G2: guard BEFORE np.zeros (AST-gate requires explicit
-        # check_state inside function, not just caller).
         if self._mg is not None:
             self._mg.check_state(
                 self.estimate_state_nbytes(), name="complement_nb.init")
@@ -97,7 +123,6 @@ class _CNBStatsOp(ReduceOp):
     def finalize(self, state):
         return state
 
-
 @dataclass
 class ComplementNBModel:
     classes_: np.ndarray               # (C,) int64
@@ -124,21 +149,15 @@ class ComplementNBModel:
         batch_size: int | None = None,
         memory_guard=None,
     ) -> Iterator[pa.RecordBatch]:
-        """Stream per-batch predicted labels (argmin complement score).
-
-        Caller controls iteration; RAM O(batch). Null docs (NaN counts)
-        propagate as no prediction (skipped).
-        """
+        """Stream per-batch predicted labels (argmin complement score)."""
         mg = memory_guard or df._memory_guard
         V = self.vocab_size_
-        C = self.n_classes_
         log_prior = self.class_log_prior_
         log_prob = self.feature_log_prob_
         for batch in df._iter_filtered_batches(batch_size=batch_size):
             if batch.num_rows == 0:
                 continue
             n = batch.num_rows
-            # guard: per-batch dense X = n_docs * V
             mg.check_state(n * V * 8, name="complement_nb.predict_batch")
             terms = np.asarray(
                 batch.column(term_col).to_numpy(zero_copy_only=False),
@@ -203,21 +222,325 @@ def _infer_class_vocab(
 
 
 def _resolve_batch_size(mg, C: int, V: int) -> int:
-    """Auto-derive batch_size. Fit transient: 3 cols (i64) + linear index
-    (batch * i64) + 2 masked copies. Upper-bound row bytes ~ 5 * 8 = 40.
-    """
+    """Auto-derive batch_size from guard budget."""
     from cadw.core.yaml_formula_model import estimate_card_state_bytes
     from cadw.core.models import DataChars
-    state_bytes = estimate_card_state_bytes("fit_complement_nb", DataChars(n_rows=1, row_size_bytes=24, schema={"t": "int64"}), n_classes=C, vocab_size=V)
-    budget = mg.available_bytes - state_bytes
+    state_bytes = estimate_card_state_bytes(
+        "fit_complement_nb",
+        DataChars(n_rows=1, row_size_bytes=24, schema={"t": "int64"}),
+        n_classes=C,
+        vocab_size=V,
+    )
+    avail = mg.available_bytes() if callable(mg.available_bytes) else mg.available_bytes
+    budget = avail - state_bytes
     if budget < 64:
         raise MemoryLimitExceeded(
             f"complement_nb: state {state_bytes} B (C={C}, V={V}) exceeds "
-            f"guard budget {mg.available_bytes} B. Increase memory_guard "
+            f"guard budget {avail} B. Increase memory_guard "
             f"or reduce (n_classes, vocab_size)."
         )
-    per_row = 5 * 8  # labels, terms, cnts, idx, transient
+    per_row = 5 * 8
     return max(1, int(budget // per_row))
+
+class ComplementNB(Model):
+    """Complement Naive Bayes classifier step (Rennie et al. 2003) (Pattern A — inline).
+
+    - fit(df, target=None) -> self: single-pass streaming Reduce over COO
+      (term_col, count_col, label_col) to learn complement feature_log_prob_
+      and class_log_prior_.
+    - predict(df) -> CadwDataFrame: streams per-row complement argmin scores
+      and appends `{output_col}` (int64) out-of-core.
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_complement_nb"
+
+    __slots__ = (
+        "_label_col",
+        "_term_col",
+        "_count_col",
+        "_n_classes_init",
+        "_vocab_size_init",
+        "_alpha",
+        "_batch_size",
+        "_output_col",
+        "_classes",
+        "_feature_log_prob",
+        "_class_log_prior",
+        "_class_totals",
+        "_vocab_size",
+        "_n_classes",
+    )
+
+    def __init__(
+        self,
+        label_col: Optional[str] = "label",
+        *,
+        term_col: str = "term_id",
+        count_col: str = "count",
+        n_classes: Optional[int] = None,
+        vocab_size: Optional[int] = None,
+        alpha: float = 1.0,
+        batch_size: Optional[int] = None,
+        output_col: str = "predicted_label",
+    ) -> None:
+        if float(alpha) <= 0:
+            raise ValueError(f"ComplementNB: alpha must be > 0, got {alpha}")
+        self._label_col: Optional[str] = label_col
+        self._term_col = str(term_col)
+        self._count_col = str(count_col)
+        self._n_classes_init: Optional[int] = (
+            int(n_classes) if n_classes is not None else None
+        )
+        self._vocab_size_init: Optional[int] = (
+            int(vocab_size) if vocab_size is not None else None
+        )
+        self._alpha = float(alpha)
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+
+        self._classes: Optional[np.ndarray] = None
+        self._feature_log_prob: Optional[np.ndarray] = None
+        self._class_log_prior: Optional[np.ndarray] = None
+        self._class_totals: Optional[np.ndarray] = None
+        self._vocab_size: int = 0
+        self._n_classes: int = 0
+
+    @property
+    def classes_(self) -> Optional[np.ndarray]:
+        return self._classes
+
+    @property
+    def feature_log_prob_(self) -> Optional[np.ndarray]:
+        return self._feature_log_prob
+
+    @property
+    def class_log_prior_(self) -> Optional[np.ndarray]:
+        return self._class_log_prior
+
+    @property
+    def class_totals_(self) -> Optional[np.ndarray]:
+        return self._class_totals
+
+    @property
+    def vocab_size_(self) -> int:
+        return self._vocab_size
+
+    @property
+    def n_classes_(self) -> int:
+        return self._n_classes
+
+    def _resolve_label_col(self, df, target=None) -> str:
+        col = self._label_col if self._label_col is not None else target
+        if col is None:
+            raise ValueError("ComplementNB: label_col (or target) is required")
+        if col not in df._columns:
+            raise KeyError(f"ComplementNB: column {col!r} not in {df._columns}")
+        return col
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        lbl_col = self._resolve_label_col(df, target=target)
+        self._label_col = lbl_col
+        for c in (self._term_col, self._count_col):
+            if c not in df._columns:
+                raise KeyError(f"ComplementNB: column {c!r} not in {df._columns}")
+
+        mg = (
+            memory_guard
+            if memory_guard is not None
+            else getattr(df, "_memory_guard", None)
+        )
+        if mg is None:
+            mg = MemoryGuard(max_memory_mb=512)
+
+        C, V = _infer_class_vocab(
+            df,
+            label_col=lbl_col,
+            term_col=self._term_col,
+            n_classes=self._n_classes_init,
+            vocab_size=self._vocab_size_init,
+        )
+        est = 8 * C * V + 8 * C + _HEADER_BYTES
+        if est > mg.state_limit_bytes:
+            raise MemoryLimitExceeded(
+                f"ComplementNB: dense C*V state ({est} B) > state_limit "
+                f"({mg.state_limit_bytes} B); use smaller vocab or spill "
+                f"variant (v0.9.144+)."
+            )
+        mg.check_state(est, name="complement_nb.preflight")
+
+        bs = self._batch_size
+        if bs is None:
+            bs = _resolve_batch_size(mg, C, V)
+
+        op = _CNBStatsOp(
+            C,
+            V,
+            label_col=lbl_col,
+            term_col=self._term_col,
+            count_col=self._count_col,
+            memory_guard=mg,
+        )
+        stats = reduce(
+            df._iter_filtered_batches(batch_size=bs), op, mg, log=False
+        )
+        counts = stats["counts"]
+        totals = stats["totals"]
+        col_total = counts.sum(axis=0)
+        grand_total = int(totals.sum())
+        comp_counts = col_total[None, :] - counts
+        comp_total = grand_total - totals
+        w = np.log(
+            (self._alpha + comp_counts)
+            / (self._alpha * V + comp_total[:, None])
+        )
+        class_log_prior = np.log(
+            np.maximum(totals, 1) / max(grand_total, 1)
+        )
+
+        self._classes = np.arange(C, dtype=np.int64)
+        self._feature_log_prob = w.astype(np.float64)
+        self._class_log_prior = class_log_prior.astype(np.float64)
+        self._class_totals = totals.copy()
+        self._vocab_size = int(V)
+        self._n_classes = int(C)
+        self._fitted_ = True
+
+        try:
+            log_fit("complement_nb", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(
+            [self._term_col, self._count_col], df._columns, operation="predict"
+        )
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        t_col = self._term_col
+        c_col = self._count_col
+        V = self._vocab_size
+        log_prob = self._feature_log_prob
+        log_prior = self._class_log_prior
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="complement_nb.predict", extra_factor=2.0)
+                terms = np.asarray(
+                    b.column(t_col).to_numpy(zero_copy_only=False),
+                    dtype=np.int64,
+                )
+                cnts = np.asarray(
+                    b.column(c_col).to_numpy(zero_copy_only=False),
+                    dtype=np.float64,
+                )
+                n = len(terms)
+                pred = np.zeros(n, dtype=np.int64)
+                if n > 0:
+                    valid = (terms >= 0) & (terms < V) & ~np.isnan(cnts)
+                    scores = np.broadcast_to(log_prior, (n, len(log_prior))).copy()
+                    if valid.any():
+                        scores[valid] += (
+                            cnts[valid, None] * log_prob[:, terms[valid]].T
+                        )
+                    pred = np.argmin(scores, axis=1).astype(np.int64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(pred, type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        C = self._n_classes if self._n_classes > 0 else (self._n_classes_init or 2)
+        V = self._vocab_size if self._vocab_size > 0 else (self._vocab_size_init or 100)
+        return int(
+            estimate_card_state_bytes(
+                "fit_complement_nb",
+                dc,
+                n_classes=int(C),
+                vocab_size=int(V),
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._feature_log_prob is None:
+            return 0
+        return (
+            _state_bytes_recursive(self._label_col)
+            + _state_bytes_recursive(self._term_col)
+            + _state_bytes_recursive(self._count_col)
+            + _state_bytes_recursive(self._classes)
+            + _state_bytes_recursive(self._feature_log_prob)
+            + _state_bytes_recursive(self._class_log_prior)
+            + _state_bytes_recursive(self._class_totals)
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "label_col": self._label_col,
+            "term_col": self._term_col,
+            "count_col": self._count_col,
+            "n_classes": self._n_classes if self._n_classes > 0 else self._n_classes_init,
+            "vocab_size": self._vocab_size if self._vocab_size > 0 else self._vocab_size_init,
+            "alpha": self._alpha,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+            "classes": self._classes.tolist() if self._classes is not None else None,
+            "feature_log_prob": (
+                self._feature_log_prob.tolist()
+                if self._feature_log_prob is not None
+                else None
+            ),
+            "class_log_prior": (
+                self._class_log_prior.tolist()
+                if self._class_log_prior is not None
+                else None
+            ),
+            "class_totals": (
+                self._class_totals.tolist()
+                if self._class_totals is not None
+                else None
+            ),
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ComplementNB":
+        obj = cls(
+            label_col=d.get("label_col", "label"),
+            term_col=d.get("term_col", "term_id"),
+            count_col=d.get("count_col", "count"),
+            n_classes=d.get("n_classes"),
+            vocab_size=d.get("vocab_size"),
+            alpha=d.get("alpha", 1.0),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "predicted_label"),
+        )
+        if d.get("fitted") and d.get("feature_log_prob") is not None:
+            obj._classes = np.asarray(d["classes"], dtype=np.int64)
+            obj._feature_log_prob = np.asarray(d["feature_log_prob"], dtype=np.float64)
+            obj._class_log_prior = np.asarray(d["class_log_prior"], dtype=np.float64)
+            obj._class_totals = np.asarray(d["class_totals"], dtype=np.int64)
+            obj._n_classes = int(len(obj._classes))
+            obj._vocab_size = int(obj._feature_log_prob.size // max(1, obj._n_classes))
+            obj._fitted_ = True
+        return obj
 
 
 def fit_complement_nb(
@@ -233,54 +556,39 @@ def fit_complement_nb(
 ) -> ComplementNBModel:
     """Fit Complement NB on COO doc-term matrix with per-doc labels.
 
-    n_classes=None, vocab_size=None -> sample-infer from first batch
-    (warn if sparse). Refuses at guard if C*V*8 > state_limit_bytes.
+    Compatibility wrapper around ComplementNB step.
     """
-    if alpha <= 0:
-        raise ValueError(f"alpha must be > 0, got {alpha}")
-    mg = memory_guard or MemoryGuard(max_memory_mb=512)
-    n_classes, vocab_size = _infer_class_vocab(
-        df, label_col=label_col, term_col=term_col,
-        n_classes=n_classes, vocab_size=vocab_size)
-    est = 8 * n_classes * vocab_size + 8 * n_classes + _HEADER_BYTES
-    if est > mg.state_limit_bytes:
-        raise MemoryLimitExceeded(
-            f"ComplementNB: dense C*V state ({est} B) > state_limit "
-            f"({mg.state_limit_bytes} B); use smaller vocab or spill "
-            f"variant (v0.9.144+)."
-        )
-    mg.check_state(est, name="complement_nb.preflight")
-
-    if batch_size is None:
-        batch_size = _resolve_batch_size(mg, n_classes, vocab_size)
-
-    op = _CNBStatsOp(
-        n_classes, vocab_size,
-        label_col=label_col, term_col=term_col, count_col=count_col,
-        memory_guard=mg,
+    step = ComplementNB(
+        label_col=label_col,
+        term_col=term_col,
+        count_col=count_col,
+        n_classes=n_classes,
+        vocab_size=vocab_size,
+        alpha=alpha,
+        batch_size=batch_size,
     )
-    stats = reduce(
-        df._iter_filtered_batches(batch_size=batch_size), op, mg, log=False)
-    counts = stats["counts"]
-    totals = stats["totals"]
-    C = counts.shape[0]; V = counts.shape[1]
-    col_total = counts.sum(axis=0)
-    grand_total = int(totals.sum())
-    comp_counts = col_total[None, :] - counts
-    comp_total = grand_total - totals
-    # Complement log-prob (Rennie 2003):
-    #   w[c, t] = log((alpha + sum_{c'!=c} N_{c't})
-    #                / (alpha*V + sum_{c'!=c} N_{c'}))
-    w = np.log(
-        (alpha + comp_counts)
-        / (alpha * V + comp_total[:, None]))
-    class_log_prior = np.log(np.maximum(totals, 1) / max(grand_total, 1))
+    step.fit(df, memory_guard=memory_guard)
     return ComplementNBModel(
-        classes_=np.arange(C, dtype=np.int64),
-        feature_log_prob_=w.astype(np.float64),
-        class_log_prior_=class_log_prior.astype(np.float64),
-        class_totals_=totals.copy(),
-        vocab_size_=V,
-        n_classes_=C,
+        classes_=step.classes_,
+        feature_log_prob_=step.feature_log_prob_,
+        class_log_prior_=step.class_log_prior_,
+        class_totals_=step.class_totals_,
+        vocab_size_=step.vocab_size_,
+        n_classes_=step.n_classes_,
         alpha_=float(alpha),
     )
+
+
+def _register_complement_nb():
+    """Register ComplementNB with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(ComplementNB.__name__, ComplementNB)
+    except Exception:
+        pass
+
+
+_register_complement_nb()
