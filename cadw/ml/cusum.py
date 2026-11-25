@@ -21,8 +21,13 @@ from typing import Optional, Union
 
 import numpy as np
 import pyarrow as pa
+import sys as _sys
 
 from cadw.core.spill import AutoArrayResult, SpillArray
+from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
+from cadw.ml._logging import log_fit
+from cadw.steps.base import Model
 
 
 @dataclass
@@ -357,3 +362,324 @@ def _fit_cusum_series(
         contamination=contamination,
     )
 
+def _state_bytes_recursive(obj, seen=None) -> int:
+    """Honest state_bytes for Python containers + numpy arrays."""
+    if seen is None:
+        seen = set()
+    if id(obj) in seen:
+        return 0
+    seen.add(id(obj))
+    if isinstance(obj, dict):
+        return (
+            _sys.getsizeof(obj)
+            + sum(
+                _sys.getsizeof(k) + _state_bytes_recursive(v, seen)
+                for k, v in obj.items()
+            )
+        )
+    if isinstance(obj, (list, tuple)):
+        return _sys.getsizeof(obj) + sum(
+            _state_bytes_recursive(v, seen) for v in obj
+        )
+    if isinstance(obj, np.ndarray):
+        return int(obj.nbytes)
+    return _sys.getsizeof(obj)
+
+
+class CUSUM(Model):
+    """Two-sided CUSUM changepoint detection step (Pattern A — inline).
+
+    - fit(df, target=None) -> self: single-pass streaming Welford mean/std
+      estimation on `value_col` (or `target` if `value_col` is None) with O(1)
+      state memory, calibrating `threshold_` (from `h` or `contamination`).
+    - predict(df) -> CadwDataFrame: streams two-sided CUSUM recurrence across
+      batches using learned `target_mean_` and `target_std_`, appending
+      `{score_col}` (float64) and `{label_col}` (int64) out-of-core.
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_cusum"
+
+    __slots__ = (
+        "_value_col",
+        "_k",
+        "_h",
+        "_contamination",
+        "_batch_size",
+        "_score_col",
+        "_label_col",
+        "_target_mean",
+        "_target_std",
+        "_threshold",
+    )
+
+    def __init__(
+        self,
+        value_col: Optional[str] = None,
+        *,
+        k: float = 0.5,
+        h: float = 5.0,
+        contamination: Optional[float] = None,
+        batch_size: Optional[int] = None,
+        score_col: str = "cusum_score",
+        label_col: str = "cusum_label",
+    ) -> None:
+        self._value_col: Optional[str] = value_col
+        self._k = float(k)
+        self._h = float(h)
+        self._contamination: Optional[float] = (
+            float(contamination) if contamination is not None else None
+        )
+        self._batch_size = batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+
+        self._target_mean: float = 0.0
+        self._target_std: float = 1.0
+        self._threshold: float = float(h)
+
+    @property
+    def target_mean_(self) -> float:
+        return self._target_mean
+
+    @property
+    def target_std_(self) -> float:
+        return self._target_std
+
+    @property
+    def threshold_(self) -> float:
+        return self._threshold
+
+    def _resolve_col(self, df, target=None) -> str:
+        col = self._value_col if self._value_col is not None else target
+        if col is None:
+            raise ValueError("CUSUM: value_col (or target) is required")
+        if col not in df._columns:
+            raise KeyError(f"CUSUM: column {col!r} not in {df._columns}")
+        return col
+
+    def _run_cusum_batch(
+        self,
+        x_b: np.ndarray,
+        target: float,
+        sigma: float,
+        s_pos_cur: float,
+        s_neg_cur: float,
+        is_first: bool,
+    ) -> tuple[np.ndarray, float, float, bool]:
+        nb = len(x_b)
+        z_b = (x_b - target) / sigma
+        scores_b = np.empty(nb, dtype=np.float64)
+        k_scaled = self._k
+        h_scaled = self._h
+        for i in range(nb):
+            zt = float(z_b.take(i))
+            if is_first:
+                s_pos_cur = max(0.0, zt - k_scaled)
+                s_neg_cur = max(0.0, -zt - k_scaled)
+                is_first = False
+            else:
+                s_pos_cur = max(0.0, s_pos_cur + zt - k_scaled)
+                s_neg_cur = max(0.0, s_neg_cur - zt - k_scaled)
+            scores_b.put(i, max(s_pos_cur, s_neg_cur))
+            if s_pos_cur > h_scaled:
+                s_pos_cur = 0.0
+            if s_neg_cur > h_scaled:
+                s_neg_cur = 0.0
+        return scores_b, s_pos_cur, s_neg_cur, is_first
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_col(df, target=target)
+        self._value_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(256, name="cusum.state")
+
+        bs = self._batch_size
+        if bs is None and mg is not None:
+            try:
+                row_size = mg.estimate_row_size_from_schema(df._dataset.schema)
+                bs = mg.get_batch_rows(
+                    row_size_bytes=row_size,
+                    expansion_factor=3.0,
+                    state_bytes=256,
+                )
+            except Exception:
+                bs = None
+
+        wn = 0
+        wmean = 0.0
+        wM2 = 0.0
+        for b in df._iter_filtered_batches(batch_size=bs):
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="cusum.batch_welford", extra_factor=2.0)
+            x_b = (
+                b.column(col)
+                .cast(pa.float64(), safe=False)
+                .to_numpy(zero_copy_only=False)
+            )
+            nb = len(x_b)
+            if nb == 0:
+                continue
+            batch_mean = float(x_b.mean())
+            batch_M2 = float(((x_b - batch_mean) ** 2).sum())
+            total_n = wn + nb
+            delta = batch_mean - wmean
+            wmean = wmean + delta * nb / total_n
+            wM2 = wM2 + batch_M2 + delta * delta * wn * nb / total_n
+            wn = total_n
+
+        if wn < 3:
+            raise ValueError(f"CUSUM: series too short (min 3), got {wn}")
+
+        sigma = math.sqrt(wM2 / wn) if wn > 0 else 0.0
+        if sigma < 1e-12:
+            sigma = 1e-12
+
+        self._target_mean = float(wmean)
+        self._target_std = float(sigma)
+
+        if self._contamination is not None:
+            all_scores = []
+            s_pos_cur = 0.0
+            s_neg_cur = 0.0
+            is_first = True
+            for b in df._iter_filtered_batches(batch_size=bs):
+                x_b = (
+                    b.column(col)
+                    .cast(pa.float64(), safe=False)
+                    .to_numpy(zero_copy_only=False)
+                )
+                if len(x_b) == 0:
+                    continue
+                scores_b, s_pos_cur, s_neg_cur, is_first = self._run_cusum_batch(
+                    x_b, self._target_mean, self._target_std,
+                    s_pos_cur, s_neg_cur, is_first,
+                )
+                all_scores.append(scores_b)
+            scores = np.concatenate(all_scores) if all_scores else np.zeros(0)
+            thresh = float(np.percentile(scores, 100.0 * (1.0 - self._contamination)))
+            self._threshold = thresh if thresh > 0 else self._h
+        else:
+            self._threshold = float(self._h)
+
+        self._fitted_ = True
+
+        try:
+            log_fit("cusum", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns([self._value_col], df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        col = self._value_col
+        target = self._target_mean
+        sigma = self._target_std
+        thresh = self._threshold
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            s_pos_cur = 0.0
+            s_neg_cur = 0.0
+            is_first = True
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="cusum.predict", extra_factor=3.0)
+                x_b = (
+                    b.column(col)
+                    .cast(pa.float64(), safe=False)
+                    .to_numpy(zero_copy_only=False)
+                )
+                nb = len(x_b)
+                if nb == 0:
+                    scores_b = np.zeros(0, dtype=np.float64)
+                else:
+                    scores_b, s_pos_cur, s_neg_cur, is_first = self._run_cusum_batch(
+                        x_b, target, sigma, s_pos_cur, s_neg_cur, is_first
+                    )
+                labels_b = (scores_b > thresh).astype(np.int64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(scores_b, type=pa.float64()))
+                arrays.append(pa.array(labels_b, type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(out_schema, _iter_pred(), df._new_dataset_dir())
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        return int(estimate_card_state_bytes("fit_cusum", dc))
+
+    def state_bytes(self) -> int:
+        if not self._fitted_:
+            return 0
+        return (
+            _state_bytes_recursive(self._value_col)
+            + _state_bytes_recursive(self._target_mean)
+            + _state_bytes_recursive(self._target_std)
+            + _state_bytes_recursive(self._threshold)
+            + 64
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "value_col": self._value_col,
+            "k": self._k,
+            "h": self._h,
+            "contamination": self._contamination,
+            "batch_size": self._batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "target_mean": self._target_mean,
+            "target_std": self._target_std,
+            "threshold": self._threshold,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "CUSUM":
+        obj = cls(
+            value_col=d.get("value_col"),
+            k=d.get("k", 0.5),
+            h=d.get("h", 5.0),
+            contamination=d.get("contamination"),
+            batch_size=d.get("batch_size"),
+            score_col=d.get("score_col", "cusum_score"),
+            label_col=d.get("label_col", "cusum_label"),
+        )
+        if d.get("fitted"):
+            obj._target_mean = float(d.get("target_mean", 0.0))
+            obj._target_std = float(d.get("target_std", 1.0))
+            obj._threshold = float(d.get("threshold", obj._h))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_cusum():
+    """Register CUSUM with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(CUSUM.__name__, CUSUM)
+    except Exception:
+        pass
+
+
+_register_cusum()
