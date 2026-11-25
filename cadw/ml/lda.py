@@ -28,7 +28,9 @@ import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
+from cadw.steps.base import StatefulTransformer
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
@@ -133,7 +135,7 @@ class LdaModel:
         from scipy.sparse import csr_matrix, issparse
         if not issparse(C):
             C = csr_matrix(C)
-        D, V = C.shape
+        D, V = C.shape  # type: ignore[misc]
         K = self.components_.shape[0]
         beta = self.components_
         Elogbeta = _digamma(beta) - _digamma(beta.sum(axis=1))[:, None]  # (K,V)
@@ -150,10 +152,10 @@ class LdaModel:
                 s = C.indptr[d]
                 e = C.indptr[d + 1]
                 if s == e:
-                    if return_phi:
+                    if cur_phi is not None:
                         cur_phi.append(
                             (np.zeros(0, dtype=np.int64),
-                             np.zeros((0, K), dtype=np.float64)))
+                            np.zeros((0, K), dtype=np.float64)))
                     continue
                 nz_v = C.indices[s:e]
                 nz_c = C.data[s:e]
@@ -162,7 +164,7 @@ class LdaModel:
                 p = np.exp(logp)
                 p /= p.sum(axis=1, keepdims=True)
                 new_gamma[d] += nz_c @ p
-                if return_phi:
+                if cur_phi is not None:
                     cur_phi.append((nz_v, p))
             delta = float(np.max(np.abs(new_gamma - gamma))) if D > 0 else 0.0
             gamma = new_gamma
@@ -203,20 +205,24 @@ class LdaModel:
             texts = b.column(text_col).to_pylist()
             C = self._encode(texts)  # CSR
             mg.check_state(
-                C.nnz * K * 8 * 6 + C.shape[0] * K * 8 + 1024,
+                C.nnz * K * 8 * 6 + len(texts) * K * 8 + 1024,
                 name="lda.perplexity_batch_state")
             if C.nnz == 0:
                 continue
             g, _ = self._e_step(C, alpha)  # dispatches sparse
             theta = g / g.sum(axis=1, keepdims=True)  # (D, K)
             # v0.9.87-P5a-fix-lda-a: logp on non-zeros only.
-            for d in range(C.shape[0]):
-                s = C.indptr[d]
-                e = C.indptr[d + 1]
+            indptr = C.indptr
+            indices = C.indices
+            data = C.data
+            assert indptr is not None and indices is not None and data is not None
+            for d in range(len(texts)):
+                s = int(indptr[d])
+                e = int(indptr[d + 1])
                 if s == e:
                     continue
-                nz_v = C.indices[s:e]
-                nz_c = C.data[s:e]
+                nz_v = indices[s:e]
+                nz_c = data[s:e]
                 logp_nz = np.log(
                     np.maximum(theta[d] @ beta[:, nz_v], 1e-300))
                 ll += float((nz_c * logp_nz).sum())
@@ -269,10 +275,11 @@ def _fit_once(C_batches_fn, K, V, alpha, beta, max_iter, seed, mg, dummy_cls,
             dummy.components_ = comp
             g, phi_rows = dummy._e_step(
                 C, float(alpha), return_phi=True)
+            assert phi_rows is not None
             # v0.9.87-P5a-fix-lda-a: sparse M-step. Accumulate
             # (v, nz_c * phi_doc) contributions and scatter-add once.
-            all_v = []
-            all_contrib = []
+            all_v: list[np.ndarray] = []
+            all_contrib: list[np.ndarray] = []
             for d, (nz_v, p) in enumerate(phi_rows):
                 if len(nz_v) == 0:
                     continue
@@ -280,9 +287,9 @@ def _fit_once(C_batches_fn, K, V, alpha, beta, max_iter, seed, mg, dummy_cls,
                 all_v.append(nz_v)
                 all_contrib.append(nz_c[:, None] * p)
             if all_v:
-                all_v = np.concatenate(all_v)
-                all_contrib = np.concatenate(all_contrib)
-                np.add.at(sstats.T, all_v, all_contrib)
+                v_cat = np.concatenate(all_v)
+                contrib_cat = np.concatenate(all_contrib)
+                np.add.at(sstats.T, v_cat, contrib_cat)
         beta_hat = sstats + float(beta)
         beta_hat /= beta_hat.sum(axis=1, keepdims=True)
         comp = beta_hat
@@ -518,11 +525,12 @@ with N. True streaming E-step is future work.
             mg.check_batch(b, name="lda.fit", extra_factor=3.0)
             texts = b.column(text_col).to_pylist()
             C = _tokenize_to_csr(texts, idx, V)  # sparse
+            n_b_rows = len(texts)
             mg.check_state(
-                C.nnz * K * 8 * 6 + C.shape[0] * K * 8 + 1024,
+                C.nnz * K * 8 * 6 + n_b_rows * K * 8 + 1024,
                 name="lda.fit_batch_state")
             if doc_sample_rows < max_sample_rows:
-                take = min(C.shape[0], max_sample_rows - doc_sample_rows)
+                take = min(n_b_rows, max_sample_rows - doc_sample_rows)
                 if take > 0:
                     doc_sample.append(C[:take].toarray())
                     doc_sample_rows += take
@@ -546,6 +554,7 @@ with N. True streaming E-step is future work.
         if ppl < best_ppl:
             best_ppl = ppl
             best_comp = comp
+    assert best_comp is not None
     comp = best_comp / best_comp.sum(axis=1, keepdims=True)
     model = LdaModel(comp, vocab, {"n_topics": K, "vocab_size": V,
                                    "max_iter": max_iter, "alpha": alpha,
@@ -555,3 +564,285 @@ with N. True streaming E-step is future work.
     log_fit("lda", state_bytes=model.state_nbytes())
     mg.check_state(model.state_nbytes(), name="lda.model")
     return model
+
+class LDA(StatefulTransformer):
+    """Latent Dirichlet Allocation topic model transformer step (Pattern A — inline).
+
+    Blei, Ng, Jordan (JMLR 2003); Hoffman, Blei, Bach (NIPS 2010).
+    - fit(df, target=None) -> self: builds bounded vocabulary of size `vocab_size`
+      (auto-switching to K-spill when vocabulary exceeds memory budget) and runs
+      multi-restart variational EM on `text_col`, storing `components_` `(K, V)`
+      and `vocab_`.
+    - transform(df) -> CadwDataFrame: streams batches out-of-core, runs sparse
+      document E-step, and appends normalized topic probabilities
+      `{output_prefix}_{0..K-1}` (`float64`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    cadw_function = "fit_lda"
+
+    __slots__ = (
+        "_text_col",
+        "_n_topics",
+        "_vocab_size",
+        "_max_iter",
+        "_batch_size",
+        "_alpha",
+        "_beta",
+        "_tau0",
+        "_kappa",
+        "_n_restarts",
+        "_seed",
+        "_max_inner",
+        "_output_prefix",
+        "_components",
+        "_vocab",
+        "_index",
+        "_train_perplexity",
+    )
+
+    def __init__(
+        self,
+        text_col: Optional[str] = None,
+        *,
+        n_topics: int = 10,
+        vocab_size: int = 1000,
+        max_iter: int = 15,
+        batch_size: Optional[int] = None,
+        alpha: float = 0.1,
+        beta: float = 0.01,
+        tau0: float = 1.0,
+        kappa: float = 0.0,
+        n_restarts: int = 16,
+        seed: int = 0,
+        max_inner: int = 20,
+        output_prefix: str = "topic",
+    ) -> None:
+        if int(n_topics) < 1:
+            raise ValueError("LDA: n_topics must be >= 1")
+        if int(vocab_size) < 2:
+            raise ValueError("LDA: vocab_size must be >= 2")
+        if int(max_iter) < 1:
+            raise ValueError("LDA: max_iter must be >= 1")
+        if int(n_restarts) < 1:
+            raise ValueError("LDA: n_restarts must be >= 1")
+
+        self._text_col: Optional[str] = str(text_col) if text_col is not None else None
+        self._n_topics = int(n_topics)
+        self._vocab_size = int(vocab_size)
+        self._max_iter = int(max_iter)
+        self._batch_size = batch_size
+        self._alpha = float(alpha)
+        self._beta = float(beta)
+        self._tau0 = float(tau0)
+        self._kappa = float(kappa)
+        self._n_restarts = int(n_restarts)
+        self._seed = int(seed)
+        self._max_inner = int(max_inner)
+        self._output_prefix = str(output_prefix)
+
+        self._components: Optional[np.ndarray] = None
+        self._vocab: list[str] = []
+        self._index: dict[str, int] = {}
+        self._train_perplexity: float = float("nan")
+
+    @property
+    def components_(self) -> Optional[np.ndarray]:
+        return self._components
+
+    @property
+    def vocab_(self) -> list[str]:
+        return list(self._vocab)
+
+    @property
+    def n_topics_(self) -> int:
+        return self._n_topics
+
+    @property
+    def train_perplexity_(self) -> float:
+        return self._train_perplexity
+
+    def _resolve_text_col(self, df) -> str:
+        if self._text_col is not None:
+            col = self._text_col
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            col = None
+            for c in df._columns:
+                t = orig_schema.field(c).type
+                if pa.types.is_string(t) or pa.types.is_large_string(t):
+                    col = c
+                    break
+            if col is None:
+                raise ValueError("LDA: text_col is required when no string column exists")
+        if col not in df._columns:
+            raise KeyError(f"LDA: column {col!r} not in {df._columns}")
+        return str(col)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_text_col(df)
+        self._text_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        model = fit_lda(
+            df,
+            col,
+            n_topics=self._n_topics,
+            vocab_size=self._vocab_size,
+            max_iter=self._max_iter,
+            batch_size=self._batch_size,
+            alpha=self._alpha,
+            beta=self._beta,
+            tau0=self._tau0,
+            kappa=self._kappa,
+            n_restarts=self._n_restarts,
+            seed=self._seed,
+            memory_guard=mg,
+        )
+        self._components = np.asarray(model.components_, dtype=np.float64).copy()
+        self._vocab = list(model.vocab_)
+        self._index = {w: i for i, w in enumerate(self._vocab)}
+        self._train_perplexity = float(model.params_.get("train_perplexity", float("nan")))
+        self._fitted_ = True
+        return self
+
+    def transform(self, df):
+        self._ensure_ready_for("transform")
+        assert self._text_col is not None and self._components is not None
+        self._ensure_input_columns([self._text_col], df._columns, operation="transform")
+
+        K = self._n_topics
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        for k in range(K):
+            out_fields.append(
+                pa.field(f"{self._output_prefix}_{k}", pa.float64(), nullable=True)
+            )
+        out_schema = pa.schema(out_fields)
+
+        col = self._text_col
+        alpha = self._alpha
+        max_inner = self._max_inner
+        helper = LdaModel(self._components, self._vocab, {"alpha": alpha})
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="lda.transform", extra_factor=3.0)
+                texts = b.column(col).to_pylist()
+                C = helper._encode(texts)
+                g, _ = helper._e_step(C, alpha, max_inner=max_inner)
+                theta = g / g.sum(axis=1, keepdims=True)
+                arrays = [b.column(c) for c in df._columns]
+                for k in range(K):
+                    arrays.append(pa.array(theta[:, k], type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        V = len(self._vocab) if self._vocab else self._vocab_size
+        avg_wl = (
+            max(1, int(sum(len(w) for w in self._vocab) / len(self._vocab)))
+            if self._vocab
+            else 24
+        )
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_lda",
+                    dc,
+                    d_override=V,
+                    k=self._n_topics,
+                    avg_word_len=avg_wl,
+                )
+            )
+        except KeyError:
+            K = self._n_topics
+            return int(K * V * 8 + V * (8 + 49 + avg_wl + 116) + 512)
+
+    def state_bytes(self) -> int:
+        if not self._fitted_ or self._components is None:
+            return 0
+        V = len(self._vocab)
+        K = int(self._components.shape[0])
+        return int(
+            K * V * 8
+            + V * 8
+            + V * 49
+            + V * 24
+            + V * 116
+            + 512
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "text_col": self._text_col,
+            "n_topics": self._n_topics,
+            "vocab_size": self._vocab_size,
+            "max_iter": self._max_iter,
+            "batch_size": self._batch_size,
+            "alpha": self._alpha,
+            "beta": self._beta,
+            "tau0": self._tau0,
+            "kappa": self._kappa,
+            "n_restarts": self._n_restarts,
+            "seed": self._seed,
+            "max_inner": self._max_inner,
+            "output_prefix": self._output_prefix,
+            "train_perplexity": self._train_perplexity,
+            "vocab": list(self._vocab),
+            "components": self._components.tolist() if self._components is not None else None,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "LDA":
+        obj = cls(
+            text_col=d.get("text_col"),
+            n_topics=d.get("n_topics", 10),
+            vocab_size=d.get("vocab_size", 1000),
+            max_iter=d.get("max_iter", 15),
+            batch_size=d.get("batch_size"),
+            alpha=d.get("alpha", 0.1),
+            beta=d.get("beta", 0.01),
+            tau0=d.get("tau0", 1.0),
+            kappa=d.get("kappa", 0.0),
+            n_restarts=d.get("n_restarts", 16),
+            seed=d.get("seed", 0),
+            max_inner=d.get("max_inner", 20),
+            output_prefix=d.get("output_prefix", "topic"),
+        )
+        if d.get("fitted") and d.get("components") is not None:
+            obj._components = np.asarray(d["components"], dtype=np.float64)
+            obj._vocab = list(d.get("vocab", []))
+            obj._index = {w: i for i, w in enumerate(obj._vocab)}
+            obj._train_perplexity = float(d.get("train_perplexity", float("nan")))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_lda():
+    """Register LDA with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(LDA.__name__, LDA)
+    except Exception:
+        pass
+
+
+_register_lda()
