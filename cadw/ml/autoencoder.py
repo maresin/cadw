@@ -20,16 +20,44 @@ test_no_bench_deps_in_core.py).
 from __future__ import annotations
 
 from dataclasses import dataclass
+import sys as _sys
+from typing import Optional
 
 import numpy as np
 import pyarrow as pa
 
 from .sub_pca import _map_max, _map_mean, _prepare_windows
 
-# v0.9.133 (DEC-054): _znormalize_rows -> cadw.ops.numeric;
-#                    _xavier_init -> cadw.ml._common.
-from cadw.ops.stats import znormalize_rows as _znormalize_rows
+from cadw.core.memory_guard import MemoryGuard, probe_limit_mb as _probe_memory_limit_mb
+from cadw.dataset import Dataset
+from cadw.ml._logging import log_fit
 from cadw.ml._nn_init import _xavier_init
+from cadw.ops.stats import znormalize_rows as _znormalize_rows
+from cadw.steps.base import Model
+
+
+def _state_bytes_recursive(obj, seen=None) -> int:
+    """Honest state_bytes for Python containers + numpy arrays."""
+    if seen is None:
+        seen = set()
+    if id(obj) in seen:
+        return 0
+    seen.add(id(obj))
+    if isinstance(obj, dict):
+        return (
+            _sys.getsizeof(obj)
+            + sum(
+                _sys.getsizeof(k) + _state_bytes_recursive(v, seen)
+                for k, v in obj.items()
+            )
+        )
+    if isinstance(obj, (list, tuple)):
+        return _sys.getsizeof(obj) + sum(
+            _state_bytes_recursive(v, seen) for v in obj
+        )
+    if isinstance(obj, np.ndarray):
+        return int(obj.nbytes)
+    return _sys.getsizeof(obj)
 
 
 @dataclass
@@ -76,13 +104,6 @@ class AutoencoderResult:
         )
 
 
-# v0.9.130 (DEC-054): _probe_memory_limit_mb -> 
-# cadw.core.memory_guard.probe_limit_mb (single source of truth).
-from cadw.core.memory_guard import probe_limit_mb as _probe_memory_limit_mb
-
-
-
-
 def _forward(X: np.ndarray, W1, b1, W2, b2, W3, b3, W4, b4):
     h1 = np.maximum(X @ W1 + b1, 0.0)
     z = h1 @ W2 + b2
@@ -109,8 +130,6 @@ def _backward(X, x_hat, cache, W1, W2, W3, W4):
     dW1 = X.T @ dh1
     db1 = dh1.sum(axis=0)
     return dW1, db1, dW2, db2, dW3, db3, dW4, db4
-
-
 
 
 def _resolve_chunk_nw_ae(d: int, batch_size: int, guard=None) -> int:
@@ -147,7 +166,6 @@ def _iter_window_chunks_ae(series, w, chunk_nw):
         abs_starts = np.arange(start, end, dtype=np.int64)
         idx = abs_starts[:, None] + offsets[None, :]
         yield X_[idx].reshape(end - start, w * c), start
-
 
 def _fetch_windows_ae(series, indices, w, c, normalization):
     """Extract (bs, w*c) batch by row-indices (fancy indexing).
@@ -276,26 +294,9 @@ def _fit_autoencoder_series_impl(
     random_state: int | None = 42,
     guard=None,
 ) -> AutoencoderResult:
-    """MLP autoencoder for TS anomaly detection.
-
-    v0.9.91-S6d: two paths.
-      - Duck-typed guard (max_memory_mb only, no check_state):
-        old path via _prepare_windows (bit-identical to pre-S6d).
-        Tight budget → MemoryLimitExceeded.
-      - Real MemoryGuard (has check_state): chunked SGD.
-        rng.permutation(n_w) held as (n_w,) int64 in RAM
-        (8*n_w bytes = 50x smaller than (n_w, d) float64 for w=50).
-        Windows fetched on-demand per mini-batch via fancy indexing
-        (bs*d*8 bounded); (n_w, d) intermediate eliminated.
-        BIT-IDENTICAL to old path on the same random_state: same
-        rng.permutation sequence, same batch order, same per-row
-        normalization, same forward/backward.
-        Peak = 16*n_w + bs*d*8*6 + params*8*2.
-        Refuses (MemoryLimitExceeded) when 16*n_w > state_limit
-        (honest: full OOC via disk permutation is S6d-full backlog).
-    """
+    """MLP autoencoder for TS anomaly detection."""
     _arr = np.asarray(series)
-    n_pre = int(_arr.shape[0]) if _arr.ndim >= 1 else 0
+    n_pre = int(len(_arr)) if _arr.ndim >= 1 else 0
     c_pre = 1 if _arr.ndim == 1 else int(np.prod(_arr.shape[1:]))
     if n_pre < window_size:
         raise ValueError(
@@ -404,9 +405,6 @@ def _fit_autoencoder_series_impl(
 
         chunk_nw = _resolve_chunk_nw_ae(d, batch_size, guard)
 
-        # Peak estimate: permutation (8n_w) + scores (8n_w) +
-        # batch buffer (bs*d*8 * 6 forward+backward temps) +
-        # params + velocities.
         est_bytes = (16 * n_w
                      + batch_size * d * 8 * 6
                      + (d * hidden_size + hidden_size
@@ -431,8 +429,6 @@ def _fit_autoencoder_series_impl(
         training_losses = []
         n_batches = max(1, n_w // batch_size)
         for epoch in range(n_epochs):
-            # O(n_w) int64 = 8*n_w bytes. 50x smaller than
-            # (n_w, d) float64 for w=50.
             indices = rng.permutation(n_w)
             epoch_loss = 0.0
             for b in range(n_batches):
@@ -455,7 +451,7 @@ def _fit_autoencoder_series_impl(
         window_scores = np.empty(n_w, dtype=np.float64)
         for chunk, start in _iter_window_chunks_ae(
                 series, window_size, chunk_nw):
-            nb = chunk.shape[0]
+            nb = len(chunk)
             Xc = chunk if normalization == "none" else _znormalize_rows(chunk)
             x_hat_c, _ = _forward(Xc, *params)
             resid_sq_c = (x_hat_c - Xc) ** 2
@@ -495,3 +491,327 @@ def _fit_autoencoder_series_impl(
         decoder_weights=[W3.copy(), b3.copy(), W4.copy(), b4.copy()],
         normalization=normalization,
     )
+
+class Autoencoder(Model):
+    """MLP Autoencoder anomaly detection step (Pattern A — inline).
+
+    - fit(df, target=None) -> self: trains 2-layer MLP encoder-decoder on
+      sliding windows of `value_col` (or `target` if `value_col` is None)
+      and stores learned weights + anomaly threshold_.
+    - predict(df) -> CadwDataFrame: scores sliding windows in chunks and
+      appends `{score_col}` (float64) and `{label_col}` (int64).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_autoencoder"
+
+    __slots__ = (
+        "_value_col",
+        "_window_size",
+        "_hidden_size",
+        "_latent_size",
+        "_n_epochs",
+        "_lr",
+        "_batch_size",
+        "_momentum",
+        "_contamination",
+        "_aggregate",
+        "_reconstruction_error",
+        "_normalization",
+        "_random_state",
+        "_io_batch_size",
+        "_score_col",
+        "_label_col",
+        "_encoder_weights",
+        "_decoder_weights",
+        "_threshold",
+        "_training_losses",
+    )
+
+    def __init__(
+        self,
+        value_col: Optional[str] = None,
+        *,
+        window_size: int = 50,
+        hidden_size: int = 32,
+        latent_size: int = 8,
+        n_epochs: int = 30,
+        lr: float = 0.01,
+        batch_size: int = 64,
+        momentum: float = 0.9,
+        contamination: float = 0.1,
+        aggregate: str = "max",
+        reconstruction_error: str = "mean",
+        normalization: str = "none",
+        random_state: Optional[int] = 42,
+        io_batch_size: Optional[int] = None,
+        score_col: str = "anomaly_score",
+        label_col: str = "anomaly_label",
+    ) -> None:
+        if window_size < 1:
+            raise ValueError(f"Autoencoder: window_size must be >= 1; got {window_size}")
+        if hidden_size < 1 or latent_size < 1:
+            raise ValueError(
+                f"Autoencoder: hidden_size and latent_size must be >= 1 "
+                f"(got {hidden_size}, {latent_size})"
+            )
+        if aggregate not in ("max", "mean"):
+            raise ValueError(f"Autoencoder: aggregate must be 'max' or 'mean'; got {aggregate!r}")
+        if reconstruction_error not in ("mean", "median"):
+            raise ValueError(
+                f"Autoencoder: reconstruction_error must be 'mean' or 'median'; "
+                f"got {reconstruction_error!r}"
+            )
+        if normalization not in ("none", "window"):
+            raise ValueError(
+                f"Autoencoder: normalization must be 'none' or 'window'; got {normalization!r}"
+            )
+        if n_epochs < 1 or batch_size < 1:
+            raise ValueError(
+                f"Autoencoder: n_epochs and batch_size must be >= 1 "
+                f"(got {n_epochs}, {batch_size})"
+            )
+        self._value_col: Optional[str] = value_col
+        self._window_size = int(window_size)
+        self._hidden_size = int(hidden_size)
+        self._latent_size = int(latent_size)
+        self._n_epochs = int(n_epochs)
+        self._lr = float(lr)
+        self._batch_size = int(batch_size)
+        self._momentum = float(momentum)
+        self._contamination = float(contamination)
+        self._aggregate = aggregate
+        self._reconstruction_error = reconstruction_error
+        self._normalization = normalization
+        self._random_state = random_state
+        self._io_batch_size = io_batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+
+        self._encoder_weights: Optional[list[np.ndarray]] = None
+        self._decoder_weights: Optional[list[np.ndarray]] = None
+        self._threshold: float = 0.0
+        self._training_losses: list[float] = []
+
+    @property
+    def threshold_(self) -> float:
+        return self._threshold
+
+    @property
+    def training_losses_(self) -> list[float]:
+        return list(self._training_losses)
+
+    def _resolve_col(self, df, target=None) -> str:
+        col = self._value_col if self._value_col is not None else target
+        if col is None:
+            raise ValueError("Autoencoder: value_col (or target) is required")
+        if col not in df._columns:
+            raise KeyError(f"Autoencoder: column {col!r} not in {df._columns}")
+        return col
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_col(df, target=target)
+        self._value_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        res = _fit_autoencoder_df(
+            df,
+            col,
+            window_size=self._window_size,
+            hidden_size=self._hidden_size,
+            latent_size=self._latent_size,
+            n_epochs=self._n_epochs,
+            lr=self._lr,
+            batch_size=self._batch_size,
+            momentum=self._momentum,
+            contamination=self._contamination,
+            aggregate=self._aggregate,
+            reconstruction_error=self._reconstruction_error,
+            normalization=self._normalization,
+            random_state=self._random_state,
+            guard=mg,
+            io_batch_size=self._io_batch_size,
+        )
+        self._encoder_weights = [w.copy() for w in res.encoder_weights]
+        self._decoder_weights = [w.copy() for w in res.decoder_weights]
+        self._threshold = float(res.threshold)
+        self._training_losses = [float(x) for x in res.training_losses]
+        self._fitted_ = True
+
+        try:
+            log_fit("autoencoder", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns([self._value_col], df._columns, operation="predict")
+
+        mg = getattr(df, "_memory_guard", None)
+        parts = []
+        for b in df._iter_filtered_batches(batch_size=self._io_batch_size):
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="autoencoder.predict_batch", extra_factor=2.0)
+            x_b = b.column(self._value_col).cast(
+                pa.float64(), safe=False
+            ).to_numpy(zero_copy_only=False)
+            if x_b.size > 0:
+                parts.append(x_b)
+        if not parts:
+            raise ValueError(f"Autoencoder.predict: column {self._value_col!r} is empty")
+        series = np.concatenate(parts) if len(parts) > 1 else parts[0]
+        n = int(len(series))
+        if n < self._window_size:
+            raise ValueError(
+                f"Autoencoder.predict: series length {n} < window_size {self._window_size}"
+            )
+
+        n_w = n - self._window_size + 1
+        chunk_nw = _resolve_chunk_nw_ae(self._window_size, self._batch_size, mg)
+        W1, b1, W2, b2 = self._encoder_weights
+        W3, b3, W4, b4 = self._decoder_weights
+        params = [W1, b1, W2, b2, W3, b3, W4, b4]
+        window_scores = np.empty(n_w, dtype=np.float64)
+        for chunk, start in _iter_window_chunks_ae(series, self._window_size, chunk_nw):
+            nb = len(chunk)
+            Xc = chunk if self._normalization == "none" else _znormalize_rows(chunk)
+            x_hat_c, _ = _forward(Xc, *params)
+            resid_sq_c = (x_hat_c - Xc) ** 2
+            if self._reconstruction_error == "mean":
+                window_scores[start:start + nb] = np.mean(resid_sq_c, axis=1)
+            else:
+                window_scores[start:start + nb] = np.median(resid_sq_c, axis=1)
+
+        if self._aggregate == "max":
+            scores = _map_max(window_scores, self._window_size, n, stride=1)
+        else:
+            scores = _map_mean(window_scores, self._window_size, n, stride=1)
+        labels = (scores > self._threshold).astype(np.int64)
+
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        def _iter_out():
+            offset = 0
+            for b in df._iter_filtered_batches(batch_size=self._io_batch_size):
+                m = b.num_rows
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(scores[offset:offset + m], type=pa.float64()))
+                arrays.append(pa.array(labels[offset:offset + m], type=pa.int64()))
+                offset += m
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(out_schema, _iter_out(), df._new_dataset_dir())
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        return int(
+            estimate_card_state_bytes(
+                "fit_autoencoder",
+                dc,
+                window_size=self._window_size,
+                hidden_size=self._hidden_size,
+                latent_size=self._latent_size,
+                n_epochs=self._n_epochs,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._encoder_weights is None or self._decoder_weights is None:
+            return 0
+        return (
+            _state_bytes_recursive(self._value_col)
+            + _state_bytes_recursive(self._encoder_weights)
+            + _state_bytes_recursive(self._decoder_weights)
+            + _state_bytes_recursive(self._training_losses)
+            + _state_bytes_recursive(self._threshold)
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "value_col": self._value_col,
+            "window_size": self._window_size,
+            "hidden_size": self._hidden_size,
+            "latent_size": self._latent_size,
+            "n_epochs": self._n_epochs,
+            "lr": self._lr,
+            "batch_size": self._batch_size,
+            "momentum": self._momentum,
+            "contamination": self._contamination,
+            "aggregate": self._aggregate,
+            "reconstruction_error": self._reconstruction_error,
+            "normalization": self._normalization,
+            "random_state": self._random_state,
+            "io_batch_size": self._io_batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "encoder_weights": (
+                [w.tolist() for w in self._encoder_weights]
+                if self._encoder_weights is not None
+                else None
+            ),
+            "decoder_weights": (
+                [w.tolist() for w in self._decoder_weights]
+                if self._decoder_weights is not None
+                else None
+            ),
+            "threshold": self._threshold,
+            "training_losses": list(self._training_losses),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Autoencoder":
+        obj = cls(
+            value_col=d.get("value_col"),
+            window_size=d.get("window_size", 50),
+            hidden_size=d.get("hidden_size", 32),
+            latent_size=d.get("latent_size", 8),
+            n_epochs=d.get("n_epochs", 30),
+            lr=d.get("lr", 0.01),
+            batch_size=d.get("batch_size", 64),
+            momentum=d.get("momentum", 0.9),
+            contamination=d.get("contamination", 0.1),
+            aggregate=d.get("aggregate", "max"),
+            reconstruction_error=d.get("reconstruction_error", "mean"),
+            normalization=d.get("normalization", "none"),
+            random_state=d.get("random_state", 42),
+            io_batch_size=d.get("io_batch_size"),
+            score_col=d.get("score_col", "anomaly_score"),
+            label_col=d.get("label_col", "anomaly_label"),
+        )
+        if d.get("encoder_weights") is not None and d.get("decoder_weights") is not None:
+            obj._encoder_weights = [
+                np.asarray(w, dtype=np.float64) for w in d["encoder_weights"]
+            ]
+            obj._decoder_weights = [
+                np.asarray(w, dtype=np.float64) for w in d["decoder_weights"]
+            ]
+            obj._threshold = float(d.get("threshold", 0.0))
+            obj._training_losses = [float(x) for x in d.get("training_losses", [])]
+            obj._fitted_ = True
+        return obj
+
+
+def _register_autoencoder():
+    """Register Autoencoder with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(Autoencoder.__name__, Autoencoder)
+    except Exception:
+        pass
+
+
+_register_autoencoder()
