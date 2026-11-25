@@ -34,6 +34,7 @@ import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
 from cadw.ml._ltr_common import listnet_grad
 from cadw.ml.pairwise_logistic import (
@@ -42,6 +43,8 @@ from cadw.ml.pairwise_logistic import (
     _SORT_READ_BATCH_DEFAULT,
 )
 from cadw.ops.sort import external_sort
+from cadw.steps.base import Model
+
 
 
 def _ce_per_query(s: np.ndarray, y: np.ndarray) -> float:
@@ -165,6 +168,7 @@ def fit_listnet(
             raise KeyError(f"fit_listnet: column {c!r} not in df")
 
     schema = df._dataset.schema
+    assert schema is not None
     for c in X_cols:
         t = schema.field(c).type
         if not (pa.types.is_integer(t) or pa.types.is_floating(t)):
@@ -266,3 +270,267 @@ def fit_listnet(
         return model
     finally:
         shutil.rmtree(sort_dir, ignore_errors=True)
+
+class ListNet(Model):
+    """ListNet listwise probabilistic LTR step (Cao et al., ICML 2007; Pattern A — inline).
+
+    - fit(df, target=None) -> self: sorts queries out-of-core via `external_sort`
+      by `qid_col` and optimizes listwise softmax cross-entropy via SGD, storing
+      `coef_` `(d,)` (`O(d)` state, independent of `n`).
+    - predict(df) -> CadwDataFrame: streams batches out-of-core and appends
+      ranking scores `{output_col}` (`float64`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_listnet"
+
+    __slots__ = (
+        "_X_cols",
+        "_qid_col",
+        "_relevance_col",
+        "_n_epochs",
+        "_lr",
+        "_max_query_size",
+        "_merge_fan_in",
+        "_sort_read_batch_size",
+        "_phase1_buffer_bytes",
+        "_batch_size",
+        "_output_col",
+        "_coef",
+        "_n_queries",
+        "_max_query_size_seen",
+        "_final_loss",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        qid_col: str = "qid",
+        relevance_col: Optional[str] = "rel",
+        *,
+        n_epochs: int = 20,
+        lr: float = 0.01,
+        max_query_size: int = _MAX_QUERY_SIZE_DEFAULT,
+        merge_fan_in: int = _MERGE_FAN_IN_DEFAULT,
+        sort_read_batch_size: int = _SORT_READ_BATCH_DEFAULT,
+        phase1_buffer_bytes: Optional[int] = None,
+        batch_size: Optional[int] = None,
+        output_col: str = "score",
+    ) -> None:
+        if int(n_epochs) < 1:
+            raise ValueError(f"ListNet: n_epochs >= 1; got {n_epochs}")
+        if float(lr) <= 0.0:
+            raise ValueError(f"ListNet: lr > 0; got {lr}")
+        if int(max_query_size) < 2:
+            raise ValueError(f"ListNet: max_query_size >= 2; got {max_query_size}")
+        if int(merge_fan_in) < 2:
+            raise ValueError(f"ListNet: merge_fan_in >= 2; got {merge_fan_in}")
+        if int(sort_read_batch_size) < 1:
+            raise ValueError(
+                f"ListNet: sort_read_batch_size >= 1; got {sort_read_batch_size}"
+            )
+        if phase1_buffer_bytes is not None and int(phase1_buffer_bytes) < 1:
+            raise ValueError(
+                f"ListNet: phase1_buffer_bytes >= 1; got {phase1_buffer_bytes}"
+            )
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._qid_col = str(qid_col)
+        self._relevance_col: Optional[str] = (
+            str(relevance_col) if relevance_col is not None else None
+        )
+        self._n_epochs = int(n_epochs)
+        self._lr = float(lr)
+        self._max_query_size = int(max_query_size)
+        self._merge_fan_in = int(merge_fan_in)
+        self._sort_read_batch_size = int(sort_read_batch_size)
+        self._phase1_buffer_bytes: Optional[int] = (
+            int(phase1_buffer_bytes) if phase1_buffer_bytes is not None else None
+        )
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+
+        self._coef: Optional[np.ndarray] = None
+        self._n_queries: int = 0
+        self._max_query_size_seen: int = 0
+        self._final_loss: float = float("nan")
+
+    @property
+    def coef_(self) -> Optional[np.ndarray]:
+        return self._coef
+
+    @property
+    def n_queries_(self) -> int:
+        return self._n_queries
+
+    @property
+    def final_loss_(self) -> float:
+        return self._final_loss
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        rel_c = self._relevance_col if self._relevance_col is not None else target
+        if rel_c is None:
+            raise ValueError("ListNet: relevance_col (or target) is required")
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            exclude = {self._qid_col, str(rel_c)}
+            cols = []
+            for c in df._columns:
+                if c in exclude:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("ListNet: X_cols is empty")
+        return cols, str(rel_c)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, rel_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._relevance_col = rel_c
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        model = fit_listnet(
+            df,
+            cols,
+            self._qid_col,
+            rel_c,
+            n_epochs=self._n_epochs,
+            lr=self._lr,
+            max_query_size=self._max_query_size,
+            merge_fan_in=self._merge_fan_in,
+            sort_read_batch_size=self._sort_read_batch_size,
+            phase1_buffer_bytes=self._phase1_buffer_bytes,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._coef = np.asarray(model.coef_, dtype=np.float64).copy()
+        self._n_queries = int(model.n_queries_)
+        self._max_query_size_seen = int(model.max_query_size_)
+        self._final_loss = float(model.final_loss_)
+        self._fitted_ = True
+        return self
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        assert self._coef is not None
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return np.asarray(arr @ self._coef, dtype=np.float64)
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._coef is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.float64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        coef = self._coef
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="listnet.predict", extra_factor=2.0)
+                sc_b = np.asarray(_stack_X(b, cols) @ coef, dtype=np.float64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(sc_b, type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 2)
+        try:
+            return int(
+                estimate_card_state_bytes("fit_listnet", dc, d_override=d)
+            )
+        except KeyError:
+            return int(d * 8 + 256)
+
+    def state_bytes(self) -> int:
+        if not self._fitted_ or self._coef is None:
+            return 0
+        return int(self._coef.nbytes + 256)
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "qid_col": self._qid_col,
+            "relevance_col": self._relevance_col,
+            "n_epochs": self._n_epochs,
+            "lr": self._lr,
+            "max_query_size": self._max_query_size,
+            "merge_fan_in": self._merge_fan_in,
+            "sort_read_batch_size": self._sort_read_batch_size,
+            "phase1_buffer_bytes": self._phase1_buffer_bytes,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+            "n_queries": self._n_queries,
+            "max_query_size_seen": self._max_query_size_seen,
+            "final_loss": self._final_loss,
+            "coef": self._coef.tolist() if self._coef is not None else None,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ListNet":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            qid_col=d.get("qid_col", "qid"),
+            relevance_col=d.get("relevance_col", "rel"),
+            n_epochs=d.get("n_epochs", 20),
+            lr=d.get("lr", 0.01),
+            max_query_size=d.get("max_query_size", _MAX_QUERY_SIZE_DEFAULT),
+            merge_fan_in=d.get("merge_fan_in", _MERGE_FAN_IN_DEFAULT),
+            sort_read_batch_size=d.get("sort_read_batch_size", _SORT_READ_BATCH_DEFAULT),
+            phase1_buffer_bytes=d.get("phase1_buffer_bytes"),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "score"),
+        )
+        if d.get("fitted") and d.get("coef") is not None:
+            obj._coef = np.asarray(d["coef"], dtype=np.float64)
+            obj._n_queries = int(d.get("n_queries", 0))
+            obj._max_query_size_seen = int(d.get("max_query_size_seen", 0))
+            obj._final_loss = float(d.get("final_loss", float("nan")))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_listnet():
+    """Register ListNet with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(ListNet.__name__, ListNet)
+    except Exception:
+        pass
+
+
+_register_listnet()
