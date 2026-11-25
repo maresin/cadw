@@ -32,6 +32,8 @@ from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 from cadw.io.batch_reader import ArrowIPCBatchReader
 from cadw.ml._logging import log_fit
 from cadw.ops.sort import external_sort
+from cadw.dataset import Dataset
+from cadw.steps.base import Model
 
 
 def _stack_num(b, cols):
@@ -117,12 +119,60 @@ class CoxPHModel:
         return int(base)
 
     def to_dict(self):
-        return {"coef": self.coef_.tolist(),
-                "feature_names": self.feature_names_,
-                "n_events": self.n_events_, "n_iter": self.n_iter_,
-                "converged": self.converged_,
-                "log_likelihood": self.log_likelihood_,
-                "solver": self.solver_}
+        return {
+            "coef": self.coef_.tolist(),
+            "covariance": (
+                self.covariance_.tolist()
+                if self.covariance_ is not None
+                else None
+            ),
+            "baseline_t": self.baseline_t_.tolist(),
+            "baseline_h": self.baseline_h_.tolist(),
+            "feature_names": self.feature_names_,
+            "n_events": self.n_events_,
+            "n_iter": self.n_iter_,
+            "converged": self.converged_,
+            "log_likelihood": self.log_likelihood_,
+            "solver": self.solver_,
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "CoxPHModel":
+        cov = (
+            np.asarray(d["covariance"], dtype=np.float64)
+            if d.get("covariance") is not None
+            else None
+        )
+        return cls(
+            coef=np.asarray(d["coef"], dtype=np.float64),
+            cov=cov,
+            baseline_t=np.asarray(d.get("baseline_t", []), dtype=np.float64),
+            baseline_h=np.asarray(d.get("baseline_h", []), dtype=np.float64),
+            feature_names=d["feature_names"],
+            n_events=int(d.get("n_events", 0)),
+            n_iter=int(d.get("n_iter", 0)),
+            converged=bool(d.get("converged", True)),
+            loglik=float(d.get("log_likelihood", 0.0)),
+            solver=str(d.get("solver", "closed")),
+        )
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Predict linear log-hazard risk scores directly on a 2D numpy matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        _, n_feats = arr.shape
+        if n_feats != len(self.coef_):
+            raise ValueError(
+                f"CoxPHModel.predict_numpy: X has {n_feats} features, "
+                f"expected {len(self.coef_)}"
+            )
+        return arr @ self.coef_
+
+    def predict(self, X):
+        if isinstance(X, np.ndarray):
+            return self.predict_numpy(X)
+        return self.predict_risk(X)
 
     def predict_risk(self, df, X_cols=None, *, output: str = "auto",
                      batch_size: "int | None" = None):
@@ -668,3 +718,214 @@ def fit_coxph(df, X_cols, time_col, event_col, *, max_iter=50, tol=1e-7,
     finally:
         if _cleanup:
             shutil.rmtree(_spill_root, ignore_errors=True)
+
+class CoxPH(Model):
+    """Cox Proportional Hazards survival regression step (Breslow ties).
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_coxph` and `CoxPHModel` for Pipeline and standalone Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_coxph"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str]] = None,
+        time_col: Optional[str] = None,
+        event_col: str = "event",
+        *,
+        max_iter: int = 50,
+        tol: float = 1e-7,
+        solver: str = "auto",
+        sgd_lr: float = 0.1,
+        sgd_epochs: int = 100,
+        spill_dir: Optional[str] = None,
+        batch_size: Optional[int] = None,
+        output_col: str = "risk_pred",
+    ) -> None:
+        if isinstance(X_cols, str):
+            X_cols = [X_cols]
+        self._X_cols: Optional[list[str]] = (
+            list(X_cols) if X_cols is not None else None
+        )
+        self._time_col: Optional[str] = time_col
+        self._event_col: str = str(event_col)
+        self._max_iter = int(max_iter)
+        self._tol = float(tol)
+        self._solver = str(solver)
+        self._sgd_lr = float(sgd_lr)
+        self._sgd_epochs = int(sgd_epochs)
+        self._spill_dir = spill_dir
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+        self._model: Optional[CoxPHModel] = None
+
+    @property
+    def model_(self) -> Optional[CoxPHModel]:
+        return self._model
+
+    @property
+    def coef_(self) -> Optional[np.ndarray]:
+        return self._model.coef_ if self._model is not None else None
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str, str]:
+        t_col = self._time_col if self._time_col is not None else target
+        if t_col is None:
+            raise ValueError("CoxPH: time_col (or target) is required")
+        e_col = self._event_col
+        if self._X_cols is not None:
+            return list(self._X_cols), t_col, e_col
+        exclude = {t_col, e_col}
+        cols = []
+        for c in df.columns:
+            if c in exclude:
+                continue
+            t = df._dataset.schema.field(c).type
+            if pa.types.is_integer(t) or pa.types.is_floating(t):
+                cols.append(c)
+        if not cols:
+            raise ValueError("CoxPH: X_cols must be non-empty")
+        return cols, t_col, e_col
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, t_col, e_col = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._time_col = t_col
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        self._model = fit_coxph(
+            df,
+            cols,
+            t_col,
+            e_col,
+            max_iter=self._max_iter,
+            tol=self._tol,
+            solver=self._solver,
+            sgd_lr=self._sgd_lr,
+            sgd_epochs=self._sgd_epochs,
+            memory_guard=mg,
+            spill_dir=self._spill_dir,
+            batch_size=self._batch_size,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns(
+            self._X_cols, df._columns, operation="predict"
+        )
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.float64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        coef = self._model.coef_
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="coxph.predict", extra_factor=3.0)
+                risk_b = _stack_num(b, cols) @ coef
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(risk_b, type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to CoxPHModel.predict_numpy(X)."""
+        self._ensure_ready_for("predict_numpy")
+        return self._model.predict_numpy(X)
+
+    def concordance_index(self, df, time_col: Optional[str] = None,
+                          event_col: Optional[str] = None) -> float:
+        self._ensure_ready_for("concordance_index")
+        t_c = time_col if time_col is not None else self._time_col
+        e_c = event_col if event_col is not None else self._event_col
+        return self._model.concordance_index(df, t_c, e_c, X_cols=self._X_cols)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 2)
+        n_ev = (
+            self._model.n_events_
+            if self._model is not None
+            else max(1, int(dc.n_rows or 100))
+        )
+        return int(
+            estimate_card_state_bytes(
+                "fit_coxph",
+                dc,
+                d_override=d,
+                n_events=int(n_ev),
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "time_col": self._time_col,
+            "event_col": self._event_col,
+            "max_iter": self._max_iter,
+            "tol": self._tol,
+            "solver": self._solver,
+            "sgd_lr": self._sgd_lr,
+            "sgd_epochs": self._sgd_epochs,
+            "spill_dir": self._spill_dir,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "CoxPH":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            time_col=d.get("time_col"),
+            event_col=d.get("event_col", "event"),
+            max_iter=d.get("max_iter", 50),
+            tol=d.get("tol", 1e-7),
+            solver=d.get("solver", "auto"),
+            sgd_lr=d.get("sgd_lr", 0.1),
+            sgd_epochs=d.get("sgd_epochs", 100),
+            spill_dir=d.get("spill_dir"),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "risk_pred"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = CoxPHModel.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+def _register_coxph():
+    """Register CoxPH with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(CoxPH.__name__, CoxPH)
+    except Exception:
+        pass
+
+
+_register_coxph()
