@@ -43,6 +43,14 @@ from dataclasses import dataclass
 
 import numpy as np
 import pyarrow as pa
+import sys as _sys
+from typing import Optional
+
+from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
+from cadw.ml._logging import log_fit
+from cadw.steps.base import Model
+
 
 
 @dataclass
@@ -765,3 +773,317 @@ def _fit_bocpd_series_impl(
         posterior_keep=(None if full_posterior else _keep),
     )
 
+def _state_bytes_recursive(obj, seen=None) -> int:
+    """Honest state_bytes for Python containers + numpy arrays."""
+    if seen is None:
+        seen = set()
+    if id(obj) in seen:
+        return 0
+    seen.add(id(obj))
+    if isinstance(obj, dict):
+        return (
+            _sys.getsizeof(obj)
+            + sum(
+                _sys.getsizeof(k) + _state_bytes_recursive(v, seen)
+                for k, v in obj.items()
+            )
+        )
+    if isinstance(obj, (list, tuple)):
+        return _sys.getsizeof(obj) + sum(
+            _state_bytes_recursive(v, seen) for v in obj
+        )
+    if isinstance(obj, np.ndarray):
+        return int(obj.nbytes)
+    return _sys.getsizeof(obj)
+
+
+class BOCPD(Model):
+    """Bayesian Online Change-Point Detection step (Student-t) (Pattern A — inline)."""
+    is_barrier = True
+    cadw_function = "fit_bocpd"
+
+    __slots__ = (
+        "_value_col",
+        "_hazard_rate",
+        "_mu0",
+        "_kappa0",
+        "_alpha0",
+        "_beta0",
+        "_run_length_threshold",
+        "_contamination",
+        "_max_run",
+        "_burn_in",
+        "_posterior_keep",
+        "_batch_size",
+        "_output",
+        "_score_col",
+        "_label_col",
+        "_threshold",
+        "_changepoints",
+        "_run_length_posterior",
+    )
+
+    def __init__(
+        self,
+        value_col: Optional[str] = None,
+        *,
+        hazard_rate: float = 1.0 / 250.0,
+        mu0: float = 0.0,
+        kappa0: float = 1.0,
+        alpha0: float = 1.0,
+        beta0: float = 1.0,
+        run_length_threshold: int = 10,
+        contamination: Optional[float] = None,
+        max_run: Optional[int] = None,
+        burn_in: Optional[int] = None,
+        posterior_keep: int = 64,
+        batch_size: Optional[int] = None,
+        output: str = "auto",
+        score_col: str = "bocpd_score",
+        label_col: str = "bocpd_label",
+    ) -> None:
+        if not (0.0 < float(hazard_rate) < 1.0):
+            raise ValueError(f"BOCPD: hazard_rate must be in (0, 1), got {hazard_rate}")
+        if kappa0 <= 0 or alpha0 <= 0 or beta0 <= 0:
+            raise ValueError("BOCPD: prior params (kappa0, alpha0, beta0) must be > 0")
+        if int(run_length_threshold) < 1:
+            raise ValueError(
+                f"BOCPD: run_length_threshold must be >= 1, got {run_length_threshold}"
+            )
+        if output not in ("memory", "auto", "disk"):
+            raise ValueError(
+                f"BOCPD: output must be 'memory'|'auto'|'disk'; got {output!r}"
+            )
+        self._value_col: Optional[str] = value_col
+        self._hazard_rate = float(hazard_rate)
+        self._mu0 = float(mu0)
+        self._kappa0 = float(kappa0)
+        self._alpha0 = float(alpha0)
+        self._beta0 = float(beta0)
+        self._run_length_threshold = int(run_length_threshold)
+        self._contamination: Optional[float] = (
+            float(contamination) if contamination is not None else None
+        )
+        self._max_run: Optional[int] = int(max_run) if max_run is not None else None
+        self._burn_in: Optional[int] = int(burn_in) if burn_in is not None else None
+        self._posterior_keep = int(posterior_keep)
+        self._batch_size = batch_size
+        self._output = output
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+
+        self._threshold: float = 0.5
+        self._changepoints: Optional[np.ndarray] = None
+        self._run_length_posterior: Optional[np.ndarray] = None
+
+    @property
+    def threshold_(self) -> float:
+        return self._threshold
+
+    @property
+    def changepoints_(self) -> Optional[np.ndarray]:
+        return self._changepoints
+
+    @property
+    def run_length_posterior_(self) -> Optional[np.ndarray]:
+        return self._run_length_posterior
+
+    def _resolve_col(self, df, target=None) -> str:
+        col = self._value_col if self._value_col is not None else target
+        if col is None:
+            raise ValueError("BOCPD: value_col (or target) is required")
+        if col not in df._columns:
+            raise KeyError(f"BOCPD: column {col!r} not in {df._columns}")
+        return col
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_col(df, target=target)
+        self._value_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        res = _fit_bocpd_df(
+            df,
+            col,
+            hazard_rate=self._hazard_rate,
+            mu0=self._mu0,
+            kappa0=self._kappa0,
+            alpha0=self._alpha0,
+            beta0=self._beta0,
+            run_length_threshold=self._run_length_threshold,
+            contamination=self._contamination,
+            max_run=self._max_run,
+            burn_in=self._burn_in,
+            guard=mg,
+            full_posterior=False,
+            posterior_keep=self._posterior_keep,
+            batch_size=self._batch_size,
+            output=self._output,
+        )
+        self._threshold = float(res.threshold)
+        self._changepoints = np.asarray(res.changepoints, dtype=np.int64).copy()
+        self._run_length_posterior = np.asarray(
+            res.run_length_posterior, dtype=np.float64
+        ).copy()
+        self._fitted_ = True
+
+        try:
+            log_fit("bocpd", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        self._ensure_input_columns([self._value_col], df._columns, operation="predict")
+        mg = getattr(df, "_memory_guard", None)
+
+        res = _fit_bocpd_df(
+            df,
+            self._value_col,
+            hazard_rate=self._hazard_rate,
+            mu0=self._mu0,
+            kappa0=self._kappa0,
+            alpha0=self._alpha0,
+            beta0=self._beta0,
+            run_length_threshold=self._run_length_threshold,
+            contamination=self._contamination,
+            max_run=self._max_run,
+            burn_in=self._burn_in,
+            guard=mg,
+            full_posterior=False,
+            posterior_keep=self._posterior_keep,
+            batch_size=self._batch_size,
+            output=self._output,
+        )
+        scores_arr = (
+            res.decision_scores.to_numpy().ravel().astype(np.float64)
+            if hasattr(res.decision_scores, "to_numpy")
+            else np.asarray(res.decision_scores, dtype=np.float64).ravel()
+        )
+        labels_arr = (scores_arr > self._threshold).astype(np.int64)
+
+        orig_schema = df._dataset.schema
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        def _iter_out():
+            offset = 0
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                m = b.num_rows
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(scores_arr[offset:offset + m], type=pa.float64()))
+                arrays.append(pa.array(labels_arr[offset:offset + m], type=pa.int64()))
+                offset += m
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(out_schema, _iter_out(), df._new_dataset_dir())
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        max_run_est = (
+            self._max_run
+            if self._max_run is not None
+            else min(int(dc.n_rows or 200), 200)
+        )
+        return int(
+            estimate_card_state_bytes(
+                "fit_bocpd",
+                dc,
+                max_run=int(max_run_est),
+                posterior_keep=self._posterior_keep,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if not self._fitted_:
+            return 0
+        return (
+            _state_bytes_recursive(self._value_col)
+            + _state_bytes_recursive(self._changepoints)
+            + _state_bytes_recursive(self._run_length_posterior)
+            + _state_bytes_recursive(self._threshold)
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "value_col": self._value_col,
+            "hazard_rate": self._hazard_rate,
+            "mu0": self._mu0,
+            "kappa0": self._kappa0,
+            "alpha0": self._alpha0,
+            "beta0": self._beta0,
+            "run_length_threshold": self._run_length_threshold,
+            "contamination": self._contamination,
+            "max_run": self._max_run,
+            "burn_in": self._burn_in,
+            "posterior_keep": self._posterior_keep,
+            "batch_size": self._batch_size,
+            "output": self._output,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "threshold": self._threshold,
+            "changepoints": (
+                self._changepoints.tolist()
+                if self._changepoints is not None
+                else None
+            ),
+            "run_length_posterior": (
+                self._run_length_posterior.tolist()
+                if self._run_length_posterior is not None
+                else None
+            ),
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "BOCPD":
+        obj = cls(
+            value_col=d.get("value_col"),
+            hazard_rate=d.get("hazard_rate", 1.0 / 250.0),
+            mu0=d.get("mu0", 0.0),
+            kappa0=d.get("kappa0", 1.0),
+            alpha0=d.get("alpha0", 1.0),
+            beta0=d.get("beta0", 1.0),
+            run_length_threshold=d.get("run_length_threshold", 10),
+            contamination=d.get("contamination"),
+            max_run=d.get("max_run"),
+            burn_in=d.get("burn_in"),
+            posterior_keep=d.get("posterior_keep", 64),
+            batch_size=d.get("batch_size"),
+            output=d.get("output", "auto"),
+            score_col=d.get("score_col", "bocpd_score"),
+            label_col=d.get("label_col", "bocpd_label"),
+        )
+        if d.get("fitted"):
+            obj._threshold = float(d.get("threshold", 0.5))
+            if d.get("changepoints") is not None:
+                obj._changepoints = np.asarray(d["changepoints"], dtype=np.int64)
+            if d.get("run_length_posterior") is not None:
+                obj._run_length_posterior = np.asarray(
+                    d["run_length_posterior"], dtype=np.float64
+                )
+            obj._fitted_ = True
+        return obj
+
+
+def _register_bocpd():
+    """Register BOCPD with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(BOCPD.__name__, BOCPD)
+    except Exception:
+        pass
+
+
+_register_bocpd()
