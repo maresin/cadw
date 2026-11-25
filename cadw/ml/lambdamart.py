@@ -34,7 +34,9 @@ import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
+from cadw.steps.base import Model
 from cadw.core.spill import SpillDir
 from cadw.ops.reduce import reduce, ReduceOp
 from cadw.ops.sort import external_sort
@@ -129,8 +131,8 @@ class _Node:
     def __init__(self):
         self.feat = -1
         self.thr = 0
-        self.left = None
-        self.right = None
+        self.left: Optional[_Node] = None
+        self.right: Optional[_Node] = None
         self.value = 0.0
 
 
@@ -507,7 +509,7 @@ def _build_tree_bfs(df, X_cols, codes_mm, grad_mm, hess_mm,
     _find_best_split per node), bit-identical to DFS within float
     summation order (~1e-15). True OOC: RAM = O(batch·d + n_nodes·d·bins).
     """
-    tree = {0: None}
+    tree: dict[int, Optional[tuple[int, int, int, int, float]]] = {0: None}
     next_node_id = 1
 
     # Reset node_id_mm to root=0 (all rows start at root)
@@ -592,6 +594,7 @@ class LambdaMARTModel:
         self.base_score_ = float(base_score)
         self.n_features_ = int(n_features)
         self.params_ = dict(params)
+        self.feature_names_: list[str] = []
         self.fitted_ = True
 
     def state_nbytes(self):
@@ -627,13 +630,61 @@ class LambdaMARTModel:
         arr = np.concatenate(parts) if parts else np.zeros(0)
         return pa.table({"score": pa.array(arr, type=pa.float64())})
 
-    def to_dict(self):
-        return {"n_features": self.n_features_,
-                "base_score": self.base_score_,
-                "params": self.params_,
-                "mn": self.mn_.tolist(), "mx": self.mx_.tolist(),
-                "bins": self.bins_}
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Predict ranking scores directly on a 2D numpy matrix."""
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return np.asarray(self._raw(arr), dtype=np.float64)
 
+    def to_dict(self) -> dict:
+        def _ser_node(nd: Optional[_Node]) -> Optional[dict]:
+            if nd is None:
+                return None
+            return {
+                "feat": int(nd.feat),
+                "thr": int(nd.thr),
+                "value": float(nd.value),
+                "left": _ser_node(nd.left),
+                "right": _ser_node(nd.right),
+            }
+
+        return {
+            "n_features": self.n_features_,
+            "base_score": self.base_score_,
+            "params": dict(self.params_),
+            "mn": self.mn_.tolist(),
+            "mx": self.mx_.tolist(),
+            "bins": self.bins_,
+            "feature_names": list(getattr(self, "feature_names_", [])),
+            "trees": [_ser_node(t) for t in self.trees_],
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "LambdaMARTModel":
+        def _deser_node(td: Optional[dict]) -> Optional[_Node]:
+            if td is None:
+                return None
+            nd = _Node()
+            nd.feat = int(td["feat"])
+            nd.thr = int(td["thr"])
+            nd.value = float(td["value"])
+            nd.left = _deser_node(td.get("left"))
+            nd.right = _deser_node(td.get("right"))
+            return nd
+
+        trees = [_deser_node(td) for td in d.get("trees", [])]
+        m = cls(
+            trees=trees,
+            mn=np.asarray(d["mn"], dtype=np.float64),
+            mx=np.asarray(d["mx"], dtype=np.float64),
+            bins=int(d["bins"]),
+            base_score=float(d["base_score"]),
+            n_features=int(d["n_features"]),
+            params=dict(d.get("params", {})),
+        )
+        m.feature_names_ = list(d.get("feature_names", []))
+        return m
 
 def fit_lambdamart(df, X_cols, y_col, query_col, *, n_estimators=100,
                    max_depth=3, learning_rate=0.1, bins=32, sigma=1.0,
@@ -821,3 +872,216 @@ def fit_lambdamart(df, X_cols, y_col, query_col, *, n_estimators=100,
             binning_spill.__exit__(None, None, None)
     finally:
         shutil.rmtree(_sort_dir, ignore_errors=True)
+
+class LambdaMART(Model):
+    """Gradient-boosted LambdaMART ranking step (Burges 2010).
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_lambdamart` and `LambdaMARTModel` for Pipeline and standalone
+    Step usage.
+    """
+    is_barrier = True
+    cadw_function = "fit_lambdamart"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        y_col: Optional[str] = None,
+        query_col: str = "query_id",
+        *,
+        n_estimators: int = 100,
+        max_depth: int = 3,
+        learning_rate: float = 0.1,
+        bins: int = 32,
+        sigma: float = 1.0,
+        min_child_weight: float = 1.0,
+        reg_lambda: float = 1.0,
+        ndcg_k: int = 10,
+        batch_size: Optional[int] = None,
+        output_col: str = "score",
+    ) -> None:
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._y_col: Optional[str] = str(y_col) if y_col is not None else None
+        self._query_col = str(query_col)
+        self._n_estimators = int(n_estimators)
+        self._max_depth = int(max_depth)
+        self._learning_rate = float(learning_rate)
+        self._bins = int(bins)
+        self._sigma = float(sigma)
+        self._min_child_weight = float(min_child_weight)
+        self._reg_lambda = float(reg_lambda)
+        self._ndcg_k = int(ndcg_k)
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+        self._model: Optional[LambdaMARTModel] = None
+
+    @property
+    def model_(self) -> Optional[LambdaMARTModel]:
+        return self._model
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        y_c = self._y_col if self._y_col is not None else target
+        if y_c is None:
+            raise ValueError("LambdaMART: y_col (or target) is required")
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            exclude = {str(y_c), self._query_col}
+            cols = []
+            for c in df._columns:
+                if c in exclude:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("LambdaMART: X_cols must be non-empty")
+        return cols, str(y_c)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._y_col = y_c
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+        self._model = fit_lambdamart(
+            df,
+            cols,
+            y_c,
+            self._query_col,
+            n_estimators=self._n_estimators,
+            max_depth=self._max_depth,
+            learning_rate=self._learning_rate,
+            bins=self._bins,
+            sigma=self._sigma,
+            min_child_weight=self._min_child_weight,
+            reg_lambda=self._reg_lambda,
+            ndcg_k=self._ndcg_k,
+            memory_guard=mg,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._model is not None and self._X_cols is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.float64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        model = self._model
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="lambdamart.predict", extra_factor=2.0)
+                sc_b = model.predict_numpy(_stack_numeric(b, cols))
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(sc_b, type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        """Alias to LambdaMARTModel.predict_numpy(X)."""
+        self._ensure_ready_for("predict_numpy")
+        assert self._model is not None
+        return np.asarray(self._model.predict_numpy(X), dtype=np.float64)
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 2)
+        return int(
+            estimate_card_state_bytes(
+                "fit_lambdamart",
+                dc,
+                d_override=d,
+                n_estimators=self._n_estimators,
+                max_depth=self._max_depth,
+                bins=self._bins,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "y_col": self._y_col,
+            "query_col": self._query_col,
+            "n_estimators": self._n_estimators,
+            "max_depth": self._max_depth,
+            "learning_rate": self._learning_rate,
+            "bins": self._bins,
+            "sigma": self._sigma,
+            "min_child_weight": self._min_child_weight,
+            "reg_lambda": self._reg_lambda,
+            "ndcg_k": self._ndcg_k,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "LambdaMART":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            y_col=d.get("y_col"),
+            query_col=d.get("query_col", "query_id"),
+            n_estimators=d.get("n_estimators", 100),
+            max_depth=d.get("max_depth", 3),
+            learning_rate=d.get("learning_rate", 0.1),
+            bins=d.get("bins", 32),
+            sigma=d.get("sigma", 1.0),
+            min_child_weight=d.get("min_child_weight", 1.0),
+            reg_lambda=d.get("reg_lambda", 1.0),
+            ndcg_k=d.get("ndcg_k", 10),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "score"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = LambdaMARTModel.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+def _register_lambdamart():
+    """Register LambdaMART with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(LambdaMART.__name__, LambdaMART)
+    except Exception:
+        pass
+
+
+_register_lambdamart()
