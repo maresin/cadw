@@ -28,11 +28,13 @@ from typing import Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
+import sys as _sys
 
 from cadw.core.memory_guard import MemoryGuard
 from cadw.core.spill import SpillDir
 from cadw.ml._logging import log_fit
-
+from cadw.dataset import Dataset
+from cadw.steps.base import StatefulTransformer
 
 
 
@@ -353,71 +355,343 @@ def _boruta_selector(X, y, rng, n_estimators, max_iter):
                 kept[j] = False
     return np.arange(d), kept.astype(bool)
 
+def _state_bytes_recursive(obj, seen=None) -> int:
+    """Honest state_bytes for Python containers + numpy arrays."""
+    if seen is None:
+        seen = set()
+    if id(obj) in seen:
+        return 0
+    seen.add(id(obj))
+    if isinstance(obj, dict):
+        return (
+            _sys.getsizeof(obj)
+            + sum(
+                _sys.getsizeof(k) + _state_bytes_recursive(v, seen)
+                for k, v in obj.items()
+            )
+        )
+    if isinstance(obj, (list, tuple)):
+        return _sys.getsizeof(obj) + sum(
+            _state_bytes_recursive(v, seen) for v in obj
+        )
+    if isinstance(obj, np.ndarray):
+        return int(obj.nbytes)
+    return _sys.getsizeof(obj)
+
+
+class FeatureSelector(StatefulTransformer):
+    """Feature selection transformer step (mutual_info / variance / boruta) (Pattern A — inline).
+
+    - fit(df, target=None) -> self: runs OOC memmap histogram MI, variance
+      thresholding, or Boruta shadow-feature selection over `X_cols` against
+      `y_col` (or `target`), storing `scores_` and `selected_`.
+    - transform(df) -> CadwDataFrame: streams batches out-of-core keeping
+      `selected_` features (plus any non-feature columns such as target).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    cadw_function = "fit_feature_select"
+
+    __slots__ = (
+        "_X_cols",
+        "_y_col",
+        "_method",
+        "_task",
+        "_variance_threshold",
+        "_top_k",
+        "_max_iter",
+        "_n_estimators",
+        "_seed",
+        "_max_samples",
+        "_batch_size",
+        "_scores",
+        "_selected",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str]] = None,
+        y_col: Optional[str] = None,
+        *,
+        method: str = "mutual_info",
+        task: str = "classification",
+        variance_threshold: float = 0.0,
+        top_k: Optional[int] = None,
+        max_iter: int = 20,
+        n_estimators: int = 50,
+        seed: int = 0,
+        max_samples: Optional[int] = None,
+        batch_size: Optional[int] = None,
+    ) -> None:
+        if method not in ("mutual_info", "variance", "boruta"):
+            raise ValueError(
+                f"FeatureSelector: method must be 'mutual_info', 'variance' or 'boruta'; got {method!r}"
+            )
+        if task not in ("classification", "regression"):
+            raise ValueError(
+                f"FeatureSelector: task must be 'classification' or 'regression'; got {task!r}"
+            )
+        if isinstance(X_cols, str):
+            X_cols = [X_cols]
+        self._X_cols: Optional[list[str]] = (
+            list(X_cols) if X_cols is not None else None
+        )
+        self._y_col: Optional[str] = y_col
+        self._method = str(method)
+        self._task = str(task)
+        self._variance_threshold = float(variance_threshold)
+        self._top_k: Optional[int] = int(top_k) if top_k is not None else None
+        self._max_iter = int(max_iter)
+        self._n_estimators = int(n_estimators)
+        self._seed = int(seed)
+        self._max_samples: Optional[int] = (
+            int(max_samples) if max_samples is not None else None
+        )
+        self._batch_size = batch_size
+
+        self._scores: Optional[np.ndarray] = None
+        self._selected: list[str] = []
+
+    @property
+    def scores_(self) -> Optional[np.ndarray]:
+        return self._scores
+
+    @property
+    def selected_(self) -> list[str]:
+        return list(self._selected)
+
+    @property
+    def feature_cols_(self) -> list[str]:
+        return list(self._X_cols) if self._X_cols is not None else []
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        y_c = self._y_col if self._y_col is not None else target
+        if y_c is None:
+            raise ValueError("FeatureSelector: y_col (or target) is required")
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            cols = []
+            for c in df._columns:
+                if c == y_c:
+                    continue
+                t = df._dataset.schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("FeatureSelector: X_cols must be non-empty")
+        for c in cols + [y_c]:
+            if c not in df._columns:
+                raise KeyError(
+                    f"FeatureSelector: column {c!r} not in {df._columns}"
+                )
+        return cols, y_c
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._y_col = y_c
+
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+        if mg is None:
+            mg = MemoryGuard(max_memory_mb=512)
+
+        if self._method == "boruta":
+            n_total = df.count()
+            cap = int(self._max_samples) if self._max_samples is not None else 20000
+            if self._max_samples is None and n_total > cap:
+                import warnings
+                warnings.warn(
+                    f"FeatureSelector (boruta): subsampling to {cap} rows "
+                    f"(n={n_total}). Pass max_samples=N to override.",
+                    stacklevel=2,
+                )
+            X, y = _collect(df, cols, y_c, mg, "feature_select.boruta", max_rows=cap)
+            if np.isnan(X).any() or np.isnan(y).any():
+                raise ValueError("feature_select: nulls in features or target")
+            rng = np.random.RandomState(self._seed)
+            _, kept = _boruta_selector(
+                X, y, rng, self._n_estimators, self._max_iter
+            )
+            scores = kept.astype(np.float64)
+            sel = [j for j in range(X.shape[1]) if kept[j]]
+        else:
+            X_mm, y_mm, n, sdir = _collect_mm(
+                df, cols, y_c, mg, "feature_select.pass1"
+            )
+            try:
+                if self._method == "variance":
+                    scores, sel = _variance_selector_chunked(
+                        X_mm, self._variance_threshold, mg
+                    )
+                else:
+                    scores = _mi_all_columns_chunked(X_mm, y_mm, n, mg)
+                    sel = list(np.argsort(-scores))
+            finally:
+                del X_mm, y_mm
+                sdir.__exit__(None, None, None)
+
+        selected = [cols[j] for j in sel]
+        if self._top_k is not None:
+            selected = selected[:max(0, self._top_k)]
+
+        self._scores = np.asarray(scores, dtype=np.float64)
+        self._selected = selected
+        self._fitted_ = True
+
+        try:
+            log_fit("feature_select", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        mg.check_state(self.state_bytes(), name="feature_select.model")
+        return self
+
+    def transform(self, df):
+        self._ensure_ready_for("transform")
+        self._ensure_input_columns(
+            self._selected, df._columns, operation="transform"
+        )
+        feat_set = set(self._X_cols or ())
+        keep_cols = []
+        selected_inserted = False
+        for c in df._columns:
+            if c in feat_set:
+                if not selected_inserted:
+                    keep_cols.extend(self._selected)
+                    selected_inserted = True
+            else:
+                keep_cols.append(c)
+        if not selected_inserted:
+            keep_cols.extend(self._selected)
+
+        orig_schema = df._dataset.schema
+        out_schema = pa.schema([orig_schema.field(c) for c in keep_cols])
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_out():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(
+                        b, name="feature_select.transform", extra_factor=3.0
+                    )
+                yield b.select(keep_cols)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_out(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 1)
+        return int(
+            estimate_card_state_bytes(
+                "fit_feature_select",
+                dc,
+                d_override=d,
+                n_estimators=self._n_estimators,
+            )
+        )
+
+    def state_bytes(self) -> int:
+        if not self._fitted_ or self._scores is None:
+            return 0
+        cols_b = sum(len(c) + 56 for c in (self._X_cols or ())) + 64
+        sel_b = sum(len(c) + 56 for c in self._selected) + 64
+        return int(cols_b + sel_b + self._scores.nbytes + 64)
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "y_col": self._y_col,
+            "method": self._method,
+            "task": self._task,
+            "variance_threshold": self._variance_threshold,
+            "top_k": self._top_k,
+            "max_iter": self._max_iter,
+            "n_estimators": self._n_estimators,
+            "seed": self._seed,
+            "max_samples": self._max_samples,
+            "batch_size": self._batch_size,
+            "scores": (
+                self._scores.tolist() if self._scores is not None else None
+            ),
+            "selected": list(self._selected),
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "FeatureSelector":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            y_col=d.get("y_col"),
+            method=d.get("method", "mutual_info"),
+            task=d.get("task", "classification"),
+            variance_threshold=d.get("variance_threshold", 0.0),
+            top_k=d.get("top_k"),
+            max_iter=d.get("max_iter", 20),
+            n_estimators=d.get("n_estimators", 50),
+            seed=d.get("seed", 0),
+            max_samples=d.get("max_samples"),
+            batch_size=d.get("batch_size"),
+        )
+        if d.get("fitted") and d.get("scores") is not None:
+            obj._scores = np.asarray(d["scores"], dtype=np.float64)
+            obj._selected = list(d.get("selected", []))
+            obj._fitted_ = True
+        return obj
+
 
 def fit_feature_select(df, X_cols, y_col, *, method="mutual_info",
-                       task="classification", variance_threshold=0.0,
-                       max_iter=20, n_estimators=50, seed=0,
-                       max_samples: int | None = None,
-                       memory_guard: Optional[MemoryGuard] = None):
+                        task="classification", variance_threshold=0.0,
+                        max_iter=20, n_estimators=50, seed=0,
+                        max_samples: int | None = None,
+                        memory_guard: Optional[MemoryGuard] = None):
     """Fit a feature selector: 'mutual_info', 'variance', or 'boruta'.
 
-    v0.9.170 (S2b): variance + mutual_info are truly OOC via SpillDir
-    memmap (X on disk; chunked 2-pass; peak O(chunk * d)).
-    Boruta (shadow-loop, needs full X|shadows in RAM) remains bounded_by_domain
-    n<=1e5 (refactor deferred v0.9.172+).
+    Compatibility wrapper around FeatureSelector step.
     """
-    if method not in ("mutual_info", "variance", "boruta"):
-        raise ValueError(
-            f"fit_feature_select: method must be 'mutual_info', 'variance' or 'boruta'; got {method!r}")
-    cols = [X_cols] if isinstance(X_cols, str) else list(X_cols)
-    if not cols:
-        raise ValueError("fit_feature_select: X_cols must be non-empty")
-    for c in cols + [y_col]:
-        if c not in df._columns:
-            raise KeyError(f"fit_feature_select: column {c!r} not in {df._columns}")
-    mg = memory_guard or df._memory_guard
-    if task not in ("classification", "regression"):
-        raise ValueError(f"fit_feature_select: task must be 'classification' or 'regression'; got {task!r}")
+    step = FeatureSelector(
+        X_cols=X_cols,
+        y_col=y_col,
+        method=method,
+        task=task,
+        variance_threshold=variance_threshold,
+        max_iter=max_iter,
+        n_estimators=n_estimators,
+        seed=seed,
+        max_samples=max_samples,
+    )
+    step.fit(df, memory_guard=memory_guard)
+    return FeatureSelectorModel(
+        method,
+        step.feature_cols_,
+        step.scores_,
+        step.selected_,
+        {
+            "task": task,
+            "variance_threshold": variance_threshold,
+            "max_iter": max_iter,
+            "n_estimators": n_estimators,
+            "seed": seed,
+        },
+    )
 
-    if method == "boruta":
-        # AP2 path (needs hstack(X|shadows); deferred v0.9.172+).
-        n_total = df.count()
-        cap = int(max_samples) if max_samples is not None else 20000
-        if max_samples is None and n_total > cap:
-            import warnings
-            warnings.warn(
-                f"fit_feature_select (boruta): subsampling to {cap} rows "
-                f"(n={n_total}). Pass max_samples=N to override.",
-                stacklevel=2,
-            )
-        X, y = _collect(df, cols, y_col, mg, "feature_select.boruta", max_rows=cap)
-        if np.isnan(X).any() or np.isnan(y).any():
-            raise ValueError("feature_select: nulls in features or target")
-        rng = np.random.RandomState(seed)
-        _, kept = _boruta_selector(X, y, rng, n_estimators, max_iter)
-        scores = kept.astype(np.float64)
-        sel = [j for j in range(X.shape[1]) if kept[j]]
-    else:
-        # v0.9.170 OOC path: SpillDir memmap + chunked 2-pass.
-        X_mm, y_mm, n, sdir = _collect_mm(
-            df, cols, y_col, mg, "feature_select.pass1")
-        try:
-            if method == "variance":
-                scores, sel = _variance_selector_chunked(
-                    X_mm, variance_threshold, mg)
-            else:  # mutual_info
-                scores = _mi_all_columns_chunked(X_mm, y_mm, n, mg)
-                sel = list(np.argsort(-scores))
-        finally:
-            del X_mm, y_mm
-            sdir.__exit__(None, None, None)
-    selected = [cols[j] for j in sel]
-    model = FeatureSelectorModel(method, cols, scores, selected,
-                                 {"task": task,
-                                  "variance_threshold": variance_threshold,
-                                  "max_iter": max_iter,
-                                  "n_estimators": n_estimators,
-                                  "seed": seed})
-    log_fit("feature_select", state_bytes=model.state_nbytes())
-    mg.check_state(model.state_nbytes(), name="feature_select.model")
-    return model
+
+def _register_feature_select():
+    """Register FeatureSelector with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(FeatureSelector.__name__, FeatureSelector)
+    except Exception:
+        pass
+
+
+_register_feature_select()
