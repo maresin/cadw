@@ -27,6 +27,9 @@ from cadw.core.spill import (
     spill_array_writer, spill_array_reader,
 )
 from cadw.ops.sort import external_sort, read_sorted
+from cadw.dataset import Dataset
+from cadw.ml._logging import log_fit
+from cadw.steps.base import Model
 
 
 _HEADER_BYTES = 128
@@ -49,7 +52,7 @@ class _KMAccumulator:
         # G2 guard: cap*40 <= state_limit_bytes by construction, but AST
         # gate requires explicit check_state before np.empty.
         mg.check_state(self.cap * 5 * 8, name="km.buf")
-        self.buf = np.empty((self.cap, 5), dtype=np.float64)
+        self.buf: Optional[np.ndarray] = np.empty((self.cap, 5), dtype=np.float64)
         self.n_buf = 0
         self.spill_path: Optional[Path] = None
         self.spill_writer = None
@@ -79,7 +82,7 @@ class _KMAccumulator:
         if self.median_survival is None and self.S <= 0.5:
             self.median_survival = float(t)
         if self.spill_writer is None:
-            if self.n_buf < self.cap:
+            if self.n_buf < self.cap and self.buf is not None:
                 self.buf[self.n_buf] = row
                 self.n_buf += 1
                 return
@@ -99,6 +102,7 @@ class _KMAccumulator:
         # cap=max(1024, state_limit//40)=6.5M at 500MB budget: n_unique
         # <= 6.5M never spilled, so path never executed in tests.
         self.spill_writer = self._spill_cm.__enter__()
+        assert self.spill_writer is not None and self.buf is not None
         chunk = 4096
         for i in range(0, self.n_buf, chunk):
             self.spill_writer.write_batch(
@@ -109,9 +113,9 @@ class _KMAccumulator:
         self._spilled = True
 
     def _write_one(self, row):
+        assert self.spill_writer is not None
         arr = np.asarray(row, dtype=np.float64).reshape(1, 5)
         self.spill_writer.write_batch(array_to_record_batch(arr))
-        self.n_spilled += 1
 
     def consume_sorted_batches(self, batches, time_col: str = "t",
                                event_col: str = "e") -> None:
@@ -160,6 +164,7 @@ class _KMAccumulator:
                 "n_unique": self.n_unique,
                 "median_survival": self.median_survival,
             }
+        assert self.buf is not None
         return {
             "times": self.buf[:self.n_buf, 0].copy(),
             "survival": self.buf[:self.n_buf, 1].copy(),
@@ -192,6 +197,13 @@ class KaplanMeierModel:
 
     def _iter_step_chunks(self):
         if self.spill_path is None:
+            assert (
+                self.times is not None
+                and self.survival is not None
+                and self.greenwood is not None
+                and self.n_at_risk is not None
+                and self.n_events is not None
+            )
             yield np.column_stack([
                 self.times, self.survival, self.greenwood,
                 self.n_at_risk, self.n_events]).astype(np.float64)
@@ -203,14 +215,15 @@ class KaplanMeierModel:
     def survival_at(self, t: float) -> float:
         last = 1.0
         if self.spill_path is None:
-            idx = np.searchsorted(self.times, t, side="right") - 1
+            assert self.times is not None and self.survival is not None
+            idx = int(np.searchsorted(self.times, t, side="right")) - 1
             if idx < 0:
                 return 1.0
             return float(self.survival[idx])
         for chunk in self._iter_step_chunks():
             if chunk.shape[0] == 0:
                 continue
-            mask = chunk[:, 0] <= t
+            mask = np.asarray(chunk[:, 0], dtype=np.float64) <= float(t)
             if not mask.any():
                 break
             last_idx = int(np.flatnonzero(mask)[-1])
@@ -223,7 +236,8 @@ class KaplanMeierModel:
 
     def survival_curve(self) -> Iterator[tuple[float, float]]:
         if self.spill_path is None:
-            for i in range(self.times.shape[0]):
+            assert self.times is not None and self.survival is not None
+            for i in range(len(self.times)):
                 yield float(self.times[i]), float(self.survival[i])
             return
         for chunk in self._iter_step_chunks():
@@ -340,3 +354,292 @@ def fit_kaplan_meier(
         median_survival=out["median_survival"],
         spill_path=out["spill_path"], spill_dir=sdir,
     )
+
+class KaplanMeier(Model):
+    """Out-of-core Kaplan-Meier product-limit survival step (Pattern A — inline).
+
+    - fit(df, target=None) -> self: runs external_sort on `time_col` and
+      streaming step accumulation on `event_col` (or `target` if `event_col` is
+      None), storing step arrays (`times_`, `survival_`, `greenwood_`,
+      `n_at_risk_`, `n_events_`) and `median_survival_`.
+    - predict(df) -> CadwDataFrame: streams batches and appends `{output_col}`
+      (float64 survival probability S(t) at each row's `time_col`) out-of-core.
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_kaplan_meier"
+
+    __slots__ = (
+        "_time_col",
+        "_event_col",
+        "_batch_size",
+        "_max_buf_rows",
+        "_sort_buffer_bytes",
+        "_merge_fan_in",
+        "_read_batch_size",
+        "_output_col",
+        "_times",
+        "_survival",
+        "_greenwood",
+        "_n_at_risk",
+        "_n_events",
+        "_n_total",
+        "_n_unique",
+        "_median_survival",
+    )
+
+    def __init__(
+        self,
+        time_col: str = "t",
+        event_col: Optional[str] = None,
+        *,
+        batch_size: Optional[int] = None,
+        max_buf_rows: int = 1024,
+        sort_buffer_bytes: int = 16_384,
+        merge_fan_in: int = 8,
+        read_batch_size: int = 1024,
+        output_col: str = "survival_prob",
+    ) -> None:
+        self._time_col = str(time_col)
+        self._event_col: Optional[str] = str(event_col) if event_col is not None else None
+        self._batch_size = batch_size
+        self._max_buf_rows = int(max_buf_rows)
+        self._sort_buffer_bytes = int(sort_buffer_bytes)
+        self._merge_fan_in = int(merge_fan_in)
+        self._read_batch_size = int(read_batch_size)
+        self._output_col = str(output_col)
+
+        self._times: Optional[np.ndarray] = None
+        self._survival: Optional[np.ndarray] = None
+        self._greenwood: Optional[np.ndarray] = None
+        self._n_at_risk: Optional[np.ndarray] = None
+        self._n_events: Optional[np.ndarray] = None
+        self._n_total: int = 0
+        self._n_unique: int = 0
+        self._median_survival: Optional[float] = None
+
+    @property
+    def times_(self) -> Optional[np.ndarray]:
+        return self._times
+
+    @property
+    def survival_(self) -> Optional[np.ndarray]:
+        return self._survival
+
+    @property
+    def greenwood_(self) -> Optional[np.ndarray]:
+        return self._greenwood
+
+    @property
+    def median_survival_(self) -> Optional[float]:
+        return self._median_survival
+
+    def _resolve_cols(self, df, target=None) -> tuple[str, str]:
+        ev_c = self._event_col if self._event_col is not None else target
+        if ev_c is None:
+            raise ValueError("KaplanMeier: event_col (or target) is required")
+        for c, label in ((self._time_col, "time_col"), (ev_c, "event_col")):
+            if c not in df._columns:
+                raise KeyError(f"KaplanMeier: {label} {c!r} not in {df._columns}")
+        return self._time_col, str(ev_c)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        t_col, e_col = self._resolve_cols(df, target=target)
+        self._event_col = e_col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        km = fit_kaplan_meier(
+            df,
+            time_col=t_col,
+            event_col=e_col,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+            max_buf_rows=self._max_buf_rows,
+            sort_buffer_bytes=self._sort_buffer_bytes,
+            merge_fan_in=self._merge_fan_in,
+            read_batch_size=self._read_batch_size,
+        )
+        try:
+            if km.spill_path is None and km.times is not None and km.survival is not None:
+                self._times = np.asarray(km.times, dtype=np.float64).copy()
+                self._survival = np.asarray(km.survival, dtype=np.float64).copy()
+                self._greenwood = (
+                    np.asarray(km.greenwood, dtype=np.float64).copy()
+                    if km.greenwood is not None
+                    else np.zeros_like(self._times)
+                )
+                self._n_at_risk = (
+                    np.asarray(km.n_at_risk, dtype=np.int64).copy()
+                    if km.n_at_risk is not None
+                    else np.zeros(len(self._times), dtype=np.int64)
+                )
+                self._n_events = (
+                    np.asarray(km.n_events, dtype=np.int64).copy()
+                    if km.n_events is not None
+                    else np.zeros(len(self._times), dtype=np.int64)
+                )
+            else:
+                chunks = list(km._iter_step_chunks())
+                mat = np.vstack(chunks) if chunks else np.empty((0, 5), dtype=np.float64)
+                self._times = mat[:, 0].astype(np.float64)
+                self._survival = mat[:, 1].astype(np.float64)
+                self._greenwood = mat[:, 2].astype(np.float64)
+                self._n_at_risk = mat[:, 3].astype(np.int64)
+                self._n_events = mat[:, 4].astype(np.int64)
+
+            self._n_total = int(km.n_total)
+            self._n_unique = int(km.n_unique)
+            self._median_survival = km.median_survival
+            self._fitted_ = True
+        finally:
+            km.cleanup()
+
+        try:
+            log_fit("kaplan_meier", state_bytes=self.state_bytes())
+        except Exception:
+            pass
+        return self
+
+    def survival_at(self, t: float) -> float:
+        self._ensure_ready_for("survival_at")
+        assert self._times is not None and self._survival is not None
+        idx = int(np.searchsorted(self._times, float(t), side="right")) - 1
+        if idx < 0:
+            return 1.0
+        return float(self._survival.take(idx))
+
+    def survival_curve(self) -> Iterator[tuple[float, float]]:
+        self._ensure_ready_for("survival_curve")
+        assert self._times is not None and self._survival is not None
+        for i in range(int(self._times.shape[0])):
+            yield float(self._times.take(i)), float(self._survival.take(i))
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._times is not None and self._survival is not None
+        self._ensure_input_columns([self._time_col], df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.float64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        t_col = self._time_col
+        times = self._times
+        survival = self._survival
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="kaplan_meier.predict", extra_factor=2.0)
+                t_arr = (
+                    b.column(t_col)
+                    .cast(pa.float64(), safe=False)
+                    .to_numpy(zero_copy_only=False)
+                )
+                idx = np.searchsorted(times, t_arr, side="right") - 1
+                valid = idx >= 0
+                safe_idx = np.where(valid, idx, 0)
+                probs = np.where(valid, survival[safe_idx], 1.0).astype(np.float64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(probs, type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        try:
+            return int(estimate_card_state_bytes("fit_kaplan_meier", dc))
+        except KeyError:
+            return int(max(1, self._n_unique) * 5 * 8 + _HEADER_BYTES)
+
+    def state_bytes(self) -> int:
+        if not self._fitted_ or self._times is None or self._survival is None:
+            return 0
+        total = int(self._times.nbytes + self._survival.nbytes)
+        if self._greenwood is not None:
+            total += int(self._greenwood.nbytes)
+        if self._n_at_risk is not None:
+            total += int(self._n_at_risk.nbytes)
+        if self._n_events is not None:
+            total += int(self._n_events.nbytes)
+        return int(total + _HEADER_BYTES)
+
+    def to_dict(self) -> dict:
+        return {
+            "time_col": self._time_col,
+            "event_col": self._event_col,
+            "batch_size": self._batch_size,
+            "max_buf_rows": self._max_buf_rows,
+            "sort_buffer_bytes": self._sort_buffer_bytes,
+            "merge_fan_in": self._merge_fan_in,
+            "read_batch_size": self._read_batch_size,
+            "output_col": self._output_col,
+            "n_total": self._n_total,
+            "n_unique": self._n_unique,
+            "median_survival": self._median_survival,
+            "times": self._times.tolist() if self._times is not None else None,
+            "survival": self._survival.tolist() if self._survival is not None else None,
+            "greenwood": self._greenwood.tolist() if self._greenwood is not None else None,
+            "n_at_risk": self._n_at_risk.tolist() if self._n_at_risk is not None else None,
+            "n_events": self._n_events.tolist() if self._n_events is not None else None,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "KaplanMeier":
+        obj = cls(
+            time_col=d.get("time_col", "t"),
+            event_col=d.get("event_col"),
+            batch_size=d.get("batch_size"),
+            max_buf_rows=d.get("max_buf_rows", 1024),
+            sort_buffer_bytes=d.get("sort_buffer_bytes", 16_384),
+            merge_fan_in=d.get("merge_fan_in", 8),
+            read_batch_size=d.get("read_batch_size", 1024),
+            output_col=d.get("output_col", "survival_prob"),
+        )
+        if d.get("fitted") and d.get("times") is not None and d.get("survival") is not None:
+            obj._times = np.asarray(d["times"], dtype=np.float64)
+            obj._survival = np.asarray(d["survival"], dtype=np.float64)
+            obj._greenwood = np.asarray(
+                d.get("greenwood", np.zeros_like(obj._times)), dtype=np.float64
+            )
+            obj._n_at_risk = np.asarray(
+                d.get("n_at_risk", np.zeros(len(obj._times), dtype=np.int64)),
+                dtype=np.int64,
+            )
+            obj._n_events = np.asarray(
+                d.get("n_events", np.zeros(len(obj._times), dtype=np.int64)),
+                dtype=np.int64,
+            )
+            obj._n_total = int(d.get("n_total", 0))
+            obj._n_unique = int(d.get("n_unique", len(obj._times)))
+            obj._median_survival = d.get("median_survival")
+            obj._fitted_ = True
+        return obj
+
+
+def _register_kaplan_meier():
+    """Register KaplanMeier with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(KaplanMeier.__name__, KaplanMeier)
+    except Exception:
+        pass
+
+
+_register_kaplan_meier()
