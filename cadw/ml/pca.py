@@ -22,7 +22,7 @@ from cadw.steps.base import Transformer
 from cadw.ml._common import _column_to_f64, _stack_numeric
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Optional, Sequence
+from typing import TYPE_CHECKING, Optional, Sequence, overload
 
 import numpy as np
 import pyarrow as pa
@@ -33,9 +33,6 @@ from cadw.ops.reduce import CovarianceMeanOp
 
 if TYPE_CHECKING:  # v0.9.9 (B2): forward-annotation only
     from cadw.dataframe import CadwDataFrame
-
-
-
 
 
 
@@ -122,6 +119,12 @@ class PCA:
                 f"expected {self.n_features_in_}"
             )
 
+    @overload
+    def transform(self, X: np.ndarray) -> np.ndarray: ...
+
+    @overload
+    def transform(self, X: "CadwDataFrame") -> "CadwDataFrame": ...
+
     def transform(self, X):
         """Project X to principal component space.
 
@@ -147,6 +150,7 @@ class PCA:
                 raise KeyError(f"transform: column {c!r} not in df")
 
         orig_schema = X._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in X._columns]
         for i in range(self.n_components_):
             out_fields.append(pa.field(f"pc{i}", pa.float64(), nullable=True))
@@ -157,8 +161,7 @@ class PCA:
         def _iter_transform():
             for b in X._iter_filtered_batches():
                 Xm = _stack_numeric(b, self.feature_names_)
-                n = Xm.shape[0]
-                # NaN row → all-NaN PCs (converted to Arrow null below)
+                n = len(Xm)
                 proj = np.full((n, self.n_components_), np.nan, dtype=np.float64)
                 mask = ~np.isnan(Xm).any(axis=1)
                 if mask.any():
@@ -167,10 +170,10 @@ class PCA:
                 arrays = [b.column(c) for c in X._columns]
                 for i in range(self.n_components_):
                     col_np = proj[:, i]
-                    null_mask = np.isnan(col_np)
+                    null_mask = np.asarray(np.isnan(col_np), dtype=np.bool_)
                     arr = pa.array(
                         col_np, type=pa.float64(),
-                        mask=null_mask if null_mask.any() else None,
+                        mask=null_mask if bool(null_mask.any()) else None,
                     )
                     arrays.append(arr)
                 yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
@@ -220,8 +223,7 @@ class PCA:
                 raise KeyError(f"inverse_transform: column {c!r} not in df")
 
         orig_schema = Z._dataset.schema
-        # v0.7.2-fix: replace feature columns (avoid duplicates if Z already
-        # has x0..xd from a preceding transform).
+        assert orig_schema is not None
         existing_features = set(self.feature_names_) & set(Z._columns)
         passthrough_cols = [
             c for c in Z._columns if c not in existing_features
@@ -238,7 +240,7 @@ class PCA:
                 Zm = np.column_stack(
                     [_column_to_f64(b.column(c)) for c in pc_cols]
                 )
-                n = Zm.shape[0]
+                n = len(Zm)
                 recon = np.full((n, self.n_features_in_), np.nan,
                                 dtype=np.float64)
                 mask = ~np.isnan(Zm).any(axis=1)
@@ -247,10 +249,10 @@ class PCA:
                 arrays = [b.column(c) for c in passthrough_cols]
                 for i in range(self.n_features_in_):
                     col_np = recon[:, i]
-                    null_mask = np.isnan(col_np)
+                    null_mask = np.asarray(np.isnan(col_np), dtype=np.bool_)
                     arr = pa.array(
                         col_np, type=pa.float64(),
-                        mask=null_mask if null_mask.any() else None,
+                        mask=null_mask if bool(null_mask.any()) else None,
                     )
                     arrays.append(arr)
                 yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
@@ -293,14 +295,10 @@ def _fit_pca_randomized(df, X_cols, k, mg, n_oversamples, random_state):
     # n_samples for sample-variance conversion.
     # v0.9.138 (DEC-023 pattern): auto-derive batch_size if None.
     # CovarianceMeanOp state = cov(d,d) + mean(d) = d*d*8 + d*8.
-    if batch_size is None:
-        from cadw.ml._memory_estimate import derive_batch_size as _dbs
-        _probe_op = CovarianceMeanOp(X_cols)
-        batch_size = _dbs(_probe_op, df, mg, None)
-
     n_samples = 0
-    for b in df._iter_filtered_batches(batch_size=batch_size):
+    for b in df._iter_filtered_batches(batch_size=1000):
         n_samples += b.num_rows
+
     if n_samples < 2:
         raise ValueError(
             f"fit_pca: need at least 2 valid rows; got {n_samples}")
@@ -368,6 +366,7 @@ def fit_pca(
             raise KeyError(f"fit_pca: column {c!r} not in df")
 
     schema = df._dataset.schema
+    assert schema is not None
     for c in X_cols:
         t = schema.field(c).type
         if not (pa.types.is_integer(t) or pa.types.is_floating(t)):
@@ -404,12 +403,15 @@ def fit_pca(
             method = "exact"
         else:
             est_closed = 3 * d * d * 8
-            if hasattr(mg, "available_bytes") and callable(mg.available_bytes):
+            avail_fn = getattr(mg, "available_bytes", None)
+            if callable(avail_fn):
                 try:
-                    avail = mg.available_bytes()
-                    method = ("randomized"
-                              if est_closed > int(avail * 0.5)
-                              else "exact")
+                    avail = int(avail_fn())  # type: ignore[arg-type]
+                    method = (
+                        "randomized"
+                        if est_closed > int(avail * 0.5)
+                        else "exact"
+                    )
                 except Exception:
                     method = "exact"
             else:
@@ -425,6 +427,8 @@ def fit_pca(
     # v0.8.0: CovarianceMeanOp returns cov + mean + n in one pass.
     # 2× I/O reduction vs v0.7.2 (which re-scanned for mean).
     op = CovarianceMeanOp(X_cols)
+    if mg is None:
+        mg = MemoryGuard(max_memory_mb=64)
     res = reduce(df._iter_filtered_batches(batch_size=batch_size),
                  op, mg, log=False)
 
@@ -483,7 +487,11 @@ def fit_pca(
 
 
 class PCAProjector(Transformer):
-    """Barrier PCA transformer step (standalone + Pipeline)."""
+    """Barrier PCA transformer step (standalone + Pipeline).
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_pca` and `PCA` for Pipeline and standalone Step usage.
+    """
     is_barrier = True
     cadw_function = "fit_pca"
 
@@ -495,10 +503,14 @@ class PCAProjector(Transformer):
         self._n_components = int(n_components)
         self._batch_size = batch_size
         self._output_prefix = str(output_prefix)
-        self._model = None
-        self._feature_names_ = None
+        self._model: Optional[PCA] = None
+        self._feature_names_: Optional[list[str]] = None
 
-    def _resolve_feature_names(self, names, target=None):
+    @property
+    def model_(self) -> Optional[PCA]:
+        return self._model
+
+    def _resolve_feature_names(self, names, target=None) -> list[str]:
         # target unused (PCA is unsupervised), kept for API parity
         spec = self._X_cols
         if spec is None:
@@ -506,7 +518,7 @@ class PCAProjector(Transformer):
         if isinstance(spec, str):
             import fnmatch
             return [c for c in names if fnmatch.fnmatchcase(c, spec)]
-        out = []
+        out: list[str] = []
         for s in spec:
             if isinstance(s, int):
                 out.append(names[s])
@@ -516,66 +528,109 @@ class PCAProjector(Transformer):
                 out.append(s)
         return out
 
-    def _resolve_features(self, names):
+    def _resolve_features(self, names) -> list[str]:
         return self._resolve_feature_names(names)
 
-    def output_schema(self, input_schema):
-        drop = set(self._feature_names_ or
-                   self._resolve_features(list(input_schema.names)))
+    def output_schema(self, input_schema: pa.Schema) -> pa.Schema:
+        drop = set(
+            self._feature_names_
+            or self._resolve_features(list(input_schema.names))
+        )
         fields = [f for f in input_schema if f.name not in drop]
         for i in range(self._n_components):
-            fields.append(pa.field(f"{self._output_prefix}{i}",
-                                   pa.float64(), nullable=True))
+            fields.append(
+                pa.field(f"{self._output_prefix}{i}", pa.float64(), nullable=True)
+            )
         return pa.schema(fields)
 
-    def _formula_extras(self):
-        d = (len(self._feature_names_) if self._feature_names_
-             else (len(self._X_cols) if isinstance(self._X_cols, list) else 1))
-        return {"d": d,
-                "k": int(self._n_components),
-                "n_components": int(self._n_components)}
+    def _formula_extras(self) -> dict:
+        d = (
+            len(self._feature_names_)
+            if self._feature_names_
+            else (len(self._X_cols) if isinstance(self._X_cols, list) else 1)
+        )
+        return {
+            "d": d,
+            "k": int(self._n_components),
+            "n_components": int(self._n_components),
+        }
 
-    def fit(self, df, target=None):
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
         self._feature_names_ = self._resolve_features(list(df._columns))
         _params = self._plan_batch(df)
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
         self._model = fit_pca(
-            df, self._feature_names_, n_components=self._n_components,
-            memory_guard=df._memory_guard,
-            batch_size=self._batch_size)
+            df,
+            self._feature_names_,
+            n_components=self._n_components,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
         self._fitted_ = True
         return self
 
-    def transform(self, df):
+    def transform_numpy(self, X: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("transform_numpy")
+        assert self._model is not None
+        return np.asarray(self._model.transform(X), dtype=np.float64)
+
+    def inverse_transform_numpy(self, Z: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("inverse_transform_numpy")
+        assert self._model is not None
+        return np.asarray(self._model.inverse_transform(Z), dtype=np.float64)
+
+    def transform(self, df: "CadwDataFrame") -> "CadwDataFrame":
         self._ensure_ready_for("transform")
+        assert self._model is not None and self._feature_names_ is not None
         self._ensure_input_columns(self._feature_names_, df._columns)
-        return self._model.transform(df)
+        out = self._model.transform(df)
+        if self._output_prefix != "pc":
+            renames = {
+                f"pc{i}": f"{self._output_prefix}{i}"
+                for i in range(self._n_components)
+            }
+            out = out.rename(renames)
+        return out
 
-    def estimate_state_bytes(self, dc):
+    def estimate_state_bytes(self, dc) -> int:
         from cadw.core.yaml_formula_model import estimate_card_state_bytes
-        d = len(self._X_cols)
-        k = self._n_components
-        return estimate_card_state_bytes("fit_pca", dc, d_override=d, k=k, k_est=k)
 
-    def state_bytes(self):
+        if self._feature_names_ is not None:
+            d = len(self._feature_names_)
+        elif isinstance(self._X_cols, list):
+            d = len(self._X_cols)
+        else:
+            d = max(1, len(dc.schema))
+        k = self._n_components
+        return int(
+            estimate_card_state_bytes("fit_pca", dc, d_override=d, k=k, k_est=k)
+        )
+
+    def state_bytes(self) -> int:
         if self._model is None:
             return 0
-        if hasattr(self._model, "state_nbytes"):
-            return self._model.state_nbytes()
-        return 0
+        return int(self._model.state_nbytes())
 
-    def to_dict(self):
-        out = {"X_cols": self._X_cols,
-               "n_components": self._n_components,
-               "output_prefix": self._output_prefix,
-               "feature_names_": self._feature_names_}
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "n_components": self._n_components,
+            "batch_size": self._batch_size,
+            "output_prefix": self._output_prefix,
+            "feature_names_": self._feature_names_,
+        }
         if self._model is not None:
             out["state"] = self._model.to_dict()
         return out
 
     @classmethod
-    def from_dict(cls, d):
-        step = cls(d.get("X_cols"), d.get("n_components"),
-                   output_prefix=d.get("output_prefix", "pc"))
+    def from_dict(cls, d: dict) -> "PCAProjector":
+        step = cls(
+            d.get("X_cols"),
+            d.get("n_components"),
+            batch_size=d.get("batch_size"),
+            output_prefix=d.get("output_prefix", "pc"),
+        )
         step._feature_names_ = d.get("feature_names_")
         if "state" in d:
             step._model = PCA.from_dict(d["state"])
@@ -583,3 +638,19 @@ class PCAProjector(Transformer):
                 step._feature_names_ = list(step._model.feature_names_)
             step._fitted_ = True
         return step
+
+
+def _register_pca():
+    """Register PCAProjector with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(PCAProjector.__name__, PCAProjector)
+    except Exception:
+        pass
+
+
+_register_pca()
+
