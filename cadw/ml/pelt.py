@@ -22,7 +22,9 @@ import pyarrow as pa
 
 from cadw.core.approximation import ApproximationInfo, ApproximationMixin
 from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
+from cadw.steps.base import Model
 
 
 def pelt(y, penalty, min_size=2, max_window=None):
@@ -369,7 +371,9 @@ class PELTModel(ApproximationMixin):
         series W_eff + numpy fallback (bounded_by_domain); streaming
         multi-series deferred v0.9.181+.
         """
-        mg = memory_guard or df._memory_guard
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        if mg is None:
+            mg = MemoryGuard(max_memory_mb=64)
         self._clear_approximation()
 
         pen = self.params_["penalty"]
@@ -461,7 +465,9 @@ def fit_pelt(df, value_col, *, id_col=None, penalty=10.0, min_size=2,
             f"fit_pelt: max_window={max_window} must be >= 2*min_size={2*min_size}"
         )
 
-    mg = memory_guard or df._memory_guard
+    mg = memory_guard or getattr(df, "_memory_guard", None)
+    if mg is None:
+        mg = MemoryGuard(max_memory_mb=64)
 
     # Insufficient check: can't even fit minimum window
     W_max = mg.get_window_size(unit_bytes=16, target_fraction=0.25)
@@ -508,3 +514,236 @@ def fit_pelt(df, value_col, *, id_col=None, penalty=10.0, min_size=2,
     log_fit("pelt", state_bytes=m.state_nbytes())
     mg.check_state(m.state_nbytes(), name="pelt.model")
     return m
+
+class PELT(Model):
+    """Exact & windowed PELT change-point detection step (Killick et al., JASA 2012; Pattern A — inline).
+
+    - fit(df, target=None) -> self: validates value/id columns and MemoryGuard
+      window budget (`W_max >= 2 * min_size`), binding `(penalty, min_size,
+      max_window, strict)` (`O(1)` / `O(W_eff)` bounded state).
+    - predict(df) -> CadwDataFrame: streams batches out-of-core (via ring-buffer
+      DP + disk backtrack when `id_col=None`) and appends binary change-point
+      indicators `{output_col}` (`int64`, default `"is_changepoint"`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_pelt"
+
+    __slots__ = (
+        "_value_col",
+        "_id_col",
+        "_penalty",
+        "_min_size",
+        "_max_window",
+        "_strict",
+        "_batch_size",
+        "_output_col",
+    )
+
+    def __init__(
+        self,
+        value_col: Optional[str] = None,
+        *,
+        id_col: Optional[str] = None,
+        penalty: float = 10.0,
+        min_size: int = 2,
+        max_window: str | int | None = "auto",
+        strict: bool = False,
+        batch_size: Optional[int] = None,
+        output_col: str = "is_changepoint",
+    ) -> None:
+        if float(penalty) <= 0.0:
+            raise ValueError(f"PELT: penalty must be > 0, got {penalty}")
+        if int(min_size) < 1:
+            raise ValueError(f"PELT: min_size must be >= 1, got {min_size}")
+        if not (
+            max_window == "auto"
+            or max_window is None
+            or isinstance(max_window, int)
+        ):
+            raise ValueError(
+                f"PELT: max_window must be 'auto'|int|None, got {type(max_window).__name__}"
+            )
+        if isinstance(max_window, int) and max_window < 2 * int(min_size):
+            raise ValueError(
+                f"PELT: max_window={max_window} must be >= 2*min_size={2 * int(min_size)}"
+            )
+
+        self._value_col: Optional[str] = str(value_col) if value_col is not None else None
+        self._id_col: Optional[str] = str(id_col) if id_col is not None else None
+        self._penalty = float(penalty)
+        self._min_size = int(min_size)
+        self._max_window: str | int | None = max_window
+        self._strict = bool(strict)
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+
+    def _resolve_col(self, df, target=None) -> str:
+        col = self._value_col if self._value_col is not None else target
+        if col is None:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            for c in df._columns:
+                if self._id_col is not None and c == self._id_col:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    col = c
+                    break
+        if col is None:
+            raise ValueError("PELT: value_col (or target) is required")
+        return str(col)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_col(df, target=target)
+        self._value_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        fit_pelt(
+            df,
+            col,
+            id_col=self._id_col,
+            penalty=self._penalty,
+            min_size=self._min_size,
+            max_window=self._max_window,
+            strict=self._strict,
+            memory_guard=mg,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict_numpy(self, series: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        arr = np.asarray(series, dtype=np.float64).ravel()
+        mw = self._max_window if isinstance(self._max_window, int) else None
+        cps = pelt(arr, self._penalty, min_size=self._min_size, max_window=mw)
+        out = np.zeros(len(arr), dtype=np.int64)
+        for cp_idx in cps:
+            if 0 <= cp_idx < len(arr):
+                out[cp_idx] = 1
+        return out
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._value_col is not None
+        req_cols = [self._value_col] + ([self._id_col] if self._id_col is not None else [])
+        self._ensure_input_columns(req_cols, df._columns, operation="predict")
+
+        mg = getattr(df, "_memory_guard", None)
+        if mg is None:
+            mg = MemoryGuard(max_memory_mb=64)
+
+        detector = PELTModel(
+            self._value_col,
+            self._id_col,
+            {
+                "penalty": self._penalty,
+                "min_size": self._min_size,
+                "max_window": self._max_window,
+                "strict": self._strict,
+            },
+        )
+        cp_map = detector.detect(df, memory_guard=mg)
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        id_col = self._id_col
+        bsz = self._batch_size
+
+        def _iter_pred():
+            if id_col is None:
+                cp_set = set(cp_map.get(0, []))
+                offset = 0
+                for b in df._iter_filtered_batches(batch_size=bsz):
+                    nb = int(b.num_rows)
+                    flags = np.zeros(nb, dtype=np.int64)
+                    for idx_local in range(nb):
+                        if (offset + idx_local) in cp_set:
+                            flags[idx_local] = 1
+                    offset += nb
+                    arrays = [b.column(c) for c in df._columns]
+                    arrays.append(pa.array(flags, type=pa.int64()))
+                    yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+            else:
+                cp_sets = {sid: set(cps) for sid, cps in cp_map.items()}
+                sid_offsets: dict = {}
+                for b in df._iter_filtered_batches(batch_size=bsz):
+                    nb = int(b.num_rows)
+                    sids = b.column(id_col).to_pylist()
+                    flags = np.zeros(nb, dtype=np.int64)
+                    for idx_local, sid in enumerate(sids):
+                        pos = sid_offsets.get(sid, 0)
+                        if pos in cp_sets.get(sid, ()):
+                            flags[idx_local] = 1
+                        sid_offsets[sid] = pos + 1
+                    arrays = [b.column(c) for c in df._columns]
+                    arrays.append(pa.array(flags, type=pa.int64()))
+                    yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        try:
+            return int(estimate_card_state_bytes("fit_pelt", dc))
+        except KeyError:
+            return 256
+
+    def state_bytes(self) -> int:
+        return 256 if self._fitted_ else 0
+
+    def to_dict(self) -> dict:
+        return {
+            "value_col": self._value_col,
+            "id_col": self._id_col,
+            "penalty": self._penalty,
+            "min_size": self._min_size,
+            "max_window": self._max_window,
+            "strict": self._strict,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "PELT":
+        obj = cls(
+            value_col=d.get("value_col"),
+            id_col=d.get("id_col"),
+            penalty=d.get("penalty", 10.0),
+            min_size=d.get("min_size", 2),
+            max_window=d.get("max_window", "auto"),
+            strict=d.get("strict", False),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "is_changepoint"),
+        )
+        if d.get("fitted"):
+            obj._fitted_ = True
+        return obj
+
+
+def _register_pelt():
+    """Register PELT with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(PELT.__name__, PELT)
+    except Exception:
+        pass
+
+
+_register_pelt()
