@@ -37,7 +37,7 @@ OOC (Pattern #3 intrinsic — iterative dense):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
@@ -45,7 +45,9 @@ import pyarrow as pa
 from cadw.core.memory_guard import (
     MemoryGuard, MemoryLimitExceeded)
 from cadw.core.warnings import SlowOperationWarning
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
+from cadw.steps.base import Model
 
 
 _MAX_RC_INTRINSIC = 100_000_000  # 1e8; A + R = 1.6 GB f64
@@ -338,3 +340,327 @@ def fit_plaid_model(
         pass
 
     return result
+
+class Plaid(Model):
+    """Plaid biclustering step (Lazzeroni & Owen 2002, deterministic ALS; Pattern A — inline).
+
+    - fit(df, target=None) -> self: fits additive Plaid layers `theta_ijl = mu_l + alpha_il + beta_jl`
+      via deterministic alternating least squares (`layers_`, `residual_norm_`).
+    - predict(df) -> CadwDataFrame: streams batches out-of-core, computes layer activation
+      scores `{layer_prefix}_{0..L-1}` (`float64`) and dominant bicluster assignment
+      `{output_col}` (`int64`, `-1` when no layer exceeds threshold).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_plaid_model"
+
+    __slots__ = (
+        "_X_cols",
+        "_max_layers",
+        "_min_rows",
+        "_min_cols",
+        "_threshold",
+        "_max_als_iters",
+        "_tol",
+        "_batch_size",
+        "_output_col",
+        "_layer_prefix",
+        "_layers",
+        "_A_shape",
+        "_residual_norm",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        *,
+        max_layers: int = 10,
+        min_rows: int = 2,
+        min_cols: int = 2,
+        threshold: float = 0.5,
+        max_als_iters: int = 10,
+        tol: float = 1e-4,
+        batch_size: Optional[int] = None,
+        output_col: str = "bicluster",
+        layer_prefix: str = "plaid_layer",
+    ) -> None:
+        if int(max_layers) < 1:
+            raise ValueError(f"Plaid: max_layers must be >= 1; got {max_layers}")
+        if int(min_rows) < 1 or int(min_cols) < 1:
+            raise ValueError(
+                f"Plaid: min_rows/min_cols must be >= 1; got ({min_rows}, {min_cols})"
+            )
+        if int(max_als_iters) < 1:
+            raise ValueError(
+                f"Plaid: max_als_iters must be >= 1; got {max_als_iters}"
+            )
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._max_layers = int(max_layers)
+        self._min_rows = int(min_rows)
+        self._min_cols = int(min_cols)
+        self._threshold = float(threshold)
+        self._max_als_iters = int(max_als_iters)
+        self._tol = float(tol)
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+        self._layer_prefix = str(layer_prefix)
+
+        self._layers: list[PlaidLayer] = []
+        self._A_shape: tuple[int, int] = (0, 0)
+        self._residual_norm: float = 0.0
+
+    @property
+    def layers_(self) -> list[PlaidLayer]:
+        return list(self._layers)
+
+    @property
+    def n_layers_(self) -> int:
+        return len(self._layers)
+
+    @property
+    def residual_norm_(self) -> float:
+        return self._residual_norm
+
+    def _resolve_cols(self, df, target=None) -> list[str]:
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            cols = []
+            for c in df._columns:
+                if target is not None and c == target:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("Plaid: X_cols is empty")
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        res = fit_plaid_model(
+            df,
+            cols,
+            max_layers=self._max_layers,
+            min_rows=self._min_rows,
+            min_cols=self._min_cols,
+            threshold=self._threshold,
+            max_als_iters=self._max_als_iters,
+            tol=self._tol,
+            batch_size=self._batch_size,
+            memory_guard=mg,
+        )
+        self._layers = [
+            PlaidLayer(
+                rows_=tuple(layer.rows_),
+                cols_=tuple(layer.cols_),
+                mu_=float(layer.mu_),
+                alpha_=np.asarray(layer.alpha_, dtype=np.float64).copy()
+                if layer.alpha_ is not None
+                else None,
+                beta_=np.asarray(layer.beta_, dtype=np.float64).copy()
+                if layer.beta_ is not None
+                else None,
+            )
+            for layer in res.layers_
+        ]
+        self._A_shape = (int(res.A_shape.item(0)) if isinstance(res.A_shape, np.ndarray) else int(res.A_shape[0]),
+                         int(res.A_shape.item(1)) if isinstance(res.A_shape, np.ndarray) else int(res.A_shape[1]))
+        self._residual_norm = float(res.residual_norm_)
+        self._fitted_ = True
+        return self
+
+    def _layer_scores_np(self, X: np.ndarray) -> np.ndarray:
+        n = len(X)
+        L = len(self._layers)
+        if L == 0:
+            return np.zeros((n, 1), dtype=np.float64)
+        scores = np.zeros((n, L), dtype=np.float64)
+        for idx_l, layer in enumerate(self._layers):
+            col_idx = np.asarray(layer.cols_, dtype=np.int64)
+            if col_idx.size == 0:
+                continue
+            sub = X[:, col_idx]
+            if layer.beta_ is not None and len(layer.beta_) == col_idx.size:
+                prof = float(layer.mu_) + np.asarray(layer.beta_, dtype=np.float64)
+                denom = float(np.linalg.norm(prof))
+                if denom > 1e-12:
+                    scores[:, idx_l] = (sub @ prof) / denom
+                else:
+                    scores[:, idx_l] = sub.mean(axis=1)
+            else:
+                scores[:, idx_l] = sub.mean(axis=1)
+        return scores
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        if len(self._layers) == 0:
+            return np.full(len(arr), -1, dtype=np.int64)
+        sc = self._layer_scores_np(arr)
+        best_idx = np.argmax(sc, axis=1).astype(np.int64)
+        best_val = np.max(sc, axis=1)
+        return np.where(best_val >= self._threshold, best_idx, -1).astype(np.int64)
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._X_cols is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+
+        L = len(self._layers)
+        n_score_cols = max(1, L)
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
+        for j in range(n_score_cols):
+            out_fields.append(
+                pa.field(f"{self._layer_prefix}_{j}", pa.float64(), nullable=True)
+            )
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        thr = self._threshold
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="plaid.predict", extra_factor=2.0)
+                X_b = _batch_to_X(b, cols)
+                sc_b = self._layer_scores_np(X_b)
+                if L == 0:
+                    lab_b = np.full(len(X_b), -1, dtype=np.int64)
+                else:
+                    best_idx = np.argmax(sc_b, axis=1).astype(np.int64)
+                    best_val = np.max(sc_b, axis=1)
+                    lab_b = np.where(best_val >= thr, best_idx, -1).astype(np.int64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(lab_b, type=pa.int64()))
+                for j in range(n_score_cols):
+                    arrays.append(pa.array(sc_b[:, j], type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema))
+        try:
+            return int(
+                estimate_card_state_bytes("fit_plaid_model", dc, d_override=d)
+            )
+        except KeyError:
+            return int(2 * max(1, dc.n_rows) * d * 8 + 256)
+
+    def state_bytes(self) -> int:
+        if not self._fitted_:
+            return 0
+        sz = 256
+        for layer in self._layers:
+            sz += layer.nbytes()
+        return int(sz)
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "max_layers": self._max_layers,
+            "min_rows": self._min_rows,
+            "min_cols": self._min_cols,
+            "threshold": self._threshold,
+            "max_als_iters": self._max_als_iters,
+            "tol": self._tol,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+            "layer_prefix": self._layer_prefix,
+            "A_shape": list(self._A_shape),
+            "residual_norm": float(self._residual_norm),
+            "layers": [
+                {
+                    "rows": [int(r) for r in layer.rows_],
+                    "cols": [int(c) for c in layer.cols_],
+                    "mu": float(layer.mu_),
+                    "alpha": layer.alpha_.tolist() if layer.alpha_ is not None else None,
+                    "beta": layer.beta_.tolist() if layer.beta_ is not None else None,
+                }
+                for layer in self._layers
+            ],
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Plaid":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            max_layers=d.get("max_layers", 10),
+            min_rows=d.get("min_rows", 2),
+            min_cols=d.get("min_cols", 2),
+            threshold=d.get("threshold", 0.5),
+            max_als_iters=d.get("max_als_iters", 10),
+            tol=d.get("tol", 1e-4),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "bicluster"),
+            layer_prefix=d.get("layer_prefix", "plaid_layer"),
+        )
+        if d.get("fitted"):
+            layers: list[PlaidLayer] = []
+            for ld in d.get("layers", []):
+                layers.append(
+                    PlaidLayer(
+                        rows_=tuple(int(r) for r in ld.get("rows", [])),
+                        cols_=tuple(int(c) for c in ld.get("cols", [])),
+                        mu_=float(ld.get("mu", 0.0)),
+                        alpha_=(
+                            np.asarray(ld["alpha"], dtype=np.float64)
+                            if ld.get("alpha") is not None
+                            else None
+                        ),
+                        beta_=(
+                            np.asarray(ld["beta"], dtype=np.float64)
+                            if ld.get("beta") is not None
+                            else None
+                        ),
+                    )
+                )
+            obj._layers = layers
+            ash = d.get("A_shape", [0, 0])
+            obj._A_shape = (int(ash[0]), int(ash[1])) if len(ash) == 2 else (0, 0)
+            obj._residual_norm = float(d.get("residual_norm", 0.0))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_plaid():
+    """Register Plaid with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(Plaid.__name__, Plaid)
+    except Exception:
+        pass
+
+
+_register_plaid()
