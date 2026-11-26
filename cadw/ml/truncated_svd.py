@@ -17,17 +17,18 @@ State O(model) = O(d·k + k). bounded_by_domain {d: 1e4} (from svd_topk).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
 
+from cadw.core.memory_guard import MemoryGuard
 from cadw.core.spill import SpillArray
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
-from cadw.ops.linalg import svd_topk
-
-
 from cadw.ops.batch import batch_to_float64_matrix as _batch_to_X
+from cadw.ops.linalg import svd_topk
+from cadw.steps.base import StatefulTransformer
 
 
 @dataclass
@@ -57,9 +58,12 @@ class TruncatedSVDResult:
             return 0
         sz = 256
         sz += int(self.components_.nbytes)
-        sz += int(self.singular_values_.nbytes)
-        sz += int(self.explained_variance_.nbytes)
-        sz += int(self.explained_variance_ratio_.nbytes)
+        if self.singular_values_ is not None:
+            sz += int(self.singular_values_.nbytes)
+        if self.explained_variance_ is not None:
+            sz += int(self.explained_variance_.nbytes)
+        if self.explained_variance_ratio_ is not None:
+            sz += int(self.explained_variance_ratio_.nbytes)
         return int(sz)
 
     def release_train_state(self) -> None:
@@ -91,7 +95,7 @@ class TruncatedSVDResult:
             raise ValueError("TruncatedSVDResult.transform: df is empty")
 
         mg = memory_guard or getattr(df, "_memory_guard", None)
-        d = self.components_.shape[1]
+        d = len(X_cols)
         if batch_size is None:
             try:
                 avail = mg.available_bytes() if mg is not None else (8 << 20)
@@ -115,33 +119,26 @@ class TruncatedSVDResult:
             if mg is not None and hasattr(mg, "check_batch"):
                 mg.check_batch(b, name="truncated_svd.Q", extra_factor=3.0)
             X_b = _batch_to_X(b, X_cols)
-            if X_b.shape[0] == 0:
+            if len(X_b) == 0:
                 continue
             Z_b = X_b @ Xt.T  # (b, k)
             buf.write_array(Z_b)
         result = buf.finalize()
 
-        # Wrap as CadwDataFrame via Dataset.from_batches from result iterator
-        from cadw.dataset.dataset import Dataset
+        from cadw.dataset.dataset import Dataset as _InternalDataset
         from cadw import CadwDataFrame
         schema = pa.schema([pa.field(f"svd_{i}", pa.float64())
                             for i in range(k)])
 
-        # If result is already in-memory ndarray, wrap directly.
-        # If spilled (AutoArrayResult iterable), re-stream via Dataset.
-        if hasattr(result, "to_numpy"):
-            try:
-                Z = result.to_numpy()
-                cols = {f"svd_{i}": pa.array(Z[:, i], type=pa.float64())
-                        for i in range(k)}
-                return CadwDataFrame.from_table(
-                    pa.table(cols), memory_guard=mg,
-                    spill_dir=getattr(df, "_spill_dir", None))
-            except Exception:
-                pass  # spilled — fall through
+        if isinstance(result, np.ndarray):
+            cols = {f"svd_{i}": pa.array(result[:, i], type=pa.float64())
+                    for i in range(k)}
+            return CadwDataFrame.from_table(
+                pa.table(cols), memory_guard=mg,
+                spill_dir=getattr(df, "_spill_dir", None))
 
         def _iter_z():
-            for chunk in result:
+            for chunk in result:  # type: ignore[union-attr]
                 arr = np.asarray(chunk)
                 if arr.ndim == 1:
                     arr = arr[:, None]
@@ -149,7 +146,7 @@ class TruncatedSVDResult:
                         for i in range(k)]
                 yield pa.RecordBatch.from_arrays(cols, schema=schema)
 
-        ds = Dataset.from_batches(schema, _iter_z(), df._new_dataset_dir())
+        ds = _InternalDataset.from_batches(schema, _iter_z(), df._new_dataset_dir())
         return CadwDataFrame(ds, memory_guard=mg,
                              spill_dir=getattr(df, "_spill_dir", None))
 
@@ -160,7 +157,6 @@ class TruncatedSVDResult:
                                 batch_size=batch_size,
                                 memory_guard=memory_guard,
                                 output=output)
-
 
 def fit_truncated_svd(
     df,
@@ -241,14 +237,14 @@ def fit_truncated_svd(
         if mg is not None and hasattr(mg, "check_batch"):
             mg.check_batch(b, name="truncated_svd.fit", extra_factor=3.0)
         X_b = _batch_to_X(b, X_cols)
-        if X_b.shape[0] == 0:
+        if len(X_b) == 0:
             continue
         Z_b = X_b @ V  # (b, k); V (d, k)
         z_s1 += Z_b.sum(axis=0)
         z_s2 += (Z_b * Z_b).sum(axis=0)
         x_s1 += X_b.sum(axis=0)
         x_s2 += (X_b * X_b).sum(axis=0)
-        n_processed += X_b.shape[0]
+        n_processed += len(X_b)
     if n_processed != n_total:
         raise RuntimeError(
             f"fit_truncated_svd: X rows mismatch "
@@ -283,3 +279,278 @@ def fit_truncated_svd(
         pass
 
     return result
+
+class TruncatedSVD(StatefulTransformer):
+    """Truncated SVD dimensionality reduction step (arpack parity via svd_topk; Pattern A — inline).
+
+    - fit(df, target=None) -> self: accumulates chunked Gram matrix via `svd_topk`
+      and streaming variance stats, storing `components_` `(k, d)`,
+      `singular_values_` `(k,)`, `explained_variance_` `(k,)`, and
+      `explained_variance_ratio_` `(k,)` (`O(d * k + k)` bounded state).
+    - transform(df) -> CadwDataFrame: streams batches out-of-core, projects
+      `X_b @ components_.T`, and appends `{output_prefix}{0..k-1}` (`float64`,
+      default `svd_0..svd_{k-1}`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_truncated_svd"
+
+    __slots__ = (
+        "_X_cols",
+        "_n_components",
+        "_algorithm",
+        "_random_state",
+        "_batch_size",
+        "_output_prefix",
+        "_components",
+        "_singular_values",
+        "_explained_variance",
+        "_explained_variance_ratio",
+        "_n_features_in",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        n_components: int = 2,
+        *,
+        algorithm: str = "arpack",
+        random_state: Optional[int] = None,
+        batch_size: Optional[int] = None,
+        output_prefix: str = "svd_",
+    ) -> None:
+        if algorithm != "arpack":
+            raise ValueError(
+                f"TruncatedSVD: algorithm must be 'arpack'; got {algorithm!r}"
+            )
+        if int(n_components) < 1:
+            raise ValueError(
+                f"TruncatedSVD: n_components must be >= 1; got {n_components}"
+            )
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._n_components = int(n_components)
+        self._algorithm = str(algorithm)
+        self._random_state = random_state
+        self._batch_size = batch_size
+        self._output_prefix = str(output_prefix)
+
+        self._components: Optional[np.ndarray] = None
+        self._singular_values: Optional[np.ndarray] = None
+        self._explained_variance: Optional[np.ndarray] = None
+        self._explained_variance_ratio: Optional[np.ndarray] = None
+        self._n_features_in: int = 0
+
+    @property
+    def components_(self) -> Optional[np.ndarray]:
+        return self._components
+
+    @property
+    def singular_values_(self) -> Optional[np.ndarray]:
+        return self._singular_values
+
+    @property
+    def explained_variance_(self) -> Optional[np.ndarray]:
+        return self._explained_variance
+
+    @property
+    def explained_variance_ratio_(self) -> Optional[np.ndarray]:
+        return self._explained_variance_ratio
+
+    def _resolve_cols(self, df, target=None) -> list[str]:
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            cols = []
+            for c in df._columns:
+                if target is not None and c == target:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("TruncatedSVD: X_cols is empty")
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        res = fit_truncated_svd(
+            df,
+            cols,
+            n_components=self._n_components,
+            algorithm=self._algorithm,
+            random_state=self._random_state,
+            batch_size=self._batch_size,
+            memory_guard=mg,
+        )
+        assert (
+            res.components_ is not None
+            and res.singular_values_ is not None
+            and res.explained_variance_ is not None
+            and res.explained_variance_ratio_ is not None
+        )
+        self._components = np.asarray(res.components_, dtype=np.float64).copy()
+        self._singular_values = np.asarray(res.singular_values_, dtype=np.float64).copy()
+        self._explained_variance = np.asarray(res.explained_variance_, dtype=np.float64).copy()
+        self._explained_variance_ratio = np.asarray(
+            res.explained_variance_ratio_, dtype=np.float64
+        ).copy()
+        self._n_features_in = int(res.n_features_in_)
+        self._fitted_ = True
+        return self
+
+    def transform_numpy(self, X: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("transform_numpy")
+        assert self._components is not None
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return np.asarray(arr @ self._components.T, dtype=np.float64)
+
+    def transform(self, df):
+        self._ensure_ready_for("transform")
+        assert self._X_cols is not None and self._components is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="transform")
+
+        k = len(self._components)
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        for j in range(k):
+            out_fields.append(
+                pa.field(f"{self._output_prefix}{j}", pa.float64(), nullable=True)
+            )
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        comp_T = self._components.T
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_svd():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="truncated_svd.transform", extra_factor=3.0)
+                proj_b = np.asarray(_batch_to_X(b, cols) @ comp_T, dtype=np.float64)
+                arrays = [b.column(c) for c in df._columns]
+                for j in range(k):
+                    arrays.append(pa.array(proj_b[:, j], type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_svd(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema))
+        k = self._n_components
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_truncated_svd", dc, d_override=d, k=k, k_est=k
+                )
+            )
+        except KeyError:
+            return int(k * d * 8 + 3 * k * 8 + 256)
+
+    def state_bytes(self) -> int:
+        if (
+            not self._fitted_
+            or self._components is None
+            or self._singular_values is None
+            or self._explained_variance is None
+            or self._explained_variance_ratio is None
+        ):
+            return 0
+        return int(
+            256
+            + self._components.nbytes
+            + self._singular_values.nbytes
+            + self._explained_variance.nbytes
+            + self._explained_variance_ratio.nbytes
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "n_components": self._n_components,
+            "algorithm": self._algorithm,
+            "random_state": self._random_state,
+            "batch_size": self._batch_size,
+            "output_prefix": self._output_prefix,
+            "n_features_in": self._n_features_in,
+            "components": (
+                self._components.tolist() if self._components is not None else None
+            ),
+            "singular_values": (
+                self._singular_values.tolist()
+                if self._singular_values is not None
+                else None
+            ),
+            "explained_variance": (
+                self._explained_variance.tolist()
+                if self._explained_variance is not None
+                else None
+            ),
+            "explained_variance_ratio": (
+                self._explained_variance_ratio.tolist()
+                if self._explained_variance_ratio is not None
+                else None
+            ),
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "TruncatedSVD":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            n_components=d.get("n_components", 2),
+            algorithm=d.get("algorithm", "arpack"),
+            random_state=d.get("random_state"),
+            batch_size=d.get("batch_size"),
+            output_prefix=d.get("output_prefix", "svd_"),
+        )
+        if d.get("fitted") and d.get("components") is not None:
+            obj._components = np.asarray(d["components"], dtype=np.float64)
+            obj._singular_values = np.asarray(d["singular_values"], dtype=np.float64)
+            obj._explained_variance = np.asarray(
+                d["explained_variance"], dtype=np.float64
+            )
+            obj._explained_variance_ratio = np.asarray(
+                d["explained_variance_ratio"], dtype=np.float64
+            )
+            obj._n_features_in = int(d.get("n_features_in", len(obj._components.T)))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_truncated_svd():
+    """Register TruncatedSVD with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(TruncatedSVD.__name__, TruncatedSVD)
+    except Exception:
+        pass
+
+
+_register_truncated_svd()
+
