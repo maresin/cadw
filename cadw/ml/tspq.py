@@ -19,9 +19,15 @@ test_no_bench_deps_in_core.py).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional, Sequence
 
 import numpy as np
+import pyarrow as pa
 
+from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
+from cadw.ops.batch import batch_to_float64_matrix as _stack_X
+from cadw.steps.base import Model
 from .sub_pca import _map_max, _map_mean
 
 
@@ -382,4 +388,414 @@ def fit_t2q(
         aggregate=aggregate,
         n_channels=c,
     )
+
+class TSPQ(Model):
+    """T-squared + Q (Hotelling + SPE) PCA anomaly detection step (Pattern A — inline).
+
+    - fit(df, target=None) -> self: fits PCA subspace `(components_, eigvals_, mean_)`
+      and percentile limits `(t2_limit_, q_limit_)` (`O(k * d + d)` bounded state).
+    - predict(df) -> CadwDataFrame: streams batches out-of-core (with two-sided
+      `(window_size - 1)` halo when `window_size > 1`) and appends `{score_col}`,
+      `{label_col}`, `{t2_col}`, and `{q_col}`.
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_t2q"
+
+    __slots__ = (
+        "_X_cols",
+        "_window_size",
+        "_stride",
+        "_n_components_init",
+        "_contamination",
+        "_aggregate",
+        "_batch_size",
+        "_score_col",
+        "_label_col",
+        "_t2_col",
+        "_q_col",
+        "_window_size_eff",
+        "_n_components",
+        "_n_channels",
+        "_components",
+        "_eigvals",
+        "_mean",
+        "_t2_limit",
+        "_q_limit",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        *,
+        window_size: int = 1,
+        stride: int = 1,
+        n_components: int | float | None = None,
+        contamination: float = 0.1,
+        aggregate: str = "max",
+        batch_size: Optional[int] = None,
+        score_col: str = "anomaly_score",
+        label_col: str = "anomaly_label",
+        t2_col: str = "t2_score",
+        q_col: str = "q_score",
+    ) -> None:
+        if int(window_size) < 1:
+            raise ValueError(f"TSPQ: window_size must be >= 1, got {window_size}")
+        if int(stride) < 1:
+            raise ValueError(f"TSPQ: stride must be >= 1, got {stride}")
+        if aggregate not in ("max", "mean"):
+            raise ValueError(f"TSPQ: aggregate must be 'max' or 'mean', got {aggregate!r}")
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._window_size = int(window_size)
+        self._stride = int(stride)
+        self._n_components_init: int | float | None = n_components
+        self._contamination = float(contamination)
+        self._aggregate = str(aggregate)
+        self._batch_size = batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+        self._t2_col = str(t2_col)
+        self._q_col = str(q_col)
+
+        self._window_size_eff: int = int(window_size)
+        self._n_components: int = 0
+        self._n_channels: int = 0
+        self._components: Optional[np.ndarray] = None
+        self._eigvals: Optional[np.ndarray] = None
+        self._mean: Optional[np.ndarray] = None
+        self._t2_limit: float = 1.0
+        self._q_limit: float = 1.0
+
+    @property
+    def components_(self) -> Optional[np.ndarray]:
+        return self._components
+
+    @property
+    def eigvals_(self) -> Optional[np.ndarray]:
+        return self._eigvals
+
+    @property
+    def mean_(self) -> Optional[np.ndarray]:
+        return self._mean
+
+    @property
+    def t2_limit_(self) -> float:
+        return self._t2_limit
+
+    @property
+    def q_limit_(self) -> float:
+        return self._q_limit
+
+    def _resolve_cols(self, df, target=None) -> list[str]:
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            cols = []
+            for c in df._columns:
+                if target is not None and c == target:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("TSPQ: X_cols is empty")
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        parts: list[np.ndarray] = []
+        for b in df._iter_filtered_batches(batch_size=self._batch_size):
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="tspq.read", extra_factor=2.0)
+            X_b = _stack_X(b, cols)
+            if len(X_b) > 0:
+                parts.append(X_b)
+        if not parts:
+            raise ValueError("TSPQ: empty input")
+        X = np.vstack(parts) if len(parts) > 1 else parts.pop(0)
+        series_in = X.ravel() if len(cols) == 1 else X
+
+        res = fit_t2q(
+            series_in,
+            window_size=self._window_size,
+            stride=self._stride,
+            n_components=self._n_components_init,
+            contamination=self._contamination,
+            aggregate=self._aggregate,
+            guard=mg,
+        )
+        self._window_size_eff = int(res.window_size)
+        self._n_components = int(res.n_components)
+        self._n_channels = int(res.n_channels)
+        self._components = np.asarray(res.components, dtype=np.float64).copy()
+        self._eigvals = np.asarray(res.eigvals, dtype=np.float64).copy()
+        self._mean = np.asarray(res.mean, dtype=np.float64).copy()
+        self._t2_limit = float(res.t2_limit)
+        self._q_limit = float(res.q_limit)
+        self._fitted_ = True
+        return self
+
+    def _score_segment_np(self, seg: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        assert (
+            self._components is not None
+            and self._eigvals is not None
+            and self._mean is not None
+        )
+        arr = np.asarray(seg, dtype=np.float64)
+        n_seg = len(arr)
+        w = self._window_size_eff
+        stride = self._stride
+        if n_seg < w:
+            z = np.zeros(n_seg, dtype=np.float64)
+            return z, z, z
+        n_s = (n_seg - w) // stride + 1
+        d = len(self._mean)
+        chunk_nw = _resolve_chunk_nw_tspq(d, None)
+        safe_eig = np.where(self._eigvals < 1e-12, 1.0, self._eigvals)
+        t2 = np.empty(n_s, dtype=np.float64)
+        q = np.empty(n_s, dtype=np.float64)
+
+        for chunk, start in _iter_window_chunks_tspq(arr, w, stride, chunk_nw):
+            centered_b = chunk - self._mean
+            proj_b = centered_b @ self._components.T
+            resid_b = centered_b - (proj_b @ self._components)
+            nb = len(chunk)
+            t2[start : start + nb] = ((proj_b ** 2) / safe_eig).sum(axis=1)
+            q[start : start + nb] = (resid_b ** 2).sum(axis=1)
+
+        combined = np.maximum(t2 / self._t2_limit, q / self._q_limit)
+        if w == 1 and stride == 1:
+            return combined, t2, q
+        if self._aggregate == "max":
+            return (
+                np.asarray(_map_max(combined, w, n_seg, stride=stride), dtype=np.float64),
+                np.asarray(_map_max(t2, w, n_seg, stride=stride), dtype=np.float64),
+                np.asarray(_map_max(q, w, n_seg, stride=stride), dtype=np.float64),
+            )
+        return (
+            np.asarray(_map_mean(combined, w, n_seg, stride=stride), dtype=np.float64),
+            np.asarray(_map_mean(t2, w, n_seg, stride=stride), dtype=np.float64),
+            np.asarray(_map_mean(q, w, n_seg, stride=stride), dtype=np.float64),
+        )
+
+    def predict_numpy(self, series: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        arr = np.asarray(series, dtype=np.float64)
+        dec, _, _ = self._score_segment_np(arr)
+        return dec
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert (
+            self._X_cols is not None
+            and self._components is not None
+            and self._eigvals is not None
+            and self._mean is not None
+        )
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_fields.append(pa.field(self._t2_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._q_col, pa.float64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        halo = self._window_size_eff - 1
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            buf_x: Optional[np.ndarray] = None
+            pending_batches: list[tuple[pa.RecordBatch, int]] = []
+            emitted_prefix = 0
+
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="tspq.predict", extra_factor=2.0)
+                block = _stack_X(b, cols)
+                nb = len(block)
+                if buf_x is None or len(buf_x) == 0:
+                    buf_x = block
+                else:
+                    buf_x = np.concatenate([buf_x, block], axis=0)
+                pending_batches.append((b, nb))
+
+                while pending_batches:
+                    first_b, first_nb = pending_batches.pop(0)
+                    ready_end = emitted_prefix + first_nb
+                    if len(buf_x) - ready_end < halo:
+                        pending_batches.insert(0, (first_b, first_nb))
+                        break
+                    dec_all, t2_all, q_all = self._score_segment_np(
+                        buf_x[: ready_end + halo]
+                    )
+                    dec_b = dec_all[emitted_prefix:ready_end]
+                    t2_b = t2_all[emitted_prefix:ready_end]
+                    q_b = q_all[emitted_prefix:ready_end]
+                    lab_b = (dec_b > 1.0).astype(np.int64)
+                    arrays = [first_b.column(c) for c in df._columns]
+                    arrays.append(pa.array(dec_b, type=pa.float64()))
+                    arrays.append(pa.array(lab_b, type=pa.int64()))
+                    arrays.append(pa.array(t2_b, type=pa.float64()))
+                    arrays.append(pa.array(q_b, type=pa.float64()))
+                    yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+                    trim = max(0, ready_end - halo)
+                    if trim > 0:
+                        buf_x = buf_x[trim:]
+                        emitted_prefix = ready_end - trim
+                    else:
+                        emitted_prefix = ready_end
+
+            if pending_batches and buf_x is not None:
+                dec_all, t2_all, q_all = self._score_segment_np(buf_x)
+                cursor = emitted_prefix
+                for rem_b, rem_nb in pending_batches:
+                    dec_b = dec_all[cursor : cursor + rem_nb]
+                    t2_b = t2_all[cursor : cursor + rem_nb]
+                    q_b = q_all[cursor : cursor + rem_nb]
+                    cursor += rem_nb
+                    lab_b = (dec_b > 1.0).astype(np.int64)
+                    arrays = [rem_b.column(c) for c in df._columns]
+                    arrays.append(pa.array(dec_b, type=pa.float64()))
+                    arrays.append(pa.array(lab_b, type=pa.int64()))
+                    arrays.append(pa.array(t2_b, type=pa.float64()))
+                    arrays.append(pa.array(q_b, type=pa.float64()))
+                    yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        c = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema))
+        d = self._window_size_eff * c
+        k = (
+            self._n_components
+            if self._n_components > 0
+            else (
+                int(self._n_components_init)
+                if isinstance(self._n_components_init, int)
+                else max(1, d // 2)
+            )
+        )
+        for card_name in ("fit_t2q", "fit_tspq"):
+            try:
+                return int(
+                    estimate_card_state_bytes(
+                        card_name, dc, d_override=d, k=k, n_components=k
+                    )
+                )
+            except KeyError:
+                continue
+        return int((k * d + k + d) * 8 + 256)
+
+    def state_bytes(self) -> int:
+        if (
+            not self._fitted_
+            or self._components is None
+            or self._eigvals is None
+            or self._mean is None
+        ):
+            return 0
+        return int(
+            self._components.nbytes
+            + self._eigvals.nbytes
+            + self._mean.nbytes
+            + 256
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "window_size": self._window_size,
+            "stride": self._stride,
+            "n_components_init": self._n_components_init,
+            "contamination": self._contamination,
+            "aggregate": self._aggregate,
+            "batch_size": self._batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "t2_col": self._t2_col,
+            "q_col": self._q_col,
+            "window_size_eff": self._window_size_eff,
+            "n_components": self._n_components,
+            "n_channels": self._n_channels,
+            "t2_limit": float(self._t2_limit),
+            "q_limit": float(self._q_limit),
+            "components": (
+                self._components.tolist() if self._components is not None else None
+            ),
+            "eigvals": self._eigvals.tolist() if self._eigvals is not None else None,
+            "mean": self._mean.tolist() if self._mean is not None else None,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "TSPQ":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            window_size=d.get("window_size", 1),
+            stride=d.get("stride", 1),
+            n_components=d.get("n_components_init"),
+            contamination=d.get("contamination", 0.1),
+            aggregate=d.get("aggregate", "max"),
+            batch_size=d.get("batch_size"),
+            score_col=d.get("score_col", "anomaly_score"),
+            label_col=d.get("label_col", "anomaly_label"),
+            t2_col=d.get("t2_col", "t2_score"),
+            q_col=d.get("q_col", "q_score"),
+        )
+        if (
+            d.get("fitted")
+            and d.get("components") is not None
+            and d.get("eigvals") is not None
+            and d.get("mean") is not None
+        ):
+            obj._window_size_eff = int(d.get("window_size_eff", obj._window_size))
+            obj._n_components = int(d.get("n_components", 0))
+            obj._n_channels = int(d.get("n_channels", 0))
+            obj._t2_limit = float(d.get("t2_limit", 1.0))
+            obj._q_limit = float(d.get("q_limit", 1.0))
+            obj._components = np.asarray(d["components"], dtype=np.float64)
+            obj._eigvals = np.asarray(d["eigvals"], dtype=np.float64)
+            obj._mean = np.asarray(d["mean"], dtype=np.float64)
+            obj._fitted_ = True
+        return obj
+
+
+def _register_tspq():
+    """Register TSPQ with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(TSPQ.__name__, TSPQ)
+    except Exception:
+        pass
+
+
+_register_tspq()
+
 
