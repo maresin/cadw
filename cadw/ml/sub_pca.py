@@ -14,9 +14,14 @@ TSB-AD leaderboard: PCA = VUS-PR 0.42 (univariate), 0.31 (multivariate).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
+
+from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
+from cadw.steps.base import Model
 
 
 @dataclass
@@ -504,3 +509,333 @@ def _fit_sub_pca_series_impl(
         aggregate=aggregate,
     )
 
+class SubPCA(Model):
+    """Windowed Sub-PCA time-series anomaly detection step (Pattern A — inline).
+
+    - fit(df, target=None) -> self: fits sliding-window PCA subspace
+      `(components_, mean_)` and quantile `threshold_` on `value_col`
+      (`O(k * w * c + w * c)` bounded model state, independent of `n`).
+    - predict(df) -> CadwDataFrame: streams batches out-of-core with two-sided
+      `(window_size - 1)` halo overlap and appends `{score_col}` (`float64`)
+      and `{label_col}` (`int64`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_sub_pca"
+
+    __slots__ = (
+        "_value_col",
+        "_window_size",
+        "_n_components_init",
+        "_contamination",
+        "_aggregate",
+        "_batch_size",
+        "_score_col",
+        "_label_col",
+        "_components",
+        "_mean",
+        "_n_components",
+        "_threshold",
+    )
+
+    def __init__(
+        self,
+        value_col: Optional[Sequence[str] | str] = None,
+        *,
+        window_size: int = 50,
+        n_components: int | float | None = None,
+        contamination: float = 0.1,
+        aggregate: str = "max",
+        batch_size: Optional[int] = None,
+        score_col: str = "anomaly_score",
+        label_col: str = "anomaly_label",
+    ) -> None:
+        if int(window_size) < 2:
+            raise ValueError(f"SubPCA: window_size must be >= 2, got {window_size}")
+        if aggregate not in ("max", "mean"):
+            raise ValueError(
+                f"SubPCA: aggregate must be 'max' or 'mean', got {aggregate!r}"
+            )
+        if isinstance(value_col, str):
+            self._value_col: Optional[list[str]] = [value_col]
+        elif value_col is not None:
+            self._value_col = list(value_col)
+        else:
+            self._value_col = None
+
+        self._window_size = int(window_size)
+        self._n_components_init: int | float | None = n_components
+        self._contamination = float(contamination)
+        self._aggregate = str(aggregate)
+        self._batch_size = batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+
+        self._components: Optional[np.ndarray] = None
+        self._mean: Optional[np.ndarray] = None
+        self._n_components: int = 0
+        self._threshold: float = 0.0
+
+    @property
+    def components_(self) -> Optional[np.ndarray]:
+        return self._components
+
+    @property
+    def mean_(self) -> Optional[np.ndarray]:
+        return self._mean
+
+    @property
+    def n_components_(self) -> int:
+        return self._n_components
+
+    @property
+    def threshold_(self) -> float:
+        return self._threshold
+
+    def _resolve_cols(self, df, target=None) -> list[str]:
+        if self._value_col is not None:
+            cols = list(self._value_col)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            cols = []
+            for c in df._columns:
+                if target is not None and c == target:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("SubPCA: value_col is empty")
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df, target=target)
+        self._value_col = cols
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        res = fit_sub_pca(
+            df,
+            cols,
+            window_size=self._window_size,
+            n_components=self._n_components_init,
+            contamination=self._contamination,
+            aggregate=self._aggregate,
+            guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._components = np.asarray(res.components, dtype=np.float64).copy()
+        self._mean = np.asarray(res.mean, dtype=np.float64).copy()
+        self._n_components = int(res.n_components)
+        self._threshold = float(res.threshold)
+        self._fitted_ = True
+        return self
+
+    def _score_segment_np(self, seg: np.ndarray) -> np.ndarray:
+        assert self._components is not None and self._mean is not None
+        arr = np.asarray(seg, dtype=np.float64)
+        n_seg = len(arr)
+        w = self._window_size
+        if n_seg < w:
+            return np.zeros(n_seg, dtype=np.float64)
+        d_pre = len(self._mean)
+        chunk_nw = _resolve_chunk_nw(d_pre, None)
+        ws = _stream_residual_scores(
+            arr, w, 1, chunk_nw, self._mean, self._components
+        )
+        if self._aggregate == "max":
+            return np.asarray(_map_max(ws, w, n_seg, stride=1), dtype=np.float64)
+        return np.asarray(_map_mean(ws, w, n_seg, stride=1), dtype=np.float64)
+
+    def predict_numpy(self, series: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        arr = np.asarray(series, dtype=np.float64)
+        return self._score_segment_np(arr)
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert (
+            self._value_col is not None
+            and self._components is not None
+            and self._mean is not None
+        )
+        self._ensure_input_columns(self._value_col, df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._value_col
+        is_multi = len(cols) > 1
+        halo = self._window_size - 1
+        thr = self._threshold
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            buf_x: Optional[np.ndarray] = None
+            pending_batches: list[tuple[pa.RecordBatch, int]] = []
+            emitted_prefix = 0
+
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="sub_pca.predict", extra_factor=2.0)
+                arrays_in = [
+                    np.asarray(
+                        b.column(c)
+                        .cast(pa.float64(), safe=False)
+                        .to_numpy(zero_copy_only=False),
+                        dtype=np.float64,
+                    )
+                    for c in cols
+                ]
+                block = (
+                    np.stack(arrays_in, axis=1)
+                    if is_multi
+                    else arrays_in.pop(0)
+                )
+                nb = len(block)
+                if buf_x is None or len(buf_x) == 0:
+                    buf_x = block
+                else:
+                    buf_x = np.concatenate([buf_x, block], axis=0)
+                pending_batches.append((b, nb))
+
+                while pending_batches:
+                    first_b, first_nb = pending_batches.pop(0)
+                    ready_end = emitted_prefix + first_nb
+                    if len(buf_x) - ready_end < halo:
+                        pending_batches.insert(0, (first_b, first_nb))
+                        break
+                    sc_all = self._score_segment_np(buf_x[: ready_end + halo])
+                    sc_b = sc_all[emitted_prefix:ready_end]
+                    lab_b = (sc_b > thr).astype(np.int64)
+                    arrays = [first_b.column(c) for c in df._columns]
+                    arrays.append(pa.array(sc_b, type=pa.float64()))
+                    arrays.append(pa.array(lab_b, type=pa.int64()))
+                    yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+                    trim = max(0, ready_end - halo)
+                    if trim > 0:
+                        buf_x = buf_x[trim:]
+                        emitted_prefix = ready_end - trim
+                    else:
+                        emitted_prefix = ready_end
+
+            if pending_batches and buf_x is not None:
+                sc_all = self._score_segment_np(buf_x)
+                cursor = emitted_prefix
+                for rem_b, rem_nb in pending_batches:
+                    sc_b = sc_all[cursor : cursor + rem_nb]
+                    cursor += rem_nb
+                    lab_b = (sc_b > thr).astype(np.int64)
+                    arrays = [rem_b.column(c) for c in df._columns]
+                    arrays.append(pa.array(sc_b, type=pa.float64()))
+                    arrays.append(pa.array(lab_b, type=pa.int64()))
+                    yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        k = (
+            self._n_components
+            if self._n_components > 0
+            else (
+                int(self._n_components_init)
+                if isinstance(self._n_components_init, int)
+                else max(1, self._window_size // 2)
+            )
+        )
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_sub_pca",
+                    dc,
+                    w=self._window_size,
+                    k=k,
+                    n_components=k,
+                )
+            )
+        except KeyError:
+            c = len(self._value_col) if self._value_col is not None else 1
+            d_pre = self._window_size * c
+            return int((k * d_pre + d_pre) * 8 + 264)
+
+    def state_bytes(self) -> int:
+        if (
+            not self._fitted_
+            or self._components is None
+            or self._mean is None
+        ):
+            return 0
+        return int(
+            self._components.nbytes + self._mean.nbytes + 8 + 256
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "value_col": self._value_col,
+            "window_size": self._window_size,
+            "n_components_init": self._n_components_init,
+            "contamination": self._contamination,
+            "aggregate": self._aggregate,
+            "batch_size": self._batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "n_components": self._n_components,
+            "threshold": float(self._threshold),
+            "components": (
+                self._components.tolist() if self._components is not None else None
+            ),
+            "mean": self._mean.tolist() if self._mean is not None else None,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "SubPCA":
+        obj = cls(
+            value_col=d.get("value_col"),
+            window_size=d.get("window_size", 50),
+            n_components=d.get("n_components_init"),
+            contamination=d.get("contamination", 0.1),
+            aggregate=d.get("aggregate", "max"),
+            batch_size=d.get("batch_size"),
+            score_col=d.get("score_col", "anomaly_score"),
+            label_col=d.get("label_col", "anomaly_label"),
+        )
+        if (
+            d.get("fitted")
+            and d.get("components") is not None
+            and d.get("mean") is not None
+        ):
+            obj._components = np.asarray(d["components"], dtype=np.float64)
+            obj._mean = np.asarray(d["mean"], dtype=np.float64)
+            obj._n_components = int(d.get("n_components", len(obj._components)))
+            obj._threshold = float(d.get("threshold", 0.0))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_sub_pca():
+    """Register SubPCA with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(SubPCA.__name__, SubPCA)
+    except Exception:
+        pass
+
+
+_register_sub_pca()
