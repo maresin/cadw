@@ -54,6 +54,7 @@ test_no_bench_deps_in_core.py).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 import numpy as np
 import pyarrow as pa
@@ -62,9 +63,13 @@ from .sub_pca import _map_max, _map_mean
 
 # v0.9.133 (DEC-054): _znormalize_rows -> cadw.ops.numeric;
 #                    _xavier_init -> cadw.ml._common.
+from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
 from cadw.ops.stats import znormalize_rows as _znormalize_rows
 from cadw.ops.linalg import sq_dists as _sq_dists
 from cadw.ml._nn_init import _xavier_init
+from cadw.steps.base import Model
+
 
 
 @dataclass
@@ -536,3 +541,401 @@ def _fit_patch_memory_ad_series_impl(
         normalization=normalization,
     )
 
+class PatchMemoryAD(Model):
+    """PaAno-inspired patch + memory-bank time-series anomaly detection step (Pattern A — inline).
+
+    - fit(df, target=None) -> self: trains 2-layer patch MLP encoder (`W1, b1, W2, b2`),
+      normal-pattern `memory_bank_` `(n_memory, latent_size)`, and quantile `threshold_`
+      via triplet loss on `value_col` (`O(d_patches * hidden + n_memory * latent)` model state).
+    - predict(df) -> CadwDataFrame: streams batches out-of-core with `(window_size - 1)`
+      overlap context and appends `{score_col}` (`float64`) and `{label_col}` (`int64`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_patch_memory_ad"
+
+    __slots__ = (
+        "_value_col",
+        "_window_size",
+        "_patch_len",
+        "_hidden_size",
+        "_latent_size",
+        "_n_memory",
+        "_n_epochs",
+        "_lr",
+        "_memory_momentum",
+        "_triplet_margin",
+        "_contamination",
+        "_aggregate",
+        "_normalization",
+        "_random_state",
+        "_batch_size",
+        "_score_col",
+        "_label_col",
+        "_memory_bank",
+        "_encoder_weights",
+        "_threshold",
+    )
+
+    def __init__(
+        self,
+        value_col: Optional[str] = None,
+        *,
+        window_size: int = 50,
+        patch_len: int = 10,
+        hidden_size: int = 32,
+        latent_size: int = 16,
+        n_memory: int = 100,
+        n_epochs: int = 10,
+        lr: float = 0.005,
+        memory_momentum: float = 0.1,
+        triplet_margin: float = 0.5,
+        contamination: float = 0.1,
+        aggregate: str = "max",
+        normalization: str = "none",
+        random_state: Optional[int] = 42,
+        batch_size: Optional[int] = None,
+        score_col: str = "anomaly_score",
+        label_col: str = "anomaly_label",
+    ) -> None:
+        if int(window_size) % int(patch_len) != 0:
+            raise ValueError(
+                f"PatchMemoryAD: window_size ({window_size}) must be a multiple of "
+                f"patch_len ({patch_len})"
+            )
+        if int(n_memory) < 2:
+            raise ValueError(f"PatchMemoryAD: n_memory must be >= 2, got {n_memory}")
+        if aggregate not in ("max", "mean"):
+            raise ValueError(
+                f"PatchMemoryAD: aggregate must be 'max' or 'mean', got {aggregate!r}"
+            )
+        if normalization not in ("none", "window", "patch"):
+            raise ValueError(
+                f"PatchMemoryAD: normalization must be 'none'|'window'|'patch', "
+                f"got {normalization!r}"
+            )
+
+        self._value_col: Optional[str] = str(value_col) if value_col is not None else None
+        self._window_size = int(window_size)
+        self._patch_len = int(patch_len)
+        self._hidden_size = int(hidden_size)
+        self._latent_size = int(latent_size)
+        self._n_memory = int(n_memory)
+        self._n_epochs = int(n_epochs)
+        self._lr = float(lr)
+        self._memory_momentum = float(memory_momentum)
+        self._triplet_margin = float(triplet_margin)
+        self._contamination = float(contamination)
+        self._aggregate = str(aggregate)
+        self._normalization = str(normalization)
+        self._random_state = random_state
+        self._batch_size = batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+
+        self._memory_bank: Optional[np.ndarray] = None
+        self._encoder_weights: Optional[list[np.ndarray]] = None
+        self._threshold: float = 0.0
+
+    @property
+    def memory_bank_(self) -> Optional[np.ndarray]:
+        return self._memory_bank
+
+    @property
+    def encoder_weights_(self) -> Optional[list[np.ndarray]]:
+        return self._encoder_weights
+
+    @property
+    def threshold_(self) -> float:
+        return self._threshold
+
+    def _resolve_col(self, df, target=None) -> str:
+        col = self._value_col if self._value_col is not None else target
+        if col is None:
+            raise ValueError("PatchMemoryAD: value_col (or target) is required")
+        if col not in df._columns:
+            raise KeyError(f"PatchMemoryAD: column {col!r} not in {df._columns}")
+        return str(col)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_col(df, target=target)
+        self._value_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        res = _fit_patch_memory_ad_df(
+            df,
+            col,
+            window_size=self._window_size,
+            patch_len=self._patch_len,
+            hidden_size=self._hidden_size,
+            latent_size=self._latent_size,
+            n_memory=self._n_memory,
+            n_epochs=self._n_epochs,
+            lr=self._lr,
+            memory_momentum=self._memory_momentum,
+            triplet_margin=self._triplet_margin,
+            contamination=self._contamination,
+            aggregate=self._aggregate,
+            normalization=self._normalization,
+            random_state=self._random_state,
+            guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._memory_bank = np.asarray(res.memory_bank, dtype=np.float64).copy()
+        self._encoder_weights = [
+            np.asarray(w, dtype=np.float64).copy() for w in res.encoder_weights
+        ]
+        self._threshold = float(res.threshold)
+        self._fitted_ = True
+        return self
+
+    def _score_windows_np(self, windows: np.ndarray) -> np.ndarray:
+        assert self._memory_bank is not None and self._encoder_weights is not None
+        W1, b1, W2, b2 = self._encoder_weights
+        patches = _extract_patches(windows, self._patch_len)
+        if self._normalization == "none":
+            X_norm = patches
+        elif self._normalization == "window":
+            X_norm = _znormalize_rows(patches)
+        else:
+            npw = self._window_size // self._patch_len
+            p2 = patches.reshape(len(patches), npw, self._patch_len)
+            mu = p2.mean(axis=2, keepdims=True)
+            sd = p2.std(axis=2, keepdims=True)
+            sd = np.where(sd < 1e-12, 1.0, sd)
+            X_norm = ((p2 - mu) / sd).reshape(patches.shape)
+        z, _ = _encode(X_norm, W1, b1, W2, b2)
+        dists = _sq_dists(z, self._memory_bank)
+        return np.asarray(dists.min(axis=1), dtype=np.float64)
+
+    def predict_numpy(self, series: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        x = np.asarray(series, dtype=np.float64).ravel()
+        n = len(x)
+        w = self._window_size
+        if n < w:
+            pad = np.pad(x, (w - n, 0), mode="edge")
+            wins = pad.reshape(1, w)
+            ws = self._score_windows_np(wins)
+            return np.full(n, float(ws.item(0)), dtype=np.float64)
+        n_w = n - w + 1
+        offsets = np.arange(w, dtype=np.int64)
+        idx = np.arange(n_w, dtype=np.int64)[:, None] + offsets[None, :]
+        ws = self._score_windows_np(x[idx])
+        if self._aggregate == "max":
+            scores = _map_max(ws, w, n, stride=1)
+        else:
+            scores = _map_mean(ws, w, n, stride=1)
+        return np.asarray(scores, dtype=np.float64)
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert (
+            self._value_col is not None
+            and self._memory_bank is not None
+            and self._encoder_weights is not None
+        )
+        self._ensure_input_columns([self._value_col], df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        col = self._value_col
+        w = self._window_size
+        thr = self._threshold
+        agg = self._aggregate
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            offsets = np.arange(w, dtype=np.int64)
+            halo = w - 1
+            buf_x = np.empty(0, dtype=np.float64)
+            pending_batches: list[tuple[pa.RecordBatch, int]] = []
+            emitted_prefix = 0
+
+            def _score_segment(seg: np.ndarray) -> np.ndarray:
+                n_seg = len(seg)
+                if n_seg < w:
+                    pad = np.pad(seg, (w - n_seg, 0), mode="edge")
+                    ws = self._score_windows_np(pad.reshape(1, w))
+                    return np.full(n_seg, float(ws.item(0)), dtype=np.float64)
+                n_w = n_seg - w + 1
+                idx = np.arange(n_w, dtype=np.int64)[:, None] + offsets[None, :]
+                ws = self._score_windows_np(seg[idx])
+                if agg == "max":
+                    return np.asarray(_map_max(ws, w, n_seg, stride=1), dtype=np.float64)
+                return np.asarray(_map_mean(ws, w, n_seg, stride=1), dtype=np.float64)
+
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="pma.predict", extra_factor=2.0)
+                x = np.asarray(
+                    b.column(col)
+                    .cast(pa.float64(), safe=False)
+                    .to_numpy(zero_copy_only=False),
+                    dtype=np.float64,
+                )
+                nb = len(x)
+                buf_x = np.concatenate([buf_x, x]) if len(buf_x) > 0 else x
+                pending_batches.append((b, nb))
+
+                # Emit any pending batch whose right lookahead `halo = w - 1` is complete
+                while pending_batches:
+                    first_b, first_nb = pending_batches[0]
+                    ready_end = emitted_prefix + first_nb
+                    if len(buf_x) - ready_end < halo:
+                        break
+                    sc_all = _score_segment(buf_x[: ready_end + halo])
+                    sc_b = sc_all[emitted_prefix:ready_end]
+                    lab_b = (sc_b > thr).astype(np.int64)
+                    arrays = [first_b.column(c) for c in df._columns]
+                    arrays.append(pa.array(sc_b, type=pa.float64()))
+                    arrays.append(pa.array(lab_b, type=pa.int64()))
+                    yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+                    pending_batches.pop(0)
+                    trim = max(0, ready_end - halo)
+                    if trim > 0:
+                        buf_x = buf_x[trim:]
+                        emitted_prefix = ready_end - trim
+                    else:
+                        emitted_prefix = ready_end
+
+            if pending_batches:
+                sc_all = _score_segment(buf_x)
+                cursor = emitted_prefix
+                for rem_b, rem_nb in pending_batches:
+                    sc_b = sc_all[cursor : cursor + rem_nb]
+                    cursor += rem_nb
+                    lab_b = (sc_b > thr).astype(np.int64)
+                    arrays = [rem_b.column(c) for c in df._columns]
+                    arrays.append(pa.array(sc_b, type=pa.float64()))
+                    arrays.append(pa.array(lab_b, type=pa.int64()))
+                    yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_patch_memory_ad",
+                    dc,
+                    w=self._window_size,
+                    hidden_size=self._hidden_size,
+                    latent_size=self._latent_size,
+                    n_memory=self._n_memory,
+                    n_epochs=self._n_epochs,
+                )
+            )
+        except KeyError:
+            d_p = max(1, self._window_size // self._patch_len) * self._patch_len
+            w_b = (
+                d_p * self._hidden_size
+                + self._hidden_size
+                + self._hidden_size * self._latent_size
+                + self._latent_size
+            ) * 8
+            return int(w_b + self._n_memory * self._latent_size * 8 + 264)
+
+    def state_bytes(self) -> int:
+        if (
+            not self._fitted_
+            or self._memory_bank is None
+            or self._encoder_weights is None
+        ):
+            return 0
+        weights_bytes = sum(int(w.nbytes) for w in self._encoder_weights)
+        return int(self._memory_bank.nbytes + weights_bytes + 8 + 256)
+
+    def to_dict(self) -> dict:
+        return {
+            "value_col": self._value_col,
+            "window_size": self._window_size,
+            "patch_len": self._patch_len,
+            "hidden_size": self._hidden_size,
+            "latent_size": self._latent_size,
+            "n_memory": self._n_memory,
+            "n_epochs": self._n_epochs,
+            "lr": self._lr,
+            "memory_momentum": self._memory_momentum,
+            "triplet_margin": self._triplet_margin,
+            "contamination": self._contamination,
+            "aggregate": self._aggregate,
+            "normalization": self._normalization,
+            "random_state": self._random_state,
+            "batch_size": self._batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "threshold": float(self._threshold),
+            "memory_bank": (
+                self._memory_bank.tolist() if self._memory_bank is not None else None
+            ),
+            "encoder_weights": (
+                [w.tolist() for w in self._encoder_weights]
+                if self._encoder_weights is not None
+                else None
+            ),
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "PatchMemoryAD":
+        obj = cls(
+            value_col=d.get("value_col"),
+            window_size=d.get("window_size", 50),
+            patch_len=d.get("patch_len", 10),
+            hidden_size=d.get("hidden_size", 32),
+            latent_size=d.get("latent_size", 16),
+            n_memory=d.get("n_memory", 100),
+            n_epochs=d.get("n_epochs", 10),
+            lr=d.get("lr", 0.005),
+            memory_momentum=d.get("memory_momentum", 0.1),
+            triplet_margin=d.get("triplet_margin", 0.5),
+            contamination=d.get("contamination", 0.1),
+            aggregate=d.get("aggregate", "max"),
+            normalization=d.get("normalization", "none"),
+            random_state=d.get("random_state", 42),
+            batch_size=d.get("batch_size"),
+            score_col=d.get("score_col", "anomaly_score"),
+            label_col=d.get("label_col", "anomaly_label"),
+        )
+        if (
+            d.get("fitted")
+            and d.get("memory_bank") is not None
+            and d.get("encoder_weights") is not None
+        ):
+            obj._memory_bank = np.asarray(d["memory_bank"], dtype=np.float64)
+            obj._encoder_weights = [
+                np.asarray(w, dtype=np.float64) for w in d["encoder_weights"]
+            ]
+            obj._threshold = float(d.get("threshold", 0.0))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_patch_memory_ad():
+    """Register PatchMemoryAD with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(PatchMemoryAD.__name__, PatchMemoryAD)
+    except Exception:
+        pass
+
+
+_register_patch_memory_ad()
