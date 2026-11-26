@@ -21,25 +21,25 @@ embedding (n, n_components) — bounded_by_domain n<=1e6.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Any, Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
 import scipy.sparse as sp
 from scipy.sparse.csgraph import laplacian as _csgraph_laplacian
 
-from cadw.core.memory_guard import MemoryLimitExceeded
+from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
 from cadw.ops.graph import graph_laplacian_sparse
 import warnings
 from cadw.core.warnings import SlowOperationWarning
-from cadw.ops.linalg import knn_query_stream
+from cadw.ops.batch import batch_to_float64_matrix as _batch_to_X
+from cadw.ops.linalg import knn_query_stream, sq_dists as _sq_dists
+from cadw.steps.base import Model
 
 
 _MAX_N_INTRINSIC = 1_000_000
-
-
-from cadw.ops.batch import batch_to_float64_matrix as _batch_to_X
 
 
 def _deterministic_vector_sign_flip(u: np.ndarray) -> np.ndarray:
@@ -110,7 +110,7 @@ def _spectral_embedding(
     # Handle n_comp_req >= n_nodes - 1: scipy eigsh requires k < n
     if n_comp_req >= n_nodes - 1:
         from cadw.ops.linalg import eigh_topk
-        L_dense = (laplacian.toarray() if sp.issparse(laplacian)
+        L_dense = (laplacian.toarray() if hasattr(laplacian, "toarray")  # type: ignore[union-attr]
                    else np.asarray(laplacian))
         _, eigvecs = eigh_topk(
             L_dense, n_comp_req, which="SA", memory_guard=memory_guard)
@@ -143,7 +143,7 @@ class SpectralClusteringResult:
     embedding. State O(model): kmeans centroids + labels (n int).
     """
     labels: Optional[np.ndarray] = None
-    affinity_matrix_: Optional[object] = None  # scipy sparse
+    affinity_matrix_: Optional[Any] = None  # scipy sparse
     embedding_: Optional[np.ndarray] = None
     n_clusters: int = 0
     n_train: int = 0
@@ -153,16 +153,20 @@ class SpectralClusteringResult:
     assign_labels: str = "kmeans"
     n_init: int = 10
     X_cols: list = field(default_factory=list)
-    _kmeans_model: Optional[object] = None
+    _kmeans_model: Optional[Any] = None
 
     def state_nbytes(self) -> int:
         if self.labels is None:
             return 0
         sz = 256
         if self.affinity_matrix_ is not None:
-            sz += int(self.affinity_matrix_.data.nbytes) +                   int(self.affinity_matrix_.indices.nbytes) +                   int(self.affinity_matrix_.indptr.nbytes)
+            sz += (
+                int(self.affinity_matrix_.data.nbytes)
+                + int(self.affinity_matrix_.indices.nbytes)
+                + int(self.affinity_matrix_.indptr.nbytes)
+            )
         sz += int(self.embedding_.nbytes) if self.embedding_ is not None else 0
-        if self._kmeans_model is not None and                 hasattr(self._kmeans_model, "state_nbytes"):
+        if self._kmeans_model is not None and hasattr(self._kmeans_model, "state_nbytes"):
             sz += int(self._kmeans_model.state_nbytes())
         return int(sz)
 
@@ -227,6 +231,11 @@ def fit_spectral_clustering(
     if n_total <= n_clusters:
         raise ValueError(
             f"n={n_total} must be > n_clusters={n_clusters}")
+    if mg is not None and hasattr(mg, "check_state"):
+        mg.check_state(
+            n_total * n_clusters * 8 + n_total * 8 + 256,
+            name="spectral.state",
+        )
     if n_total > _MAX_N_INTRINSIC:
         raise MemoryLimitExceeded(
             f"fit_spectral_clustering: n={n_total} > intrinsic bound "
@@ -302,7 +311,7 @@ def fit_spectral_clustering(
             q_rows = np.arange(global_offset, global_offset + qn,
                                dtype=np.int64)
             rows[pos:pos + span] = np.repeat(q_rows, k_eff)
-            cols[pos:pos + span] = idx.ravel().astype(np.int64, copy=False)
+            cols[pos:pos + span] = np.asarray(idx, dtype=np.int64).ravel()
             vals[pos:pos + span] = 1.0
             pos += span
             global_offset += qn
@@ -353,7 +362,7 @@ def fit_spectral_clustering(
     # deferred v0.9.204+ (backend="cadw" tier1_core option).
     from sklearn.cluster import KMeans as _SK_KMeans
     labels = _SK_KMeans(
-        n_clusters=n_clusters, n_init=n_init,
+        n_clusters=n_clusters, n_init=n_init,  # type: ignore[arg-type]
         random_state=random_state).fit_predict(embedding)
     labels = np.asarray(labels, dtype=np.int64)
     km = None
@@ -379,3 +388,296 @@ def fit_spectral_clustering(
         pass
 
     return result
+
+class SpectralClustering(Model):
+    """Spectral clustering step (Ng, Jordan, Weiss 2002; Pattern A — inline).
+
+    - fit(df, target=None) -> self: builds sparse kNN or RBF affinity graph,
+      computes normalized Laplacian spectral embedding `_spectral_embedding`,
+      clusters rows via K-Means, and stores `labels_`, `embedding_`, and
+      inductive `cluster_centers_` `(n_clusters, d)`.
+    - predict(df) -> CadwDataFrame: streams batches out-of-core and assigns
+      each row to the nearest cluster centroid in `{output_col}` (`int64`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_spectral_clustering"
+
+    __slots__ = (
+        "_X_cols",
+        "_n_clusters",
+        "_affinity",
+        "_n_neighbors",
+        "_gamma",
+        "_random_state",
+        "_n_init",
+        "_assign_labels",
+        "_batch_size",
+        "_output_col",
+        "_labels",
+        "_embedding",
+        "_cluster_centers",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        *,
+        n_clusters: int = 8,
+        affinity: str = "nearest_neighbors",
+        n_neighbors: int = 10,
+        gamma: float = 1.0,
+        random_state: Optional[int] = None,
+        n_init: int = 10,
+        assign_labels: str = "kmeans",
+        batch_size: Optional[int] = None,
+        output_col: str = "cluster",
+    ) -> None:
+        if int(n_clusters) < 2:
+            raise ValueError(f"SpectralClustering: n_clusters must be >= 2; got {n_clusters}")
+        if affinity not in ("nearest_neighbors", "rbf"):
+            raise ValueError(
+                f"SpectralClustering: affinity must be 'nearest_neighbors'|'rbf'; got {affinity!r}"
+            )
+        if assign_labels != "kmeans":
+            raise ValueError(
+                f"SpectralClustering: assign_labels must be 'kmeans'; got {assign_labels!r}"
+            )
+        if int(n_neighbors) < 1:
+            raise ValueError(f"SpectralClustering: n_neighbors must be >= 1; got {n_neighbors}")
+
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._n_clusters = int(n_clusters)
+        self._affinity = str(affinity)
+        self._n_neighbors = int(n_neighbors)
+        self._gamma = float(gamma)
+        self._random_state = random_state
+        self._n_init = int(n_init)
+        self._assign_labels = str(assign_labels)
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+
+        self._labels: Optional[np.ndarray] = None
+        self._embedding: Optional[np.ndarray] = None
+        self._cluster_centers: Optional[np.ndarray] = None
+
+    @property
+    def labels_(self) -> Optional[np.ndarray]:
+        return self._labels
+
+    @property
+    def embedding_(self) -> Optional[np.ndarray]:
+        return self._embedding
+
+    @property
+    def cluster_centers_(self) -> Optional[np.ndarray]:
+        return self._cluster_centers
+
+    def _resolve_cols(self, df, target=None) -> list[str]:
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            cols = []
+            for c in df._columns:
+                if target is not None and c == target:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("SpectralClustering: X_cols is empty")
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        res = fit_spectral_clustering(
+            df,
+            cols,
+            n_clusters=self._n_clusters,
+            affinity=self._affinity,
+            n_neighbors=self._n_neighbors,
+            gamma=self._gamma,
+            random_state=self._random_state,
+            n_init=self._n_init,
+            assign_labels=self._assign_labels,
+            batch_size=self._batch_size,
+            memory_guard=mg,
+        )
+        assert res.labels is not None and res.embedding_ is not None
+
+        # Compute inductive feature-space centroids in streaming passes for OOC predict
+        d = len(cols)
+        k = self._n_clusters
+        sums = np.zeros((k, d), dtype=np.float64)
+        counts = np.zeros(k, dtype=np.int64)
+        offset = 0
+        for b in df._iter_filtered_batches(batch_size=self._batch_size):
+            X_b = _batch_to_X(b, cols)
+            nb = len(X_b)
+            lbl_b = res.labels[offset : offset + nb]
+            offset += nb
+            for cid in range(k):
+                mask = lbl_b == cid
+                if np.any(mask):
+                    sums[cid] += X_b[mask].sum(axis=0)
+                    counts[cid] += int(mask.sum())
+        centers = np.zeros((k, d), dtype=np.float64)
+        for cid in range(k):
+            if counts.item(cid) > 0:
+                centers[cid] = sums[cid] / float(counts.item(cid))
+
+        self._labels = np.asarray(res.labels, dtype=np.int64).copy()
+        self._embedding = np.asarray(res.embedding_, dtype=np.float64).copy()
+        self._cluster_centers = centers
+        self._fitted_ = True
+        return self
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        assert self._cluster_centers is not None
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        dists = _sq_dists(arr, self._cluster_centers)
+        return np.argmin(dists, axis=1).astype(np.int64)
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._cluster_centers is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        centers = self._cluster_centers
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="spectral.predict", extra_factor=2.0)
+                X_b = _batch_to_X(b, cols)
+                dists = _sq_dists(X_b, centers)
+                lbls = np.argmin(dists, axis=1).astype(np.int64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(lbls, type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema))
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_spectral_clustering",
+                    dc,
+                    d_override=d,
+                    k=self._n_clusters,
+                )
+            )
+        except KeyError:
+            return int(
+                self._n_clusters * d * 8
+                + max(1, dc.n_rows) * (self._n_clusters + 1) * 8
+                + 256
+            )
+
+    def state_bytes(self) -> int:
+        if (
+            not self._fitted_
+            or self._labels is None
+            or self._embedding is None
+            or self._cluster_centers is None
+        ):
+            return 0
+        return int(
+            256
+            + self._labels.nbytes
+            + self._embedding.nbytes
+            + self._cluster_centers.nbytes
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "n_clusters": self._n_clusters,
+            "affinity": self._affinity,
+            "n_neighbors": self._n_neighbors,
+            "gamma": self._gamma,
+            "random_state": self._random_state,
+            "n_init": self._n_init,
+            "assign_labels": self._assign_labels,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+            "labels": self._labels.tolist() if self._labels is not None else None,
+            "embedding": (
+                self._embedding.tolist() if self._embedding is not None else None
+            ),
+            "cluster_centers": (
+                self._cluster_centers.tolist()
+                if self._cluster_centers is not None
+                else None
+            ),
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "SpectralClustering":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            n_clusters=d.get("n_clusters", 8),
+            affinity=d.get("affinity", "nearest_neighbors"),
+            n_neighbors=d.get("n_neighbors", 10),
+            gamma=d.get("gamma", 1.0),
+            random_state=d.get("random_state"),
+            n_init=d.get("n_init", 10),
+            assign_labels=d.get("assign_labels", "kmeans"),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "cluster"),
+        )
+        if d.get("fitted") and d.get("cluster_centers") is not None:
+            obj._labels = np.asarray(d["labels"], dtype=np.int64)
+            obj._embedding = np.asarray(d["embedding"], dtype=np.float64)
+            obj._cluster_centers = np.asarray(d["cluster_centers"], dtype=np.float64)
+            obj._fitted_ = True
+        return obj
+
+
+def _register_spectral_clustering():
+    """Register SpectralClustering with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(SpectralClustering.__name__, SpectralClustering)
+    except Exception:
+        pass
+
+
+_register_spectral_clustering()
