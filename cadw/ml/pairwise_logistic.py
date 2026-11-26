@@ -32,41 +32,29 @@ import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
+from cadw.dataset import Dataset
 from cadw.io.batch_reader import ArrowIPCBatchReader
 from cadw.ml._logging import log_fit
 from cadw.ml._ltr_common import ranknet_grad
+from cadw.ops.batch import batch_to_float64_matrix as _stack_X
 from cadw.ops.sort import external_sort
+from cadw.steps.base import Model
 
 
 _MAX_QUERY_SIZE_DEFAULT = 1000
-# external_sort k-way merge fan-in: bounds merge-phase peak to
-# merge_fan_in * sort_read_batch_size * row_size (independent of n_runs).
 _MERGE_FAN_IN_DEFAULT = 4
 _SORT_READ_BATCH_DEFAULT = 500
 
 
-from cadw.ops.batch import batch_to_float64_matrix as _stack_X
-
-
 def _iter_query_groups(sorted_path, qid_col, cols, mg):
-    """Yield (qid, X_q, y_q) per query from a sorted stream.
-
-    Precondition: external_sort on qid_col. Groups are contiguous.
-    Guarded per-batch; max_query_size enforced by caller.
-
-    cols: [qid_col, y_col] + X_cols order.
-    """
+    """Yield (qid, X_q, y_q) per query from a sorted stream."""
     X_cols = cols[2:]
-    # Use ArrowIPCBatchReader directly (read_sorted is a generator
-    # wrapper; closing the generator does NOT close the underlying
-    # ipc.open_file memory-map). Explicit close() releases mmap and
-    # makes peak RSS independent of n (P22 diagnosis).
     reader = ArrowIPCBatchReader(str(sorted_path), columns=cols)
     pending_qid = None
     pending_X = []
     pending_y = []
 
-    def _flush(qid, Xs, ys, mg):
+    def _flush(qid, Xs, ys):
         if not Xs:
             return None
         X_q = np.concatenate(Xs, axis=0) if len(Xs) > 1 else Xs[0]
@@ -75,7 +63,7 @@ def _iter_query_groups(sorted_path, qid_col, cols, mg):
 
     try:
         for b in reader:
-            if mg is not None:
+            if mg is not None and hasattr(mg, "check_batch"):
                 mg.check_batch(b, name="pairwise_logistic.group_batch",
                                extra_factor=2.5)
             qids = b.column(qid_col).to_numpy(zero_copy_only=False)
@@ -84,7 +72,6 @@ def _iter_query_groups(sorted_path, qid_col, cols, mg):
             X = _stack_X(b, X_cols)
             if qids.size == 0:
                 continue
-            # Split contiguous runs
             boundaries = [0]
             diffs = np.flatnonzero(qids[1:] != qids[:-1]) + 1
             boundaries.extend(diffs.tolist())
@@ -93,7 +80,7 @@ def _iter_query_groups(sorted_path, qid_col, cols, mg):
                 s, e = boundaries[i], boundaries[i + 1]
                 qid = qids[s]
                 if pending_qid is not None and qid != pending_qid:
-                    out = _flush(pending_qid, pending_X, pending_y, mg)
+                    out = _flush(pending_qid, pending_X, pending_y)
                     if out is not None:
                         yield out
                     pending_X = []
@@ -102,14 +89,10 @@ def _iter_query_groups(sorted_path, qid_col, cols, mg):
                 pending_X.append(X[s:e])
                 pending_y.append(y[s:e])
         if pending_qid is not None and pending_X:
-            out = _flush(pending_qid, pending_X, pending_y, mg)
+            out = _flush(pending_qid, pending_X, pending_y)
             if out is not None:
                 yield out
     finally:
-        # ArrowIPCBatchReader.close() releases the memory-mapped file.
-        # Without this, the mmap persists in RSS until GC (P22: 3x
-        # reader leak across fit's validation + 2-epoch iterations
-        # caused 22x peak ratio at nq=2000).
         reader.close()
 
 
@@ -139,14 +122,16 @@ class PairwiseLogisticModel:
             if c not in df._columns:
                 raise KeyError(f"predict: column {c!r} not in df")
         n_total = int(df.count())
-        mg.check_state(n_total * 8 + 256,
-                       name="pairwise_logistic.predict_output")
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(n_total * 8 + 256,
+                           name="pairwise_logistic.predict_output")
         out = np.empty(n_total, dtype=np.float64)
         off = 0
         _bs = batch_size if batch_size is not None else 1000
         for b in df._iter_filtered_batches(batch_size=_bs):
-            mg.check_batch(b, name="pairwise_logistic.predict",
-                           extra_factor=2.0)
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="pairwise_logistic.predict",
+                               extra_factor=2.0)
             X = _stack_X(b, self.feature_names_)
             out[off:off + b.num_rows] = X @ self.coef_
             off += b.num_rows
@@ -156,7 +141,6 @@ class PairwiseLogisticModel:
             pa.table({f"{self.relevance_col_}_score":
                       pa.array(out, type=pa.float64())}),
             memory_guard=mg)
-
 
 def fit_pairwise_logistic(
     df,
@@ -174,19 +158,7 @@ def fit_pairwise_logistic(
     memory_guard: Optional[MemoryGuard] = None,
     batch_size: "int | None" = None,
 ) -> PairwiseLogisticModel:
-    """Fit RankNet (pairwise logistic on preference pairs), OOC in n.
-
-    Args:
-      df: CadwDataFrame.
-      X_cols: feature columns (numeric).
-      qid_col: query/group identifier column.
-      relevance_col: relevance labels (numeric, higher = more relevant).
-      sigma: sigmoid scale (>0). Default 1.0.
-      n_epochs: SGD passes over sorted queries. Default 20.
-      lr: learning rate (>0). Default 0.01.
-      max_query_size: guard; refuse if any query has more rows.
-      memory_guard, batch_size: standard.
-    """
+    """Fit RankNet (pairwise logistic on preference pairs), OOC in n."""
     if isinstance(X_cols, str):
         X_cols = [X_cols]
     X_cols = list(X_cols)
@@ -228,6 +200,7 @@ def fit_pairwise_logistic(
             raise KeyError(f"fit_pairwise_logistic: column {c!r} not in df")
 
     schema = df._dataset.schema
+    assert schema is not None
     for c in X_cols:
         t = schema.field(c).type
         if not (pa.types.is_integer(t) or pa.types.is_floating(t)):
@@ -242,6 +215,8 @@ def fit_pairwise_logistic(
                 f"numeric required")
 
     mg = memory_guard or df._memory_guard
+    if mg is None:
+        mg = MemoryGuard(max_memory_mb=64)
     d = len(X_cols)
     n_total = int(df.count())
     if n_total == 0:
@@ -250,18 +225,16 @@ def fit_pairwise_logistic(
         batch_size = 1000
     batch_size = max(1, int(batch_size))
 
-    # State guard: O(d), before any np.zeros
     from cadw.core.yaml_formula_model import estimate_card_state_bytes
-    mg.check_state(estimate_card_state_bytes("fit_pairwise_logistic", df, d_override=d), name="pairwise_logistic.state")
+    mg.check_state(
+        estimate_card_state_bytes("fit_pairwise_logistic", df, d_override=d),
+        name="pairwise_logistic.state",
+    )
     coef = np.zeros(d, dtype=np.float64)
 
     sort_dir = tempfile.mkdtemp(prefix="pairwise_logistic_sort_")
     try:
         cols_sorted = [qid_col, relevance_col] + X_cols
-        # Bound external_sort Phase 1 buffer to ~2 max-sized queries.
-        # Phase 1 buffer grows with n up to 0.2*budget without this;
-        # write_run peak ~4x buffer = 8*max_query_size*(d+2)*8.
-        # P25c measured 13x ratio at nq=2000 vs 200 without bound.
         _p1_buffer = phase1_buffer_bytes
         if _p1_buffer is None:
             _p1_buffer = 2 * int(max_query_size) * (d + 2) * 8
@@ -273,13 +246,12 @@ def fit_pairwise_logistic(
             read_batch_size=int(sort_read_batch_size),
             max_buffer_bytes=int(_p1_buffer))
 
-        # First pass: validate group sizes + count queries + total pairs
         n_queries = 0
         max_size_seen = 0
         for qid, X_q, y_q in _iter_query_groups(
                 sorted_path, qid_col, cols_sorted, mg):
             n_queries += 1
-            gs = X_q.shape[0]
+            gs = len(X_q)
             if gs > max_query_size:
                 raise MemoryLimitExceeded(
                     f"fit_pairwise_logistic: query {qid!r} has {gs} rows "
@@ -293,29 +265,21 @@ def fit_pairwise_logistic(
                 f"fit_pairwise_logistic: need >= 2 queries; "
                 f"got n_queries={n_queries}")
 
-        # SGD epochs
         final_loss = float("nan")
         for epoch in range(int(n_epochs)):
             epoch_loss = 0.0
             epoch_queries = 0
             for qid, X_q, y_q in _iter_query_groups(
                     sorted_path, qid_col, cols_sorted, mg):
-                n_q = X_q.shape[0]
+                n_q = len(X_q)
                 if n_q < 2:
                     continue
-                # Per-query transient: s_q + grad (both (n_q,))
                 mg.check_state(
                     n_q * 8 * 2 + 256,
                     name="pairwise_logistic.query_transient")
                 s = X_q @ coef
                 grad = ranknet_grad(s, y_q, sigma=float(sigma))
-                # ranknet_grad returns direction-to-move-s (negative
-                # gradient of loss; see _ltr_common.ranknet_grad
-                # docstring "grad_i += lambda_ij"). Empirically:
-                # y=[1,0], s=[0,0] -> grad=[+0.5*sig, -0.5*sig].
-                # Move s in that direction: coef += lr * X.T @ grad.
                 coef += lr * (X_q.T @ grad) / n_q
-                # loss: 0.5 * mean(grad^2) (proxy; ranknet_grad gives dL/ds)
                 epoch_loss += 0.5 * float(np.mean(grad ** 2))
                 epoch_queries += 1
             final_loss = epoch_loss / max(epoch_queries, 1)
@@ -339,3 +303,263 @@ def fit_pairwise_logistic(
         return model
     finally:
         shutil.rmtree(sort_dir, ignore_errors=True)
+
+class PairwiseLogistic(Model):
+    """Pairwise logistic Learning-to-Rank step (RankNet, Burges et al. 2005; Pattern A — inline).
+
+    - fit(df, target=None) -> self: external-sorts queries by `qid_col`,
+      enforces `max_query_size`, and fits linear scorer weights `coef_` `(d,)`
+      via per-query RankNet SGD (`O(d)` state).
+    - predict(df) -> CadwDataFrame: streams batches out-of-core and appends
+      relevance scores `{output_col}` (`float64`, default `"{relevance_col}_score"`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_pairwise_logistic"
+
+    __slots__ = (
+        "_X_cols",
+        "_qid_col",
+        "_relevance_col",
+        "_sigma",
+        "_n_epochs",
+        "_lr",
+        "_max_query_size",
+        "_merge_fan_in",
+        "_sort_read_batch_size",
+        "_phase1_buffer_bytes",
+        "_batch_size",
+        "_output_col",
+        "_coef",
+        "_n_queries",
+        "_max_query_size_seen",
+        "_final_loss",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        qid_col: str = "qid",
+        relevance_col: Optional[str] = None,
+        *,
+        sigma: float = 1.0,
+        n_epochs: int = 20,
+        lr: float = 0.01,
+        max_query_size: int = _MAX_QUERY_SIZE_DEFAULT,
+        merge_fan_in: int = _MERGE_FAN_IN_DEFAULT,
+        sort_read_batch_size: int = _SORT_READ_BATCH_DEFAULT,
+        phase1_buffer_bytes: Optional[int] = None,
+        batch_size: Optional[int] = None,
+        output_col: Optional[str] = None,
+    ) -> None:
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._qid_col = str(qid_col)
+        self._relevance_col: Optional[str] = (
+            str(relevance_col) if relevance_col is not None else None
+        )
+        self._sigma = float(sigma)
+        self._n_epochs = int(n_epochs)
+        self._lr = float(lr)
+        self._max_query_size = int(max_query_size)
+        self._merge_fan_in = int(merge_fan_in)
+        self._sort_read_batch_size = int(sort_read_batch_size)
+        self._phase1_buffer_bytes: Optional[int] = (
+            int(phase1_buffer_bytes) if phase1_buffer_bytes is not None else None
+        )
+        self._batch_size = batch_size
+        self._output_col: Optional[str] = (
+            str(output_col) if output_col is not None else None
+        )
+
+        self._coef: Optional[np.ndarray] = None
+        self._n_queries: int = 0
+        self._max_query_size_seen: int = 0
+        self._final_loss: float = float("nan")
+
+    @property
+    def coef_(self) -> Optional[np.ndarray]:
+        return self._coef
+
+    @property
+    def n_queries_(self) -> int:
+        return self._n_queries
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        rel_c = self._relevance_col if self._relevance_col is not None else target
+        if rel_c is None:
+            raise ValueError("PairwiseLogistic: relevance_col (or target) is required")
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            exclude = {self._qid_col, str(rel_c)}
+            cols = []
+            for c in df._columns:
+                if c in exclude:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("PairwiseLogistic: X_cols is empty")
+        return cols, str(rel_c)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, rel_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._relevance_col = rel_c
+        if self._output_col is None:
+            self._output_col = f"{rel_c}_score"
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        model = fit_pairwise_logistic(
+            df,
+            cols,
+            self._qid_col,
+            rel_c,
+            sigma=self._sigma,
+            n_epochs=self._n_epochs,
+            lr=self._lr,
+            max_query_size=self._max_query_size,
+            merge_fan_in=self._merge_fan_in,
+            sort_read_batch_size=self._sort_read_batch_size,
+            phase1_buffer_bytes=self._phase1_buffer_bytes,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._coef = np.asarray(model.coef_, dtype=np.float64).copy()
+        self._n_queries = int(model.n_queries_)
+        self._max_query_size_seen = int(model.max_query_size_)
+        self._final_loss = float(model.final_loss_)
+        self._fitted_ = True
+        return self
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        assert self._coef is not None
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return np.asarray(arr @ self._coef, dtype=np.float64)
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._X_cols is not None and self._coef is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+
+        out_col = self._output_col or f"{self._relevance_col or 'rel'}_score"
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(out_col, pa.float64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        coef = self._coef
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="pairwise_logistic.predict", extra_factor=2.0)
+                scores_b = np.asarray(_stack_X(b, cols) @ coef, dtype=np.float64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(scores_b, type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 2)
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_pairwise_logistic", dc, d_override=d
+                )
+            )
+        except KeyError:
+            return int(d * 8 + 256)
+
+    def state_bytes(self) -> int:
+        if not self._fitted_ or self._coef is None:
+            return 0
+        return int(self._coef.nbytes + 256)
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "qid_col": self._qid_col,
+            "relevance_col": self._relevance_col,
+            "sigma": self._sigma,
+            "n_epochs": self._n_epochs,
+            "lr": self._lr,
+            "max_query_size": self._max_query_size,
+            "merge_fan_in": self._merge_fan_in,
+            "sort_read_batch_size": self._sort_read_batch_size,
+            "phase1_buffer_bytes": self._phase1_buffer_bytes,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+            "n_queries": self._n_queries,
+            "max_query_size_seen": self._max_query_size_seen,
+            "final_loss": (
+                None if np.isnan(self._final_loss) else float(self._final_loss)
+            ),
+            "coef": self._coef.tolist() if self._coef is not None else None,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "PairwiseLogistic":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            qid_col=d.get("qid_col", "qid"),
+            relevance_col=d.get("relevance_col"),
+            sigma=d.get("sigma", 1.0),
+            n_epochs=d.get("n_epochs", 20),
+            lr=d.get("lr", 0.01),
+            max_query_size=d.get("max_query_size", _MAX_QUERY_SIZE_DEFAULT),
+            merge_fan_in=d.get("merge_fan_in", _MERGE_FAN_IN_DEFAULT),
+            sort_read_batch_size=d.get("sort_read_batch_size", _SORT_READ_BATCH_DEFAULT),
+            phase1_buffer_bytes=d.get("phase1_buffer_bytes"),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col"),
+        )
+        if d.get("fitted") and d.get("coef") is not None:
+            obj._coef = np.asarray(d["coef"], dtype=np.float64)
+            obj._n_queries = int(d.get("n_queries", 0))
+            obj._max_query_size_seen = int(d.get("max_query_size_seen", 0))
+            fl = d.get("final_loss")
+            obj._final_loss = float(fl) if fl is not None else float("nan")
+            obj._fitted_ = True
+        return obj
+
+
+def _register_pairwise_logistic():
+    """Register PairwiseLogistic with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(PairwiseLogistic.__name__, PairwiseLogistic)
+    except Exception:
+        pass
+
+
+_register_pairwise_logistic()
