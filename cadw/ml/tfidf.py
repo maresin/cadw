@@ -15,19 +15,21 @@ values) pairs per row so a dense D x V matrix is never materialised.
 from __future__ import annotations
 
 import math
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
 from cadw.core.spill import SpillArray, AutoArrayResult, SpillBuffer
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
 from cadw.ml.lda import (
     tokenize,
     _build_vocab_k_spill,
     _estimate_k_tokens,
 )
+from cadw.steps.base import StatefulTransformer
 
 
 # v0.9.98: sparse row schema for transform_sparse (CSR-like).
@@ -100,6 +102,8 @@ class TfidfModel:
     def transform(self, df, *, text_col, norm="l2", memory_guard=None):
         """Yield (indices, values) sparse rows per document."""
         mg = memory_guard or df._memory_guard
+        if mg is None:
+            mg = MemoryGuard(max_memory_mb=64)
         rows = []
         for b in df._iter_filtered_batches():
             mg.check_batch(b, name="tfidf.transform", extra_factor=3.0)
@@ -192,6 +196,8 @@ class TfidfModel:
                 f"tfidf.transform_sparse: {text_col!r} not in {df.columns}")
 
         mg = memory_guard or df._memory_guard
+        if mg is None:
+            mg = MemoryGuard(max_memory_mb=64)
 
         if output == "memory":
             rows = []
@@ -274,7 +280,8 @@ class TfidfModel:
 
 
 def fit_tfidf(df, text_col, *, vocab_size=10000, sublinear_tf=True,
-              min_df=1, norm="l2", memory_guard: Optional[MemoryGuard] = None,
+              min_df=1, norm: Optional[str] = "l2",
+              memory_guard: Optional[MemoryGuard] = None,
               spill_dir=None, num_partitions=None, batch_size=None):
     """Fit IDF weights by streaming the document-frequency vector."""
     if vocab_size < 2:
@@ -286,6 +293,8 @@ def fit_tfidf(df, text_col, *, vocab_size=10000, sublinear_tf=True,
     if text_col not in df._columns:
         raise KeyError(f"fit_tfidf: column {text_col!r} not in {df._columns}")
     mg = memory_guard or df._memory_guard
+    if mg is None:
+        mg = MemoryGuard(max_memory_mb=64)
 
     # v0.9.117: auto-detect K-spill + explicit override.
     _k_est_cached = None
@@ -356,3 +365,271 @@ def fit_tfidf(df, text_col, *, vocab_size=10000, sublinear_tf=True,
     log_fit("tfidf", state_bytes=model.state_nbytes())
     mg.check_state(model.state_nbytes(), name="tfidf.model")
     return model
+
+class TfidfVectorizer(StatefulTransformer):
+    """Streaming TF-IDF vectorizer step (Salton & Buckley 1988; Pattern A — inline).
+
+    - fit(df, target=None) -> self: streams document-frequency counts (with
+      automatic K-spill partitioning when vocabulary exceeds state budget) and
+      fits `vocab_` and `idf_` (`O(V)` bounded state, independent of `n`).
+    - transform(df) -> CadwDataFrame: streams batches out-of-core and appends
+      TF-IDF feature columns `{output_prefix}{0..V-1}` (`float64`, default `c0..c{V-1}`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_tfidf"
+
+    __slots__ = (
+        "_text_col",
+        "_vocab_size",
+        "_sublinear_tf",
+        "_min_df",
+        "_norm",
+        "_spill_dir",
+        "_num_partitions",
+        "_batch_size",
+        "_output_prefix",
+        "_vocab",
+        "_index",
+        "_idf",
+        "_n_docs",
+    )
+
+    def __init__(
+        self,
+        text_col: Optional[str] = None,
+        *,
+        vocab_size: int = 10000,
+        sublinear_tf: bool = True,
+        min_df: int = 1,
+        norm: Optional[str] = "l2",
+        spill_dir: Optional[str] = None,
+        num_partitions: Optional[int] = None,
+        batch_size: Optional[int] = None,
+        output_prefix: str = "c",
+    ) -> None:
+        if int(vocab_size) < 2:
+            raise ValueError("TfidfVectorizer: vocab_size must be >= 2")
+        if int(min_df) < 1:
+            raise ValueError("TfidfVectorizer: min_df must be >= 1")
+        if norm not in ("l2", "l1", None):
+            raise ValueError("TfidfVectorizer: norm must be 'l2', 'l1' or None")
+
+        self._text_col: Optional[str] = str(text_col) if text_col is not None else None
+        self._vocab_size = int(vocab_size)
+        self._sublinear_tf = bool(sublinear_tf)
+        self._min_df = int(min_df)
+        self._norm: Optional[str] = str(norm) if norm is not None else None
+        self._spill_dir = spill_dir
+        self._num_partitions = num_partitions
+        self._batch_size = batch_size
+        self._output_prefix = str(output_prefix)
+
+        self._vocab: Optional[list[str]] = None
+        self._index: dict[str, int] = {}
+        self._idf: Optional[np.ndarray] = None
+        self._n_docs: int = 0
+
+    @property
+    def vocab_(self) -> Optional[list[str]]:
+        return list(self._vocab) if self._vocab is not None else None
+
+    @property
+    def idf_(self) -> Optional[np.ndarray]:
+        return self._idf
+
+    def _resolve_col(self, df, target=None) -> str:
+        col = self._text_col if self._text_col is not None else target
+        if col is None:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            for c in df._columns:
+                t = orig_schema.field(c).type
+                if pa.types.is_string(t) or pa.types.is_large_string(t):
+                    col = c
+                    break
+        if col is None:
+            raise ValueError("TfidfVectorizer: text_col is required")
+        return str(col)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_col(df, target=target)
+        self._text_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        model = fit_tfidf(
+            df,
+            col,
+            vocab_size=self._vocab_size,
+            sublinear_tf=self._sublinear_tf,
+            min_df=self._min_df,
+            norm=self._norm,
+            memory_guard=mg,
+            spill_dir=self._spill_dir,
+            num_partitions=self._num_partitions,
+            batch_size=self._batch_size,
+        )
+        self._vocab = list(model.vocab_)
+        self._index = {w: i for i, w in enumerate(self._vocab)}
+        self._idf = np.asarray(model.idf_, dtype=np.float64).copy()
+        self._n_docs = int(model.params_.get("n_docs", 0))
+        self._fitted_ = True
+        return self
+
+    def _vectorize_row(self, text: Optional[str]) -> tuple[np.ndarray, np.ndarray]:
+        assert self._idf is not None
+        if not text:
+            return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.float64)
+        tf: dict[int, int] = {}
+        for tok in tokenize(text):
+            j = self._index.get(tok)
+            if j is not None:
+                tf[j] = tf.get(j, 0) + 1
+        if not tf:
+            return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.float64)
+        idx = np.fromiter(tf.keys(), dtype=np.int64, count=len(tf))
+        cnt = np.fromiter(tf.values(), dtype=np.float64, count=len(tf))
+        if self._sublinear_tf:
+            cnt = 1.0 + np.log(cnt)
+        val = cnt * self._idf[idx]
+        if self._norm == "l2":
+            nrm = float(np.sqrt(np.sum(val * val)))
+            if nrm > 0.0:
+                val = val / nrm
+        elif self._norm == "l1":
+            nrm = float(np.sum(np.abs(val)))
+            if nrm > 0.0:
+                val = val / nrm
+        order = np.argsort(idx)
+        return idx[order], val[order]
+
+    def transform_numpy(self, texts: Sequence[str]) -> np.ndarray:
+        self._ensure_ready_for("transform_numpy")
+        assert self._vocab is not None and self._idf is not None
+        V = len(self._vocab)
+        mat = np.zeros((len(texts), V), dtype=np.float64)
+        for i, t in enumerate(texts):
+            idx, val = self._vectorize_row(t)
+            mat[i, idx] = val
+        return mat
+
+    def transform(self, df):
+        self._ensure_ready_for("transform")
+        assert (
+            self._text_col is not None
+            and self._vocab is not None
+            and self._idf is not None
+        )
+        self._ensure_input_columns([self._text_col], df._columns, operation="transform")
+
+        V = len(self._vocab)
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        for j in range(V):
+            out_fields.append(
+                pa.field(f"{self._output_prefix}{j}", pa.float64(), nullable=True)
+            )
+        out_schema = pa.schema(out_fields)
+
+        col = self._text_col
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_tfidf():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="tfidf.transform", extra_factor=3.0)
+                texts = b.column(col).to_pylist()
+                mat = np.zeros((len(texts), V), dtype=np.float64)
+                for i, t in enumerate(texts):
+                    idx, val = self._vectorize_row(t)
+                    mat[i, idx] = val
+                arrays = [b.column(c) for c in df._columns]
+                for j in range(V):
+                    arrays.append(pa.array(mat[:, j], type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_tfidf(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        V = len(self._vocab) if self._vocab is not None else self._vocab_size
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_tfidf", dc, d_override=V, vocab_size=V
+                )
+            )
+        except KeyError:
+            return int(V * 205 + 512)
+
+    def state_bytes(self) -> int:
+        if not self._fitted_ or self._vocab is None or self._idf is None:
+            return 0
+        V = len(self._vocab)
+        return int(V * 8 + V * 8 + V * 49 + V * 24 + V * 116 + 512)
+
+    def to_dict(self) -> dict:
+        return {
+            "text_col": self._text_col,
+            "vocab_size": self._vocab_size,
+            "sublinear_tf": self._sublinear_tf,
+            "min_df": self._min_df,
+            "norm": self._norm,
+            "spill_dir": self._spill_dir,
+            "num_partitions": self._num_partitions,
+            "batch_size": self._batch_size,
+            "output_prefix": self._output_prefix,
+            "n_docs": self._n_docs,
+            "vocab": list(self._vocab) if self._vocab is not None else None,
+            "idf": self._idf.tolist() if self._idf is not None else None,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "TfidfVectorizer":
+        obj = cls(
+            text_col=d.get("text_col"),
+            vocab_size=d.get("vocab_size", 10000),
+            sublinear_tf=d.get("sublinear_tf", True),
+            min_df=d.get("min_df", 1),
+            norm=d.get("norm", "l2"),
+            spill_dir=d.get("spill_dir"),
+            num_partitions=d.get("num_partitions"),
+            batch_size=d.get("batch_size"),
+            output_prefix=d.get("output_prefix", "c"),
+        )
+        if (
+            d.get("fitted")
+            and d.get("vocab") is not None
+            and d.get("idf") is not None
+        ):
+            obj._vocab = [str(w) for w in d["vocab"]]
+            obj._index = {w: i for i, w in enumerate(obj._vocab)}
+            obj._idf = np.asarray(d["idf"], dtype=np.float64)
+            obj._n_docs = int(d.get("n_docs", 0))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_tfidf():
+    """Register TfidfVectorizer with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(TfidfVectorizer.__name__, TfidfVectorizer)
+    except Exception:
+        pass
+
+
+_register_tfidf()
