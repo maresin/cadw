@@ -21,7 +21,7 @@ OOC pattern (ROADMAP §OOC by primitive #1 batch-layer):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
@@ -30,10 +30,9 @@ from cadw.core.memory_guard import MemoryGuard
 from cadw.core.spill import SpillArray, AutoArrayResult
 from cadw.dataset.dataset import Dataset
 from cadw.ml._logging import log_fit
-from cadw.ops.linalg import eigh_topk, sq_dists
-
-
 from cadw.ops.batch import batch_to_float64_matrix as _batch_to_X
+from cadw.ops.linalg import eigh_topk, sq_dists
+from cadw.steps.base import Model
 
 
 def _svd_flip_columns(V):
@@ -147,6 +146,8 @@ def fit_spectral_coclustering(
             f"X_cols missing: {missing}; available: {df.columns}")
 
     mg = memory_guard or getattr(df, "_memory_guard", None)
+    if mg is None:
+        mg = MemoryGuard(max_memory_mb=64)
     r = int(df.count())
     c = len(X_cols)
     if r < 1 or c < 1:
@@ -304,13 +305,15 @@ def fit_spectral_coclustering(
         z_df, [f"z{j}" for j in range(k_used)],
         k=n_clusters, n_init=10, seed=random_state,
         memory_guard=mg, batch_size=bsz)
+    assert km.cluster_centers_ is not None
     centers = km.cluster_centers_  # (n_clusters, k_used)
+
 
     # ============================================
     # row_labels (r,): chunked sq_dists + argmin → SpillArray int64
     # ============================================
     row_lbl_sp = SpillArray(
-        guard=mg, width=1, dtype=np.int64,
+        guard=mg, width=1, dtype=np.int64,  # type: ignore[arg-type]
         name="coclust.row_labels", spill_ratio=0.5)
     for chunk_arr in Z_r:  # re-iterable
         arr = np.asarray(chunk_arr)
@@ -347,3 +350,345 @@ def fit_spectral_coclustering(
         pass
 
     return result
+
+class SpectralCoclustering(Model):
+    """Spectral co-clustering step (Dhillon 2001; Pattern A — inline).
+
+    - fit(df, target=None) -> self: accumulates normalized bipartite Gram matrix
+      `G = A_norm^T A_norm`, extracts singular vectors via `eigh_topk`, fits
+      joint row/column spectral K-Means `cluster_centers_`, and stores bounded
+      state `(column_labels_, col_diag_, sigma_, row_proj_W_, cluster_centers_)`
+      (`O(c * k_used + n_clusters * k_used)` RAM, independent of `r`).
+    - predict(df) -> CadwDataFrame: streams batches out-of-core, embeds each row
+      onto `row_proj_W_`, and appends co-cluster assignment `{output_col}` (`int64`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_spectral_coclustering"
+
+    __slots__ = (
+        "_X_cols",
+        "_n_clusters",
+        "_n_discard",
+        "_chunk_size",
+        "_random_state",
+        "_output_col",
+        "_column_labels",
+        "_col_diag",
+        "_sigma",
+        "_row_proj_W",
+        "_cluster_centers",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        *,
+        n_clusters: int = 3,
+        n_discard: int = 1,
+        chunk_size: Optional[int] = None,
+        random_state: int = 0,
+        output_col: str = "cocluster",
+    ) -> None:
+        if int(n_clusters) < 1:
+            raise ValueError(
+                f"SpectralCoclustering: n_clusters must be >= 1; got {n_clusters}"
+            )
+        if int(n_discard) < 0:
+            raise ValueError(
+                f"SpectralCoclustering: n_discard must be >= 0; got {n_discard}"
+            )
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._n_clusters = int(n_clusters)
+        self._n_discard = int(n_discard)
+        self._chunk_size = chunk_size
+        self._random_state = int(random_state)
+        self._output_col = str(output_col)
+
+        self._column_labels: Optional[np.ndarray] = None
+        self._col_diag: Optional[np.ndarray] = None
+        self._sigma: Optional[np.ndarray] = None
+        self._row_proj_W: Optional[np.ndarray] = None
+        self._cluster_centers: Optional[np.ndarray] = None
+
+    @property
+    def column_labels_(self) -> Optional[np.ndarray]:
+        return self._column_labels
+
+    @property
+    def col_diag_(self) -> Optional[np.ndarray]:
+        return self._col_diag
+
+    @property
+    def sigma_(self) -> Optional[np.ndarray]:
+        return self._sigma
+
+    @property
+    def cluster_centers_(self) -> Optional[np.ndarray]:
+        return self._cluster_centers
+
+    def _resolve_cols(self, df, target=None) -> list[str]:
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            cols = []
+            for c in df._columns:
+                if target is not None and c == target:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("SpectralCoclustering: X_cols is empty")
+        return cols
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+        if mg is None:
+            mg = MemoryGuard(max_memory_mb=64)
+
+        res = fit_spectral_coclustering(
+            df,
+            cols,
+            n_clusters=self._n_clusters,
+            n_discard=self._n_discard,
+            chunk_size=self._chunk_size,
+            memory_guard=mg,
+            random_state=self._random_state,
+        )
+        assert res.column_labels_ is not None and res.col_diag_ is not None and res.sigma_ is not None
+
+        # Recompute bounded Gram right singular vectors V_red (c, k_used) and joint K-Means centers
+        c = len(cols)
+        k_sv = int(res.k_sv)
+        col_diag = np.asarray(res.col_diag_, dtype=np.float64)
+        sigma_red = np.asarray(res.sigma_, dtype=np.float64)
+        k_used = len(sigma_red)
+        bsz = int(self._chunk_size) if self._chunk_size is not None else 1000
+
+        G = np.zeros((c, c), dtype=np.float64)
+        for b in df._iter_filtered_batches(batch_size=bsz):
+            X_b = np.maximum(_batch_to_X(b, cols), 0.0)
+            if len(X_b) == 0:
+                continue
+            rs_b = X_b.sum(axis=1)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                rd_b = 1.0 / np.sqrt(rs_b)
+            rd_b = np.where(np.isfinite(rd_b), rd_b, 0.0)
+            A_norm_b = X_b * rd_b[:, None] * col_diag[None, :]
+            G += A_norm_b.T @ A_norm_b
+
+        _, V = eigh_topk(G, k_sv, which="LA", memory_guard=mg)
+        V_red = _svd_flip_columns(V[:, self._n_discard :])
+        sigma_safe = np.maximum(sigma_red, 1e-12)
+        row_proj_W = col_diag[:, None] * V_red / sigma_safe[None, :]
+        Z_c = col_diag[:, None] * V_red
+
+        z_schema = pa.schema([pa.field(f"z{j}", pa.float64()) for j in range(k_used)])
+
+        def _iter_z():
+            for b in df._iter_filtered_batches(batch_size=bsz):
+                X_b = np.maximum(_batch_to_X(b, cols), 0.0)
+                if len(X_b) == 0:
+                    continue
+                rs_b = X_b.sum(axis=1)
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    rd_b = 1.0 / np.sqrt(rs_b)
+                rd_b = np.where(np.isfinite(rd_b), rd_b, 0.0)
+                Z_r_b = (rd_b * rd_b)[:, None] * (X_b @ row_proj_W)
+                yield pa.RecordBatch.from_arrays(
+                    [pa.array(Z_r_b[:, j], type=pa.float64()) for j in range(k_used)],
+                    schema=z_schema,
+                )
+            yield pa.RecordBatch.from_arrays(
+                [pa.array(Z_c[:, j], type=pa.float64()) for j in range(k_used)],
+                schema=z_schema,
+            )
+
+        z_ds = Dataset.from_batches(z_schema, _iter_z(), df._new_dataset_dir())
+        z_df = type(df)(z_ds, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None))
+        from cadw.ml import fit_kmeans
+        km = fit_kmeans(
+            z_df,
+            [f"z{j}" for j in range(k_used)],
+            k=self._n_clusters,
+            n_init=10,
+            seed=self._random_state,
+            memory_guard=mg,
+            batch_size=bsz,
+        )
+        assert km.cluster_centers_ is not None
+
+        self._column_labels = np.asarray(res.column_labels_, dtype=np.int64).copy()
+        self._col_diag = col_diag.copy()
+        self._sigma = sigma_red.copy()
+        self._row_proj_W = np.asarray(row_proj_W, dtype=np.float64)
+        self._cluster_centers = np.asarray(km.cluster_centers_, dtype=np.float64).copy()
+        self._fitted_ = True
+        return self
+
+    def _embed_rows_np(self, X: np.ndarray) -> np.ndarray:
+        assert self._row_proj_W is not None
+        X_pos = np.maximum(X, 0.0)
+        rs = X_pos.sum(axis=1)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            rd = 1.0 / np.sqrt(rs)
+        rd = np.where(np.isfinite(rd), rd, 0.0)
+        return (rd * rd)[:, None] * (X_pos @ self._row_proj_W)
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        assert self._cluster_centers is not None
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        Z_r = self._embed_rows_np(arr)
+        dists = sq_dists(Z_r, self._cluster_centers)
+        return np.argmin(dists, axis=1).astype(np.int64)
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert (
+            self._X_cols is not None
+            and self._row_proj_W is not None
+            and self._cluster_centers is not None
+        )
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        centers = self._cluster_centers
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._chunk_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="coclust.predict", extra_factor=2.0)
+                Z_r = self._embed_rows_np(_batch_to_X(b, cols))
+                dists = sq_dists(Z_r, centers)
+                lbls = np.argmin(dists, axis=1).astype(np.int64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(lbls, type=pa.int64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema))
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_spectral_coclustering",
+                    dc,
+                    d_override=d,
+                    k=self._n_clusters,
+                )
+            )
+        except KeyError:
+            k_sv = 1 + int(np.ceil(np.log2(max(1, self._n_clusters))))
+            return int(d * d * 8 + d * k_sv * 8 + 256)
+
+    def state_bytes(self) -> int:
+        if (
+            not self._fitted_
+            or self._column_labels is None
+            or self._col_diag is None
+            or self._sigma is None
+            or self._row_proj_W is None
+            or self._cluster_centers is None
+        ):
+            return 0
+        return int(
+            256
+            + self._column_labels.nbytes
+            + self._col_diag.nbytes
+            + self._sigma.nbytes
+            + self._row_proj_W.nbytes
+            + self._cluster_centers.nbytes
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "n_clusters": self._n_clusters,
+            "n_discard": self._n_discard,
+            "chunk_size": self._chunk_size,
+            "random_state": self._random_state,
+            "output_col": self._output_col,
+            "column_labels": (
+                self._column_labels.tolist()
+                if self._column_labels is not None
+                else None
+            ),
+            "col_diag": (
+                self._col_diag.tolist() if self._col_diag is not None else None
+            ),
+            "sigma": self._sigma.tolist() if self._sigma is not None else None,
+            "row_proj_W": (
+                self._row_proj_W.tolist() if self._row_proj_W is not None else None
+            ),
+            "cluster_centers": (
+                self._cluster_centers.tolist()
+                if self._cluster_centers is not None
+                else None
+            ),
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "SpectralCoclustering":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            n_clusters=d.get("n_clusters", 3),
+            n_discard=d.get("n_discard", 1),
+            chunk_size=d.get("chunk_size"),
+            random_state=d.get("random_state", 0),
+            output_col=d.get("output_col", "cocluster"),
+        )
+        if d.get("fitted") and d.get("cluster_centers") is not None:
+            obj._column_labels = np.asarray(d["column_labels"], dtype=np.int64)
+            obj._col_diag = np.asarray(d["col_diag"], dtype=np.float64)
+            obj._sigma = np.asarray(d["sigma"], dtype=np.float64)
+            obj._row_proj_W = np.asarray(d["row_proj_W"], dtype=np.float64)
+            obj._cluster_centers = np.asarray(d["cluster_centers"], dtype=np.float64)
+            obj._fitted_ = True
+        return obj
+
+
+def _register_spectral_coclustering():
+    """Register SpectralCoclustering with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(SpectralCoclustering.__name__, SpectralCoclustering)
+    except Exception:
+        pass
+
+
+_register_spectral_coclustering()
