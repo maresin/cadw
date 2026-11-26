@@ -38,9 +38,14 @@ test_no_bench_deps_in_core.py).
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 import numpy as np
 import pyarrow as pa
+
+from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
+from cadw.steps.base import Model
 
 
 @dataclass
@@ -564,3 +569,387 @@ def _fit_s2g_series_impl(
         contamination=contamination,
     )
 
+class S2G(Model):
+    """Series2Graph subsequence anomaly detection step (Boniol & Palpanas, PVLDB 2020; Pattern A — inline).
+
+    - fit(df, target=None) -> self: streams sliding local convolutions, fits 3D PCA
+      shape projection `(mean_z_, components_, rotation_)`, transition graph
+      `(transition_matrix_, degrees_)`, and anomaly quantile `threshold_`
+      (`O(n_nodes^2 + d_z^2)` bounded model state).
+    - predict(df) -> CadwDataFrame: streams batches out-of-core with two-sided
+      `(query_window_size - 1)` halo overlap and appends `{score_col}` (`float64`)
+      and `{label_col}` (`int64`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_s2g"
+
+    __slots__ = (
+        "_value_col",
+        "_window_size",
+        "_query_window_size",
+        "_n_nodes",
+        "_contamination",
+        "_io_batch_size",
+        "_score_col",
+        "_label_col",
+        "_mean_z",
+        "_components",
+        "_rotation",
+        "_transition_matrix",
+        "_degrees",
+        "_threshold",
+    )
+
+    def __init__(
+        self,
+        value_col: Optional[str] = None,
+        *,
+        window_size: int = 50,
+        query_window_size: int = 75,
+        n_nodes: int = 50,
+        contamination: float = 0.1,
+        io_batch_size: Optional[int] = None,
+        score_col: str = "anomaly_score",
+        label_col: str = "anomaly_label",
+    ) -> None:
+        if int(window_size) < 3:
+            raise ValueError(f"S2G: window_size must be >= 3, got {window_size}")
+        if int(query_window_size) < int(window_size):
+            raise ValueError(
+                f"S2G: query_window_size ({query_window_size}) must be >= "
+                f"window_size ({window_size})"
+            )
+        if int(n_nodes) < 2:
+            raise ValueError(f"S2G: n_nodes must be >= 2, got {n_nodes}")
+
+        self._value_col: Optional[str] = str(value_col) if value_col is not None else None
+        self._window_size = int(window_size)
+        self._query_window_size = int(query_window_size)
+        self._n_nodes = int(n_nodes)
+        self._contamination = float(contamination)
+        self._io_batch_size = io_batch_size
+        self._score_col = str(score_col)
+        self._label_col = str(label_col)
+
+        self._mean_z: Optional[np.ndarray] = None
+        self._components: Optional[np.ndarray] = None
+        self._rotation: Optional[np.ndarray] = None
+        self._transition_matrix: Optional[np.ndarray] = None
+        self._degrees: Optional[np.ndarray] = None
+        self._threshold: float = 0.0
+
+    @property
+    def transition_matrix_(self) -> Optional[np.ndarray]:
+        return self._transition_matrix
+
+    @property
+    def degrees_(self) -> Optional[np.ndarray]:
+        return self._degrees
+
+    @property
+    def threshold_(self) -> float:
+        return self._threshold
+
+    def _resolve_col(self, df, target=None) -> str:
+        col = self._value_col if self._value_col is not None else target
+        if col is None:
+            raise ValueError("S2G: value_col (or target) is required")
+        if col not in df._columns:
+            raise KeyError(f"S2G: column {col!r} not in {df._columns}")
+        return str(col)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        col = self._resolve_col(df, target=target)
+        self._value_col = col
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        res = _fit_s2g_df(
+            df,
+            col,
+            window_size=self._window_size,
+            query_window_size=self._query_window_size,
+            n_nodes=self._n_nodes,
+            contamination=self._contamination,
+            guard=mg,
+            io_batch_size=self._io_batch_size,
+        )
+
+        # Compute deterministic 3D PCA + rotation parameters for inductive scoring
+        parts: list[np.ndarray] = []
+        for b in df._iter_filtered_batches(batch_size=self._io_batch_size):
+            x_b = (
+                b.column(col)
+                .cast(pa.float64(), safe=False)
+                .to_numpy(zero_copy_only=False)
+            )
+            if x_b.size > 0:
+                parts.append(x_b)
+        x_full = np.concatenate(parts) if len(parts) > 1 else parts.pop(0)
+
+        w = self._window_size
+        lam = max(1, w // 3)
+        d_z = w - lam + 1
+        chunk_nw = _resolve_chunk_nw_s2g(w, d_z, mg)
+        n_w = len(x_full) - w + 1
+
+        total = np.zeros(d_z, dtype=np.float64)
+        for cw, _ in _iter_x_window_chunks(x_full, w, chunk_nw):
+            total += _local_convolution(cw, lam).sum(axis=0)
+        mean_z = total / n_w
+
+        M2 = np.zeros((d_z, d_z), dtype=np.float64)
+        for cw, _ in _iter_x_window_chunks(x_full, w, chunk_nw):
+            centered = _local_convolution(cw, lam) - mean_z
+            M2 += centered.T @ centered
+        cov_z = M2 / max(n_w - 1, 1)
+        eigvals, eigvecs = np.linalg.eigh(cov_z)
+        order = np.argsort(eigvals)[::-1][:3]
+        components = eigvecs[:, order]
+
+        proj_min = np.full(3, np.inf, dtype=np.float64)
+        proj_max = np.full(3, -np.inf, dtype=np.float64)
+        for cw, _ in _iter_x_window_chunks(x_full, w, chunk_nw):
+            proj3 = (_local_convolution(cw, lam) - mean_z) @ components
+            proj_min = np.minimum(proj_min, proj3.min(axis=0))
+            proj_max = np.maximum(proj_max, proj3.max(axis=0))
+        v1 = proj_max - proj_min
+        norm1 = float(np.linalg.norm(v1))
+        v1 = v1 / norm1 if norm1 >= 1e-12 else np.array([1.0, 0.0, 0.0])
+        e1, e2, e3 = _basis_from_v1(v1)
+        R = np.stack([e1, e2, e3], axis=0)
+
+        self._mean_z = np.asarray(mean_z, dtype=np.float64)
+        self._components = np.asarray(components, dtype=np.float64)
+        self._rotation = np.asarray(R, dtype=np.float64)
+        self._transition_matrix = np.asarray(res.transition_matrix, dtype=np.float64).copy()
+        self._degrees = np.asarray(res.degrees, dtype=np.float64).copy()
+        self._threshold = float(res.threshold)
+        self._fitted_ = True
+        return self
+
+    def _score_segment_np(self, seg: np.ndarray) -> np.ndarray:
+        assert (
+            self._mean_z is not None
+            and self._components is not None
+            and self._rotation is not None
+            and self._transition_matrix is not None
+            and self._degrees is not None
+        )
+        n_seg = len(seg)
+        w = self._window_size
+        qw = self._query_window_size
+        if n_seg < w:
+            return np.zeros(n_seg, dtype=np.float64)
+        lam = max(1, w // 3)
+        d_z = w - lam + 1
+        chunk_nw = _resolve_chunk_nw_s2g(w, d_z, None)
+        edges = np.linspace(-np.pi, np.pi, self._n_nodes + 1)
+        nodes_chunks: list[np.ndarray] = []
+        for cw, _ in _iter_x_window_chunks(seg, w, chunk_nw):
+            z = _local_convolution(cw, lam)
+            proj3 = (z - self._mean_z) @ self._components
+            proj_rot = proj3 @ self._rotation.T
+            p2 = proj_rot[:, 1:3]
+            angles = np.arctan2(p2[:, 1], p2[:, 0])
+            ids = np.digitize(angles, edges) - 1
+            nodes_chunks.append(np.clip(ids, 0, self._n_nodes - 1))
+        pattern_nodes = np.concatenate(nodes_chunks)
+        q_scores, q_starts = _score_queries(
+            pattern_nodes,
+            n_seg,
+            window_size=w,
+            query_window_size=qw,
+            W=self._transition_matrix,
+            deg=self._degrees,
+        )
+        return np.asarray(
+            _aggregate_to_timestamps(q_scores, q_starts, qw, n_seg),
+            dtype=np.float64,
+        )
+
+    def predict_numpy(self, series: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        arr = np.asarray(series, dtype=np.float64).ravel()
+        return self._score_segment_np(arr)
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert (
+            self._value_col is not None
+            and self._transition_matrix is not None
+            and self._degrees is not None
+        )
+        self._ensure_input_columns([self._value_col], df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._score_col, pa.float64(), nullable=True))
+        out_fields.append(pa.field(self._label_col, pa.int64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        col = self._value_col
+        halo = self._query_window_size - 1
+        thr = self._threshold
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            buf_x = np.empty(0, dtype=np.float64)
+            pending_batches: list[tuple[pa.RecordBatch, int]] = []
+            emitted_prefix = 0
+
+            for b in df._iter_filtered_batches(batch_size=self._io_batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="s2g.predict", extra_factor=2.0)
+                x = np.asarray(
+                    b.column(col)
+                    .cast(pa.float64(), safe=False)
+                    .to_numpy(zero_copy_only=False),
+                    dtype=np.float64,
+                )
+                nb = len(x)
+                buf_x = np.concatenate([buf_x, x]) if len(buf_x) > 0 else x
+                pending_batches.append((b, nb))
+
+                while pending_batches:
+                    first_b, first_nb = pending_batches.pop(0)
+                    ready_end = emitted_prefix + first_nb
+                    if len(buf_x) - ready_end < halo:
+                        pending_batches.insert(0, (first_b, first_nb))
+                        break
+                    sc_all = self._score_segment_np(buf_x[: ready_end + halo])
+                    sc_b = sc_all[emitted_prefix:ready_end]
+                    lab_b = (sc_b > thr).astype(np.int64)
+                    arrays = [first_b.column(c) for c in df._columns]
+                    arrays.append(pa.array(sc_b, type=pa.float64()))
+                    arrays.append(pa.array(lab_b, type=pa.int64()))
+                    yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+                    trim = max(0, ready_end - halo)
+                    if trim > 0:
+                        buf_x = buf_x[trim:]
+                        emitted_prefix = ready_end - trim
+                    else:
+                        emitted_prefix = ready_end
+
+            if pending_batches:
+                sc_all = self._score_segment_np(buf_x)
+                cursor = emitted_prefix
+                for rem_b, rem_nb in pending_batches:
+                    sc_b = sc_all[cursor : cursor + rem_nb]
+                    cursor += rem_nb
+                    lab_b = (sc_b > thr).astype(np.int64)
+                    arrays = [rem_b.column(c) for c in df._columns]
+                    arrays.append(pa.array(sc_b, type=pa.float64()))
+                    arrays.append(pa.array(lab_b, type=pa.int64()))
+                    yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_s2g",
+                    dc,
+                    w=self._window_size,
+                    n_nodes=self._n_nodes,
+                )
+            )
+        except KeyError:
+            return int(
+                self._n_nodes * self._n_nodes * 8 + self._n_nodes * 8 + 264
+            )
+
+    def state_bytes(self) -> int:
+        if (
+            not self._fitted_
+            or self._transition_matrix is None
+            or self._degrees is None
+            or self._mean_z is None
+            or self._components is None
+            or self._rotation is None
+        ):
+            return 0
+        return int(
+            self._transition_matrix.nbytes
+            + self._degrees.nbytes
+            + self._mean_z.nbytes
+            + self._components.nbytes
+            + self._rotation.nbytes
+            + 8
+            + 256
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "value_col": self._value_col,
+            "window_size": self._window_size,
+            "query_window_size": self._query_window_size,
+            "n_nodes": self._n_nodes,
+            "contamination": self._contamination,
+            "io_batch_size": self._io_batch_size,
+            "score_col": self._score_col,
+            "label_col": self._label_col,
+            "threshold": float(self._threshold),
+            "mean_z": self._mean_z.tolist() if self._mean_z is not None else None,
+            "components": (
+                self._components.tolist() if self._components is not None else None
+            ),
+            "rotation": self._rotation.tolist() if self._rotation is not None else None,
+            "transition_matrix": (
+                self._transition_matrix.tolist()
+                if self._transition_matrix is not None
+                else None
+            ),
+            "degrees": self._degrees.tolist() if self._degrees is not None else None,
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "S2G":
+        obj = cls(
+            value_col=d.get("value_col"),
+            window_size=d.get("window_size", 50),
+            query_window_size=d.get("query_window_size", 75),
+            n_nodes=d.get("n_nodes", 50),
+            contamination=d.get("contamination", 0.1),
+            io_batch_size=d.get("io_batch_size"),
+            score_col=d.get("score_col", "anomaly_score"),
+            label_col=d.get("label_col", "anomaly_label"),
+        )
+        if d.get("fitted") and d.get("transition_matrix") is not None:
+            obj._mean_z = np.asarray(d["mean_z"], dtype=np.float64)
+            obj._components = np.asarray(d["components"], dtype=np.float64)
+            obj._rotation = np.asarray(d["rotation"], dtype=np.float64)
+            obj._transition_matrix = np.asarray(
+                d["transition_matrix"], dtype=np.float64
+            )
+            obj._degrees = np.asarray(d["degrees"], dtype=np.float64)
+            obj._threshold = float(d.get("threshold", 0.0))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_s2g():
+    """Register S2G with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(S2G.__name__, S2G)
+    except Exception:
+        pass
+
+
+_register_s2g()
