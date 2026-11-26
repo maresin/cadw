@@ -15,24 +15,21 @@ leaves estimate CATE on the honest half-sample. The two-model T-learner
 """
 from __future__ import annotations
 
-from cadw.ml._common import _stack_numeric as _stack_numeric_safe
-
-from typing import Optional
+from typing import Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
 from cadw.dataframe import CadwDataFrame
-from cadw.ml._logging import log_fit
-
-# v0.9.133 (DEC-054): _to_df -> cadw.ml._common._to_df_causal.
+from cadw.dataset import Dataset
+from cadw.ml._common import _stack_numeric as _stack_numeric_safe
 from cadw.ml._common import _to_df_causal as _to_df
+from cadw.ml._logging import log_fit
+from cadw.steps.base import Model
 
 
 _MAX_SAMPLE_ROWS = 20_000
-
-
 
 
 def qini_curve(y, t, score, n_bins=50):
@@ -48,7 +45,8 @@ def qini_curve(y, t, score, n_bins=50):
     order = np.argsort(-score, kind="stable")
     y, t = y[order], t[order]
     n = y.size
-    n1 = (t == 1).sum(); n0 = (t == 0).sum()
+    n1 = (t == 1).sum()
+    n0 = (t == 0).sum()
     if n1 == 0 or n0 == 0:
         raise ValueError("qini_curve: both treated and control arms required")
     cum1 = np.cumsum(y * (t == 1))
@@ -70,7 +68,8 @@ def _collect_cls(df, cols, t_col, y_col, mg, max_rows=None):
     for b in df._iter_filtered_batches():
         if n >= cap:
             break
-        mg.check_batch(b, name="uplift.pass1", extra_factor=2.0)
+        if mg is not None:
+            mg.check_batch(b, name="uplift.pass1", extra_factor=2.0)
         take = min(b.num_rows, cap - n)
         if take < b.num_rows:
             b = b.slice(0, take)
@@ -80,12 +79,11 @@ def _collect_cls(df, cols, t_col, y_col, mg, max_rows=None):
         ys.append(b.column(y_col).cast(pa.float64(), safe=False)
                   .to_numpy(zero_copy_only=False))
         n += b.num_rows
-        mg.check_state(n * (len(cols) * 8 + 16), name="uplift.state")
+        if mg is not None:
+            mg.check_state(n * (len(cols) * 8 + 16), name="uplift.state")
     if n == 0:
         raise ValueError("uplift: empty input")
     return np.vstack(Xs), np.concatenate(ts), np.concatenate(ys)
-
-
 
 
 # ============================================================
@@ -192,12 +190,13 @@ class _CausalTree:
         for i in range(n):
             node = self.root_
             x = X[i]
-            while node["feature"] is not None:
+            while node is not None and node["feature"] is not None:
                 if x[node["feature"]] <= node["threshold"]:
                     node = node["left"]
                 else:
                     node = node["right"]
-            out[i] = node["cate"]
+            if node is not None:
+                out[i] = node["cate"]
         return out
 
     def state_nbytes(self):
@@ -228,7 +227,8 @@ class UpliftModel:
         out = []
         n_trees = float(len(self.trees_))
         for b in df._iter_filtered_batches():
-            mg.check_batch(b, name="uplift.predict", extra_factor=2.0)
+            if mg is not None:
+                mg.check_batch(b, name="uplift.predict", extra_factor=2.0)
             X = _stack_numeric_safe(b, self.feature_cols_)
             preds = np.zeros(X.shape[0], dtype=np.float64)
             for tr in self.trees_:
@@ -240,14 +240,15 @@ class UpliftModel:
         mg = memory_guard or df._memory_guard
         ys, ts = [], []
         for b in df._iter_filtered_batches():
-            mg.check_batch(b, name="uplift.qini", extra_factor=2.0)
+            if mg is not None:
+                mg.check_batch(b, name="uplift.qini", extra_factor=2.0)
             ys.append(b.column(y_col).cast(pa.float64(), safe=False)
                       .to_numpy(zero_copy_only=False))
             ts.append(b.column(self.treatment_col_).cast(pa.float64(), safe=False)
                       .to_numpy(zero_copy_only=False))
-        y = np.concatenate(ys); t = np.concatenate(ts)
+        y = np.concatenate(ys)
+        t = np.concatenate(ts)
         return qini_curve(y, t, self.uplift(df, mg))
-
 
 def fit_uplift(df, X_cols, treatment_col, y_col, *, n_estimators=50,
                max_depth=3, learning_rate=0.1, seed=0, max_samples=None,
@@ -287,7 +288,8 @@ def fit_uplift(df, X_cols, treatment_col, y_col, *, n_estimators=50,
         raise ValueError(f"fit_uplift: treatment must be binary 0/1; got {uniq.tolist()}")
     if not np.array_equal(np.unique(y), np.array([0.0, 1.0])):
         raise ValueError(f"fit_uplift: outcome must be binary 0/1; got {np.unique(y).tolist()}")
-    n1 = int((t == 1).sum()); n0 = int((t == 0).sum())
+    n1 = int((t == 1).sum())
+    n0 = int((t == 0).sum())
     if n1 < 2 or n0 < 2:
         raise ValueError(f"fit_uplift: need >=2 rows per arm; got {n1}/{n0}")
 
@@ -314,7 +316,8 @@ def fit_uplift(df, X_cols, treatment_col, y_col, *, n_estimators=50,
                          "learning_rate": learning_rate, "seed": int(seed),
                          "max_samples": cap})
     log_fit("uplift_trees", state_bytes=model.state_nbytes())
-    mg.check_state(model.state_nbytes(), name="uplift.model")
+    if mg is not None:
+        mg.check_state(model.state_nbytes(), name="uplift.model")
     return model
 
 
@@ -355,6 +358,7 @@ def _fit_uplift_two_model(df, X_cols, treatment_col, y_col, *, n_estimators=50,
             m0 = m
         log_fit(f"uplift_{slot}_twomodel",
                 state_bytes=m.state_nbytes() if hasattr(m, "state_nbytes") else None)
+    assert m1 is not None and m0 is not None
 
     class _TLearnerShim:
         def __init__(self, m1, m0, cols, tcol, params):
@@ -367,7 +371,8 @@ def _fit_uplift_two_model(df, X_cols, treatment_col, y_col, *, n_estimators=50,
             mg = memory_guard or df._memory_guard
             out = []
             for b in df._iter_filtered_batches():
-                mg.check_batch(b, name="uplift_t.predict", extra_factor=2.0)
+                if mg is not None:
+                    mg.check_batch(b, name="uplift_t.predict", extra_factor=2.0)
                 Xb = _stack_numeric_safe(b, self.feature_cols_)
                 p1 = self.m1_.predict_proba(Xb)
                 p0 = self.m0_.predict_proba(Xb)
@@ -378,12 +383,14 @@ def _fit_uplift_two_model(df, X_cols, treatment_col, y_col, *, n_estimators=50,
             mg = memory_guard or df._memory_guard
             ys, ts = [], []
             for b in df._iter_filtered_batches():
-                mg.check_batch(b, name="uplift_t.qini", extra_factor=2.0)
+                if mg is not None:
+                    mg.check_batch(b, name="uplift_t.qini", extra_factor=2.0)
                 ys.append(b.column(y_col).cast(pa.float64(), safe=False)
                           .to_numpy(zero_copy_only=False))
                 ts.append(b.column(self.treatment_col_).cast(pa.float64(), safe=False)
                           .to_numpy(zero_copy_only=False))
-            y = np.concatenate(ys); t = np.concatenate(ts)
+            y = np.concatenate(ys)
+            t = np.concatenate(ts)
             return qini_curve(y, t, self.uplift(df, mg))
 
         def state_nbytes(self):
@@ -394,3 +401,259 @@ def _fit_uplift_two_model(df, X_cols, treatment_col, y_col, *, n_estimators=50,
     return _TLearnerShim(m1, m0, cols, treatment_col,
                          {"n_estimators": n_estimators, "max_depth": max_depth,
                           "learning_rate": learning_rate})
+
+class UpliftForest(Model):
+    """Honest causal-tree ensemble step for uplift / CATE estimation (Pattern A — inline).
+
+    - fit(df, target=None) -> self: fits `n_estimators` bootstrap causal trees
+      `_CausalTree` with Euclidean divergence splits and honest leaf CATE
+      (`trees_`).
+    - predict(df) -> CadwDataFrame: streams batches out-of-core and appends
+      predicted individual uplift `{output_col}` (`float64`, default `"uplift"`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_uplift"
+
+    __slots__ = (
+        "_X_cols",
+        "_treatment_col",
+        "_y_col",
+        "_n_estimators",
+        "_max_depth",
+        "_learning_rate",
+        "_seed",
+        "_max_samples",
+        "_batch_size",
+        "_output_col",
+        "_trees",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        treatment_col: Optional[str] = None,
+        y_col: Optional[str] = None,
+        *,
+        n_estimators: int = 50,
+        max_depth: int = 3,
+        learning_rate: float = 0.1,
+        seed: int = 0,
+        max_samples: Optional[int] = None,
+        batch_size: Optional[int] = None,
+        output_col: str = "uplift",
+    ) -> None:
+        if int(n_estimators) < 1:
+            raise ValueError("UpliftForest: n_estimators must be >= 1")
+        if int(max_depth) < 1:
+            raise ValueError("UpliftForest: max_depth must be >= 1")
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._treatment_col: Optional[str] = (
+            str(treatment_col) if treatment_col is not None else None
+        )
+        self._y_col: Optional[str] = str(y_col) if y_col is not None else None
+        self._n_estimators = int(n_estimators)
+        self._max_depth = int(max_depth)
+        self._learning_rate = float(learning_rate)
+        self._seed = int(seed)
+        self._max_samples = max_samples
+        self._batch_size = batch_size
+        self._output_col = str(output_col)
+
+        self._trees: list[_CausalTree] = []
+
+    @property
+    def trees_(self) -> list[_CausalTree]:
+        return list(self._trees)
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str, str]:
+        if self._treatment_col is None:
+            raise ValueError("UpliftForest: treatment_col is required")
+        y_c = self._y_col if self._y_col is not None else target
+        if y_c is None:
+            raise ValueError("UpliftForest: y_col (or target) is required")
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            exclude = {self._treatment_col, str(y_c)}
+            cols = []
+            for c in df._columns:
+                if c in exclude:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("UpliftForest: X_cols must be non-empty")
+        return cols, self._treatment_col, str(y_c)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, t_col, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._treatment_col = t_col
+        self._y_col = y_c
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        model = fit_uplift(
+            df,
+            cols,
+            t_col,
+            y_c,
+            n_estimators=self._n_estimators,
+            max_depth=self._max_depth,
+            learning_rate=self._learning_rate,
+            seed=self._seed,
+            max_samples=self._max_samples,
+            memory_guard=mg,
+        )
+        self._trees = list(model.trees_)
+        self._fitted_ = True
+        return self
+
+    def _predict_matrix_np(self, X: np.ndarray) -> np.ndarray:
+        n = len(X)
+        if n == 0 or not self._trees:
+            return np.zeros(n, dtype=np.float64)
+        preds = np.zeros(n, dtype=np.float64)
+        for tr in self._trees:
+            preds += tr.predict(X)
+        return preds / float(len(self._trees))
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return self._predict_matrix_np(arr)
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._X_cols is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.float64(), nullable=True))
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="uplift.predict", extra_factor=2.0)
+                pred_b = self._predict_matrix_np(_stack_numeric_safe(b, cols))
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(pred_b, type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 2)
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_uplift",
+                    dc,
+                    d_override=d,
+                    n_estimators=self._n_estimators,
+                    max_depth=self._max_depth,
+                )
+            )
+        except KeyError:
+            max_nodes = (2 ** (self._max_depth + 1)) - 1
+            return int(self._n_estimators * (max_nodes * 128 + 256) + 1024)
+
+    def state_bytes(self) -> int:
+        if not self._fitted_ or not self._trees:
+            return 0
+        return int(sum(tr.state_nbytes() for tr in self._trees) + 1024)
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "treatment_col": self._treatment_col,
+            "y_col": self._y_col,
+            "n_estimators": self._n_estimators,
+            "max_depth": self._max_depth,
+            "learning_rate": self._learning_rate,
+            "seed": self._seed,
+            "max_samples": self._max_samples,
+            "batch_size": self._batch_size,
+            "output_col": self._output_col,
+            "trees": [
+                {
+                    "max_depth": tr.max_depth,
+                    "min_samples_leaf": tr.min_samples_leaf,
+                    "n_quantiles": tr.n_quantiles,
+                    "n_nodes": tr.n_nodes_,
+                    "root": tr.root_,
+                }
+                for tr in self._trees
+            ],
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "UpliftForest":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            treatment_col=d.get("treatment_col"),
+            y_col=d.get("y_col"),
+            n_estimators=d.get("n_estimators", 50),
+            max_depth=d.get("max_depth", 3),
+            learning_rate=d.get("learning_rate", 0.1),
+            seed=d.get("seed", 0),
+            max_samples=d.get("max_samples"),
+            batch_size=d.get("batch_size"),
+            output_col=d.get("output_col", "uplift"),
+        )
+        if d.get("fitted") and d.get("trees"):
+            trees: list[_CausalTree] = []
+            for td in d["trees"]:
+                tr = _CausalTree(
+                    max_depth=int(td.get("max_depth", obj._max_depth)),
+                    min_samples_leaf=int(td.get("min_samples_leaf", 20)),
+                    n_quantiles=int(td.get("n_quantiles", 10)),
+                )
+                tr.root_ = td.get("root")
+                tr.n_nodes_ = int(td.get("n_nodes", 0))
+                trees.append(tr)
+            obj._trees = trees
+            obj._fitted_ = True
+        return obj
+
+
+def _register_uplift():
+    """Register UpliftForest with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(UpliftForest.__name__, UpliftForest)
+    except Exception:
+        pass
+
+
+_register_uplift()
