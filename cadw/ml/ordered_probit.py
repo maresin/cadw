@@ -28,11 +28,11 @@ import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
+from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
-from cadw.ops.mcmc import sgmcmc, srvr_hmc
-
-
 from cadw.ops.batch import batch_to_float64_matrix as _stack_X
+from cadw.ops.mcmc import sgmcmc, srvr_hmc
+from cadw.steps.base import Model
 
 
 def _norm_pdf(x):
@@ -60,11 +60,7 @@ def _cutpoints_from_a(a: np.ndarray, K: int) -> np.ndarray:
 
 
 def _ordered_probit_grad_log_den_data(batch, theta, X_cols, y_col, K):
-    """Sum over batch of ∇log p(y_i | x_i, θ). For sgmcmc (v0.9.229-a).
-
-    Returns (d,) — NO batch-mean normalization. The sgmcmc primitive
-    scales by n/batch_size internally (reference sghmc.py line 46).
-    """
+    """Sum over batch of ∇log p(y_i | x_i, θ). For sgmcmc (v0.9.229-a)."""
     d = len(X_cols)
     beta = theta[:d]
     a = theta[d:]
@@ -88,7 +84,7 @@ def _ordered_probit_grad_log_den_data(batch, theta, X_cols, y_col, K):
     _GRAD_CLIP = 5.0
     dl_obs_deta = np.clip(
         (pdf_at[idx, y] - pdf_at[idx, y + 1]) / p_obs, -_GRAD_CLIP, _GRAD_CLIP)
-    dl_dbeta = X.T @ dl_obs_deta  # SUM over batch (NOT /n_b)
+    dl_dbeta = X.T @ dl_obs_deta
 
     dl_dc = np.zeros(K - 1, dtype=np.float64)
     y_arr = y
@@ -123,26 +119,22 @@ def _ordered_probit_grad_log_den_prior(theta, prior_scale):
     return -theta / (prior_scale ** 2)
 
 
-
 @dataclass
 class OrderedProbitModel:
     """Bayesian ordered probit with posterior samples."""
-    coef_mean_: np.ndarray         # (d,) posterior mean
-    cutpoints_mean_: np.ndarray    # (K-1,)
-    coef_samples_: np.ndarray      # (n_samples, d)
-    cutpoints_samples_: np.ndarray # (n_samples, K-1)
+    coef_mean_: np.ndarray
+    cutpoints_mean_: np.ndarray
+    coef_samples_: np.ndarray
+    cutpoints_samples_: np.ndarray
     feature_names_: list
     n_classes_: int
     prior_scale_: float
-    method_: str                    # "sghmc" | "gibbs"
+    method_: str
     n_samples_: int
     n_rows_: int
     seed_: int
 
     def state_nbytes(self) -> int:
-        d = len(self.coef_mean_)
-        K = self.n_classes_
-        n_s = self.n_samples_
         return int(
             self.coef_mean_.nbytes
             + self.cutpoints_mean_.nbytes
@@ -152,18 +144,17 @@ class OrderedProbitModel:
         )
 
     def _predict_proba_single(self, X: np.ndarray, beta: np.ndarray,
-                                c: np.ndarray) -> np.ndarray:
+                              c: np.ndarray) -> np.ndarray:
         """(n, K) probs for one sample (beta, c)."""
-        eta = X @ beta  # (n,)
+        eta = X @ beta
         c_full = np.concatenate(([-np.inf], c, [np.inf]))
-        # cdf_at[i, k] = Φ(c_full[k] - η_i) for k=0..K (K+1 cutpoints)
-        cdf_at = _norm_cdf(c_full[None, :] - eta[:, None])  # (n, K+1)
-        probs = cdf_at[:, 1:] - cdf_at[:, :-1]  # (n, K) — differences
+        cdf_at = _norm_cdf(c_full[None, :] - eta[:, None])
+        probs = cdf_at[:, 1:] - cdf_at[:, :-1]
         return probs
 
     def predict_proba(self, df, *, n_draws: int = 100,
-                       memory_guard: Optional[MemoryGuard] = None,
-                       batch_size: Optional[int] = None):
+                      memory_guard: Optional[MemoryGuard] = None,
+                      batch_size: Optional[int] = None):
         """Average over n_draws posterior samples; returns CadwDataFrame."""
         from cadw import CadwDataFrame
         mg = memory_guard or df._memory_guard
@@ -172,23 +163,23 @@ class OrderedProbitModel:
                 raise KeyError(f"predict_proba: column {c!r} not in df")
         n_total = int(df.count())
         K = self.n_classes_
-        mg.check_state(n_total * K * 8 + 256,
-                       name="ordered_probit.predict_proba_output")
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(n_total * K * 8 + 256,
+                           name="ordered_probit.predict_proba_output")
         out = np.zeros((n_total, K), dtype=np.float64)
 
-        # Pick n_draws samples from posterior
         rng = np.random.default_rng(self.seed_ + 1000)
-        idx = rng.choice(self.n_samples_, size=int(n_draws), replace=False)
+        draws_eff = min(int(n_draws), self.n_samples_)
+        idx = rng.choice(self.n_samples_, size=draws_eff, replace=False)
 
         _bs = batch_size if batch_size is not None else 1000
-        # First pass: compute per-row probs summed over draws
         off = 0
         for b in df._iter_filtered_batches(batch_size=_bs):
-            mg.check_batch(b, name="ordered_probit.predict_proba",
-                           extra_factor=3.0)
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="ordered_probit.predict_proba",
+                               extra_factor=3.0)
             X = _stack_X(b, self.feature_names_)
             n_b = X.shape[0]
-            # Per-sample probs
             for si in idx:
                 beta = self.coef_samples_[si]
                 c = self.cutpoints_samples_[si]
@@ -196,7 +187,7 @@ class OrderedProbitModel:
             off += n_b
         if off != n_total:
             out = out[:off]
-        out /= float(n_draws)
+        out /= float(draws_eff)
 
         cols = {f"class_{k}_proba": pa.array(out[:, k], type=pa.float64())
                 for k in range(K)}
@@ -204,14 +195,13 @@ class OrderedProbitModel:
             pa.table(cols), memory_guard=mg)
 
     def predict(self, df, *, n_draws: int = 100,
-                 memory_guard: Optional[MemoryGuard] = None,
-                 batch_size: Optional[int] = None):
+                memory_guard: Optional[MemoryGuard] = None,
+                batch_size: Optional[int] = None):
         """argmax of predict_proba -> CadwDataFrame with class_pred."""
         from cadw import CadwDataFrame
         mg = memory_guard or df._memory_guard
         proba_df = self.predict_proba(
             df, n_draws=n_draws, memory_guard=mg, batch_size=batch_size)
-        # Iterate proba_df to compute argmax
         n_total = int(df.count())
         out = np.empty(n_total, dtype=np.int64)
         off = 0
@@ -243,19 +233,7 @@ def fit_ordered_probit(
     memory_guard: Optional[MemoryGuard] = None,
     batch_size: "int | None" = None,
 ) -> OrderedProbitModel:
-    """Fit Bayesian ordered probit (dual method).
-
-    Args:
-      df, X_cols, y_col: standard.
-      n_classes: K (>= 2); auto-detect if None.
-      method: 'sghmc' (default, OOC via subsampling) | 'gibbs' (exact,
-        n<=1e5).
-      n_samples: posterior draws to keep.
-      n_burnin: warmup.
-      lr: SGHMC step size (ignored for gibbs).
-      prior_scale: N(0, prior_scale²) prior on (β, a).
-      seed, memory_guard, batch_size: standard.
-    """
+    """Fit Bayesian ordered probit (dual method)."""
     if isinstance(X_cols, str):
         X_cols = [X_cols]
     X_cols = list(X_cols)
@@ -275,6 +253,7 @@ def fit_ordered_probit(
             raise KeyError(f"fit_ordered_probit: column {c!r} not in df")
 
     schema = df._dataset.schema
+    assert schema is not None
     for c in X_cols:
         t = schema.field(c).type
         if not (pa.types.is_integer(t) or pa.types.is_floating(t)):
@@ -287,10 +266,10 @@ def fit_ordered_probit(
     if n_total == 0:
         raise ValueError("fit_ordered_probit: empty input")
 
-    # Detect K
     y_all = []
     for b in df._iter_filtered_batches(batch_size=10000):
-        mg.check_batch(b, name="ordered_probit.detect_K", extra_factor=2.0)
+        if mg is not None and hasattr(mg, "check_batch"):
+            mg.check_batch(b, name="ordered_probit.detect_K", extra_factor=2.0)
         y_all.append(b.column(y_col).to_numpy(
             zero_copy_only=False).astype(np.int64, copy=False))
     y_concat = np.concatenate(y_all) if len(y_all) > 1 else y_all[0]
@@ -307,41 +286,29 @@ def fit_ordered_probit(
             f"y must be 0-based contiguous")
     K = K_detected
     del y_concat
-    gc_needed = True
 
-    # Initialize theta: β=0; a: c_0=0.5, log-diffs=log(1) = 0 → c_j = 0.5+j
     theta_init = np.zeros(d + (K - 1), dtype=np.float64)
-    # Init cutpoints from empirical quantiles of y (rough):
-    # a_0 = c_0 (midpoint between class 0 and 1 means of y rank)
-    # Subsequent exp(a_m) = spacing between adjacent cutpoints
-    # Use quantile-based init: c_k = norm.ppf((k+1)/K)
     for kk in range(K - 1):
         q = (kk + 1) / float(K)
-        # Inverse normal CDF via math.erfinv: norm.ppf(q) = √2 erfinv(2q-1)
         import math as _math
         try:
             from cadw.ops.numeric import erfinv
-            theta_init[d + kk] = _math.sqrt(2.0) * erfinv(2.0 * q - 1.0)
+            theta_init[d + kk] = _math.sqrt(2.0) * float(np.asarray(erfinv(2.0 * q - 1.0)))
         except Exception:
             theta_init[d + kk] = 0.0
-    # Convert quantile c to 'a' parameterization: c_0 = a_0, c_j = a_0 + sum exp(a_m)
-    # Simplified: set a_0 = c_0, exp(a_m) = c_m - c_{m-1}
     if K > 1:
         c_quantiles = theta_init[d:].copy()
         theta_init[d] = c_quantiles[0]
         if K > 2:
-            diffs = np.maximum(np.diff(c_quantiles), 0.3)  # min 0.3 spacing
-            theta_init[d+1:] = np.log(diffs)
+            diffs = np.maximum(np.diff(c_quantiles), 0.3)
+            theta_init[d + 1:] = np.log(diffs)
 
-    # State guard: samples(n_s*(d+K-1)) + θ(d+K-1) + ... ≈
-    mg.check_state(
-        n_samples * (d + K - 1) * 8 + (d + K - 1) * 8 * 4 + 256,
-        name="ordered_probit.state")
+    if mg is not None and hasattr(mg, "check_state"):
+        mg.check_state(
+            n_samples * (d + K - 1) * 8 + (d + K - 1) * 8 * 4 + 256,
+            name="ordered_probit.state")
 
     if method == "sghmc":
-        # P63 (v0.9.229-a): sgmcmc reference API.
-        # V_hat=I, C=20*I verified: mean=1.99, std=0.033 on Gaussian.
-        from functools import partial as _partial
         _V_hat = np.eye(d + K - 1)
         _C = 20.0 * np.eye(d + K - 1)
 
@@ -368,12 +335,13 @@ def fit_ordered_probit(
         cutpoint_samples = np.stack(
             [_cutpoints_from_a(a, K) for a in a_samples], axis=0)
     elif method == "srvr-hmc":
-        # v0.9.229-b/B: SRVR-HMC (Zou 2019) — variance-reduced.
         def _gdata_srvr(batch, th):
             return _ordered_probit_grad_log_den_data(
                 batch, th, X_cols, y_col, K)
+
         def _gprior_srvr(th):
             return _ordered_probit_grad_log_den_prior(th, prior_scale)
+
         _B_srvr = min(100, max(50, int(n_total // 10)))
         samples = srvr_hmc(
             df, _gdata_srvr, _gprior_srvr, theta_init,
@@ -385,7 +353,7 @@ def fit_ordered_probit(
         cutpoint_samples = np.stack(
             [_cutpoints_from_a(a, K) for a in a_samples], axis=0)
 
-    else:  # gibbs — Albert-Chib z-augmentation
+    else:
         if n_total > 100000:
             from cadw.core.memory_guard import MemoryLimitExceeded
             raise MemoryLimitExceeded(
@@ -393,15 +361,16 @@ def fit_ordered_probit(
                 f"Gibbs requires full data per iteration (intrinsic). "
                 f"Use method='sghmc' for large n. Precedent: MH/NUTS "
                 f"W_probabilistic debt.")
-        # Materialize X, y once (n <= 1e5, ≤ 1e5*20*8 = 16 MB)
-        mg.check_state(n_total * (d + 1) * 8 + 256,
-                       name="ordered_probit.gibbs_data")
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(n_total * (d + 1) * 8 + 256,
+                           name="ordered_probit.gibbs_data")
         X_all = np.empty((n_total, d), dtype=np.float64)
         y_all_arr = np.empty(n_total, dtype=np.int64)
         off = 0
         for b in df._iter_filtered_batches(batch_size=10000):
-            mg.check_batch(b, name="ordered_probit.gibbs_scan",
-                           extra_factor=2.0)
+            if mg is not None and hasattr(mg, "check_batch"):
+                mg.check_batch(b, name="ordered_probit.gibbs_scan",
+                               extra_factor=2.0)
             X_all[off:off + b.num_rows] = _stack_X(b, X_cols)
             y_all_arr[off:off + b.num_rows] = b.column(y_col).to_numpy(
                 zero_copy_only=False).astype(np.int64, copy=False)
@@ -415,7 +384,6 @@ def fit_ordered_probit(
             beta = theta[:d]
             c = _cutpoints_from_a(theta[d:], K)
             c_full = np.concatenate(([-np.inf], c, [np.inf]))
-            # Sample z_i | y_i, β, c (truncated Normal)
             eta = X_all @ beta
             z = np.empty(n_total)
             for k in range(K):
@@ -425,41 +393,26 @@ def fit_ordered_probit(
                 nk = int(mask.sum())
                 if nk == 0:
                     continue
-                # Sample truncated N(0,1) on (lo, hi) via inverse CDF
                 lo_cdf = _norm_cdf(lo) if np.isfinite(lo).any() else np.zeros(nk)
                 hi_cdf = _norm_cdf(hi) if np.isfinite(hi).any() else np.ones(nk)
-                # Handle ±inf
                 lo_cdf = np.where(np.isfinite(lo), lo_cdf, 0.0)
                 hi_cdf = np.where(np.isfinite(hi), hi_cdf, 1.0)
                 u = rng.uniform(size=nk)
                 p = lo_cdf + u * (hi_cdf - lo_cdf)
                 p = np.clip(p, 1e-12, 1.0 - 1e-12)
                 from cadw.ops.numeric import erfinv
-                z_t = np.array([math.sqrt(2.0) * erfinv(float(2.0 * pi - 1.0))
-                                for pi in p])
+                z_t = np.array([
+                    math.sqrt(2.0) * float(np.asarray(erfinv(float(2.0 * pi - 1.0))))
+                    for pi in p
+                ])
                 z[mask] = z_t + eta[mask]
-            # Sample β | z, prior: N((X'X+1/σ²I)^{-1} X'z, (X'X+1/σ²I)^{-1})
             XtX = X_all.T @ X_all + np.eye(d) / (prior_scale ** 2)
             Xtz = X_all.T @ z
             beta_post_mean = np.linalg.solve(XtX, Xtz)
             beta_post_cov = np.linalg.inv(XtX)
             beta_new = rng.multivariate_normal(beta_post_mean, beta_post_cov)
-            # Sample c | z: uniform on constraint c_{y-1} < z <= c_y
-            # (WLOG: use standard approach — for each k, c_k = max
-            # needed lower bound + small adjustments; simplified:
-            # use sample from constrained region; approximated via
-            # taking z order statistics)
-            # Simple approximation: c_k = max z where y <= k  (lower bound)
-            #                  c_k = min z where y > k    (upper bound)
-            # → uniform on [lower, upper]
             c_new = np.empty(K - 1, dtype=np.float64)
             for k in range(K - 1):
-                # Albert-Chib bounds for c_k:
-                #   For y_i == k:  z_i <= c_k  → c_k >= z_i  (LOWER bound)
-                #   For y_i >  k:  c_k <  z_i  → c_k <  z_i  (UPPER bound)
-                # P45 FIX: previous impl had lower/upper masks SWAPPED
-                # (guaranteed lo > hi -> always midpoint -> degenerate
-                #  c_0 = c_1). Correct:
                 lower_mask = (y_all_arr == k)
                 upper_mask = (y_all_arr > k)
                 lo = z[lower_mask].max() if lower_mask.any() else -np.inf
@@ -468,8 +421,6 @@ def fit_ordered_probit(
                     if hi > lo:
                         c_new[k] = rng.uniform(lo, hi)
                     else:
-                        # P44 fix: z samples inconsistent across classes
-                        # (poor init); use midpoint as fallback.
                         c_new[k] = 0.5 * (lo + hi)
                 elif np.isfinite(lo):
                     c_new[k] = lo + rng.exponential(1.0)
@@ -477,8 +428,6 @@ def fit_ordered_probit(
                     c_new[k] = hi - rng.exponential(1.0)
                 else:
                     c_new[k] = 0.0
-            # Convert c_new to a: c_0 = a_0, c_j = c_0 + Σ exp(a_m)
-            # a_0 = c_0; exp(a_m) = c_m - c_{m-1}
             a_new = np.empty(K - 1, dtype=np.float64)
             a_new[0] = c_new[0]
             if K > 2:
@@ -511,3 +460,339 @@ def fit_ordered_probit(
     )
     log_fit("ordered_probit", state_bytes=model.state_nbytes())
     return model
+
+class OrderedProbit(Model):
+    """Bayesian ordered probit regression step (Albert & Chib 1993; Chen et al. 2014; Pattern A — inline).
+
+    - fit(df, target=None) -> self: runs SGHMC / SRVR-HMC / Albert-Chib Gibbs
+      posterior sampling over `(beta, cutpoints)`, storing `coef_mean_`,
+      `cutpoints_mean_`, `coef_samples_`, and `cutpoints_samples_`.
+    - predict(df) -> CadwDataFrame: streams batches out-of-core, averages
+      cumulative normal class probabilities over `n_draws` posterior samples,
+      and appends `{output_col}` (`int64`) and `{proba_prefix}_{0..K-1}` (`float64`).
+    - to_dict() / from_dict(d) — JSON-compatible state serialization.
+    """
+    is_barrier = True
+    cadw_function = "fit_ordered_probit"
+
+    __slots__ = (
+        "_X_cols",
+        "_y_col",
+        "_n_classes",
+        "_method",
+        "_n_samples",
+        "_n_burnin",
+        "_lr",
+        "_max_tree_depth",
+        "_prior_scale",
+        "_seed",
+        "_batch_size",
+        "_n_draws",
+        "_output_col",
+        "_proba_prefix",
+        "_coef_mean",
+        "_cutpoints_mean",
+        "_coef_samples",
+        "_cutpoints_samples",
+        "_n_classes_fitted",
+        "_n_rows",
+    )
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        y_col: Optional[str] = None,
+        *,
+        n_classes: Optional[int] = None,
+        method: str = "sghmc",
+        n_samples: int = 500,
+        n_burnin: int = 3000,
+        lr: float = 0.01,
+        max_tree_depth: int = 8,
+        prior_scale: float = 1.0,
+        seed: int = 0,
+        batch_size: Optional[int] = None,
+        n_draws: int = 100,
+        output_col: str = "class_pred",
+        proba_prefix: str = "class",
+    ) -> None:
+        if method not in ("sghmc", "gibbs", "srvr-hmc", "nuts"):
+            raise ValueError(
+                f"OrderedProbit: method must be 'sghmc'|'gibbs'|'srvr-hmc'|'nuts'; got {method!r}"
+            )
+        if float(prior_scale) <= 0.0:
+            raise ValueError(f"OrderedProbit: prior_scale must be > 0; got {prior_scale}")
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+
+        self._y_col: Optional[str] = str(y_col) if y_col is not None else None
+        self._n_classes: Optional[int] = int(n_classes) if n_classes is not None else None
+        self._method = str(method)
+        self._n_samples = int(n_samples)
+        self._n_burnin = int(n_burnin)
+        self._lr = float(lr)
+        self._max_tree_depth = int(max_tree_depth)
+        self._prior_scale = float(prior_scale)
+        self._seed = int(seed)
+        self._batch_size = batch_size
+        self._n_draws = int(n_draws)
+        self._output_col = str(output_col)
+        self._proba_prefix = str(proba_prefix)
+
+        self._coef_mean: Optional[np.ndarray] = None
+        self._cutpoints_mean: Optional[np.ndarray] = None
+        self._coef_samples: Optional[np.ndarray] = None
+        self._cutpoints_samples: Optional[np.ndarray] = None
+        self._n_classes_fitted: int = 0
+        self._n_rows: int = 0
+
+    @property
+    def coef_mean_(self) -> Optional[np.ndarray]:
+        return self._coef_mean
+
+    @property
+    def cutpoints_mean_(self) -> Optional[np.ndarray]:
+        return self._cutpoints_mean
+
+    @property
+    def n_classes_(self) -> int:
+        return self._n_classes_fitted
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        y_c = self._y_col if self._y_col is not None else target
+        if y_c is None:
+            raise ValueError("OrderedProbit: y_col (or target) is required")
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            cols = []
+            for c in df._columns:
+                if c == y_c:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError("OrderedProbit: X_cols is empty")
+        return cols, str(y_c)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._y_col = y_c
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+
+        model = fit_ordered_probit(
+            df,
+            cols,
+            y_c,
+            n_classes=self._n_classes,
+            method=self._method,
+            n_samples=self._n_samples,
+            n_burnin=self._n_burnin,
+            lr=self._lr,
+            max_tree_depth=self._max_tree_depth,
+            prior_scale=self._prior_scale,
+            seed=self._seed,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._coef_mean = np.asarray(model.coef_mean_, dtype=np.float64).copy()
+        self._cutpoints_mean = np.asarray(model.cutpoints_mean_, dtype=np.float64).copy()
+        self._coef_samples = np.asarray(model.coef_samples_, dtype=np.float64).copy()
+        self._cutpoints_samples = np.asarray(model.cutpoints_samples_, dtype=np.float64).copy()
+        self._n_classes_fitted = int(model.n_classes_)
+        self._n_rows = int(model.n_rows_)
+        self._fitted_ = True
+        return self
+
+    def _proba_np(self, X: np.ndarray, n_draws: Optional[int] = None) -> np.ndarray:
+        assert self._coef_samples is not None and self._cutpoints_samples is not None
+        K = self._n_classes_fitted
+        n_s = len(self._coef_samples)
+        draws_eff = min(int(self._n_draws if n_draws is None else n_draws), n_s)
+        rng = np.random.default_rng(self._seed + 1000)
+        idx = rng.choice(n_s, size=draws_eff, replace=False)
+        probs = np.zeros((len(X), K), dtype=np.float64)
+        for si in idx:
+            eta = X @ self._coef_samples[si]
+            c_full = np.concatenate(([-np.inf], self._cutpoints_samples[si], [np.inf]))
+            cdf_at = _norm_cdf(c_full[None, :] - eta[:, None])
+            probs += cdf_at[:, 1:] - cdf_at[:, :-1]
+        probs /= float(draws_eff)
+        return probs
+
+    def predict_proba_numpy(self, X: np.ndarray, n_draws: Optional[int] = None) -> np.ndarray:
+        self._ensure_ready_for("predict_proba_numpy")
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return self._proba_np(arr, n_draws=n_draws)
+
+    def predict_numpy(self, X: np.ndarray, n_draws: Optional[int] = None) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        probs = self.predict_proba_numpy(X, n_draws=n_draws)
+        return np.argmax(probs, axis=1).astype(np.int64)
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert (
+            self._X_cols is not None
+            and self._coef_samples is not None
+            and self._cutpoints_samples is not None
+        )
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+
+        K = self._n_classes_fitted
+        orig_schema = df._dataset.schema
+        assert orig_schema is not None
+        out_fields = [orig_schema.field(c) for c in df._columns]
+        out_fields.append(pa.field(self._output_col, pa.int64(), nullable=True))
+        for k in range(K):
+            out_fields.append(
+                pa.field(f"{self._proba_prefix}_{k}_proba", pa.float64(), nullable=True)
+            )
+        out_schema = pa.schema(out_fields)
+
+        cols = self._X_cols
+        mg = getattr(df, "_memory_guard", None)
+
+        def _iter_pred():
+            for b in df._iter_filtered_batches(batch_size=self._batch_size):
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="ordered_probit.predict_proba", extra_factor=3.0)
+                probs_b = self._proba_np(_stack_X(b, cols))
+                pred_b = np.argmax(probs_b, axis=1).astype(np.int64)
+                arrays = [b.column(c) for c in df._columns]
+                arrays.append(pa.array(pred_b, type=pa.int64()))
+                for k in range(K):
+                    arrays.append(pa.array(probs_b[:, k], type=pa.float64()))
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(
+            out_schema, _iter_pred(), df._new_dataset_dir()
+        )
+        return df.__class__(
+            new_ds,
+            memory_guard=df._memory_guard,
+            spill_dir=df._spill_dir,
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 1)
+        K = self._n_classes_fitted if self._n_classes_fitted > 0 else (self._n_classes or 3)
+        try:
+            return int(
+                estimate_card_state_bytes(
+                    "fit_ordered_probit",
+                    dc,
+                    d_override=d,
+                    k=K,
+                    n_samples=self._n_samples,
+                )
+            )
+        except KeyError:
+            return int(
+                (self._n_samples + 1) * (d + K - 1) * 8 + 256
+            )
+
+    def state_bytes(self) -> int:
+        if (
+            not self._fitted_
+            or self._coef_mean is None
+            or self._cutpoints_mean is None
+            or self._coef_samples is None
+            or self._cutpoints_samples is None
+        ):
+            return 0
+        return int(
+            self._coef_mean.nbytes
+            + self._cutpoints_mean.nbytes
+            + self._coef_samples.nbytes
+            + self._cutpoints_samples.nbytes
+            + 256
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "X_cols": self._X_cols,
+            "y_col": self._y_col,
+            "n_classes": self._n_classes,
+            "method": self._method,
+            "n_samples": self._n_samples,
+            "n_burnin": self._n_burnin,
+            "lr": self._lr,
+            "max_tree_depth": self._max_tree_depth,
+            "prior_scale": self._prior_scale,
+            "seed": self._seed,
+            "batch_size": self._batch_size,
+            "n_draws": self._n_draws,
+            "output_col": self._output_col,
+            "proba_prefix": self._proba_prefix,
+            "n_classes_fitted": self._n_classes_fitted,
+            "n_rows": self._n_rows,
+            "coef_mean": self._coef_mean.tolist() if self._coef_mean is not None else None,
+            "cutpoints_mean": (
+                self._cutpoints_mean.tolist() if self._cutpoints_mean is not None else None
+            ),
+            "coef_samples": (
+                self._coef_samples.tolist() if self._coef_samples is not None else None
+            ),
+            "cutpoints_samples": (
+                self._cutpoints_samples.tolist()
+                if self._cutpoints_samples is not None
+                else None
+            ),
+            "fitted": bool(self._fitted_),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "OrderedProbit":
+        obj = cls(
+            X_cols=d.get("X_cols"),
+            y_col=d.get("y_col"),
+            n_classes=d.get("n_classes"),
+            method=d.get("method", "sghmc"),
+            n_samples=d.get("n_samples", 500),
+            n_burnin=d.get("n_burnin", 3000),
+            lr=d.get("lr", 0.01),
+            max_tree_depth=d.get("max_tree_depth", 8),
+            prior_scale=d.get("prior_scale", 1.0),
+            seed=d.get("seed", 0),
+            batch_size=d.get("batch_size"),
+            n_draws=d.get("n_draws", 100),
+            output_col=d.get("output_col", "class_pred"),
+            proba_prefix=d.get("proba_prefix", "class"),
+        )
+        if d.get("fitted") and d.get("coef_mean") is not None:
+            obj._coef_mean = np.asarray(d["coef_mean"], dtype=np.float64)
+            obj._cutpoints_mean = np.asarray(d["cutpoints_mean"], dtype=np.float64)
+            obj._coef_samples = np.asarray(d["coef_samples"], dtype=np.float64)
+            obj._cutpoints_samples = np.asarray(d["cutpoints_samples"], dtype=np.float64)
+            obj._n_classes_fitted = int(d.get("n_classes_fitted", len(obj._cutpoints_mean) + 1))
+            obj._n_rows = int(d.get("n_rows", 0))
+            obj._fitted_ = True
+        return obj
+
+
+def _register_ordered_probit():
+    """Register OrderedProbit with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    try:
+        register_step_type(OrderedProbit.__name__, OrderedProbit)
+    except Exception:
+        pass
+
+
+_register_ordered_probit()
