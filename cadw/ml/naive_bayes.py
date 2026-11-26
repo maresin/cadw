@@ -1,4 +1,3 @@
-
 """Naive Bayes (v0.7.6) — Gaussian, Multinomial, Bernoulli.
 
 Composition: one Reduce (per-class stats) + streaming predict.
@@ -25,19 +24,12 @@ import numpy as np
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
+from cadw.ops.numeric import softmax as _softmax
 from cadw.ops.reduce import ReduceOp, reduce
+from cadw.steps.base import Model
 
 
 _VARIANTS = ("gaussian", "multinomial", "bernoulli")
-
-
-# ============ helpers ============
-
-
-
-
-
-from cadw.ops.numeric import softmax as _softmax
 
 
 # ============ ReduceOps ============
@@ -45,10 +37,7 @@ from cadw.ops.numeric import softmax as _softmax
 class _GaussianStatsOp(ReduceOp):
 
     def batch_memory_factor(self) -> float:
-        # 2*batch (X_parts + X_masked) + 1*batch allocator;
-        # state += in-place, no double
         return 3.0
-
 
     def __init__(self, feature_cols: Sequence[str], target_col: str):
         self.feature_cols = list(feature_cols)
@@ -56,16 +45,6 @@ class _GaussianStatsOp(ReduceOp):
         self.d = len(feature_cols)
 
     def estimate_state_nbytes(self) -> int:
-        # v0.7.6-fix: pre-init bound for reduce() check_state.
-        # Real state is O(C×d), C discovered dynamically from y.
-        # v0.9.22 (§13.4/242, AUDIT_ML §1.3): C_ASSUMED=64 (was 32).
-        # Audit: K=100 gives 3.125× drift, K=500 gives 15.6×; but
-        # measured RSS is tiny (2 MB @ K=100) — not a RAM bug,
-        # per-update check_state enforces actual bound. Bumping to 64
-        # doubles the assumption (covers K≤64) without breaking
-        # K>32 users (audit's ValueError K>32 too aggressive for 0
-        # RAM win).
-        # Per class: 8 (n) + 8d (sum_x) + 8d (sum_xx) = 8 + 16d.
         return 64 * (8 + 16 * self.d)
 
     def init(self):
@@ -87,10 +66,7 @@ class _GaussianStatsOp(ReduceOp):
                 state[key] = [0, np.zeros(self.d), np.zeros(self.d)]
             state[key][0] += int(Xc.shape[0])
             state[key][1] += Xc.sum(axis=0)
-            # O4 (v0.9.107, DEC-021): einsum avoids (B_c, d) temp from
-            # (Xc * Xc). Bit-identical; measured negligible for typical
-            # d, but no downside.
-            state[key][2] += np.einsum('ij,ij->j', Xc, Xc)
+            state[key][2] += np.einsum("ij,ij->j", Xc, Xc)
         return state
 
     def merge(self, a, b):
@@ -120,16 +96,16 @@ class _GaussianStatsOp(ReduceOp):
                 var[i] = ss / n - mean[i] ** 2
         return {
             "classes": np.array(classes, dtype=np.float64),
-            "n_c": n_c, "mean": mean, "var": var,
+            "n_c": n_c,
+            "mean": mean,
+            "var": var,
         }
 
 
 class _MultinomialStatsOp(ReduceOp):
 
     def batch_memory_factor(self) -> float:
-        # same pattern as Gaussian; state += in-place, no double
         return 3.0
-
 
     def __init__(self, feature_cols: Sequence[str], target_col: str):
         self.feature_cols = list(feature_cols)
@@ -137,8 +113,6 @@ class _MultinomialStatsOp(ReduceOp):
         self.d = len(feature_cols)
 
     def estimate_state_nbytes(self) -> int:
-        # Per class: 8 (n) + 8d (sum_x) = 8 + 8d.
-        # v0.9.22 (§13.4/242): C_ASSUMED=64 (was 32). See Gaussian.
         return 64 * (8 + 8 * self.d)
 
     def init(self):
@@ -185,17 +159,14 @@ class _MultinomialStatsOp(ReduceOp):
             feature_sum[i] = s
         return {
             "classes": np.array(classes, dtype=np.float64),
-            "n_c": n_c, "feature_sum": feature_sum,
+            "n_c": n_c,
+            "feature_sum": feature_sum,
         }
-
 
 class _BernoulliStatsOp(ReduceOp):
 
     def batch_memory_factor(self) -> float:
-        # Post-O3: Xb is bool (1/8 memory), Xc small. Peak = X + Xc + Xb_bool
-        # + allocator. Coef measured = 2.006 (iter-5). Guard = ceil to 3.0.
         return 3.0
-
 
     def __init__(self, feature_cols: Sequence[str], target_col: str):
         self.feature_cols = list(feature_cols)
@@ -203,8 +174,6 @@ class _BernoulliStatsOp(ReduceOp):
         self.d = len(feature_cols)
 
     def estimate_state_nbytes(self) -> int:
-        # Per class: 8 (n) + 8d (count_ones) = 8 + 8d.
-        # v0.9.22 (§13.4/242): C_ASSUMED=64 (was 32). See Gaussian.
         return 64 * (8 + 8 * self.d)
 
     def init(self):
@@ -218,9 +187,7 @@ class _BernoulliStatsOp(ReduceOp):
         y = y[valid]
         if X.shape[0] == 0:
             return state
-        # O3 (DEC-020): keep bool, .sum(axis=0) returns float64 anyway.
-        # Saves one full (B, d) f64 copy per update (coef 2.94 -> ~2.0).
-        Xb = (X > 0.5)
+        Xb = X > 0.5
         for cls in np.unique(y):
             m = y == cls
             Xc = Xb[m]
@@ -254,7 +221,8 @@ class _BernoulliStatsOp(ReduceOp):
             count_ones[i] = c
         return {
             "classes": np.array(classes, dtype=np.float64),
-            "n_c": n_c, "count_ones": count_ones,
+            "n_c": n_c,
+            "count_ones": count_ones,
         }
 
 
@@ -273,6 +241,19 @@ class GaussianNB:
     variant_: str = "gaussian"
     fitted_: bool = True
 
+    def state_nbytes(self) -> int:
+        if not self.fitted_:
+            return 0
+        cols_b = sum(len(c) + 56 for c in self.feature_names_) + 64
+        return int(
+            self.classes_.nbytes
+            + self.class_prior_.nbytes
+            + self.theta_.nbytes
+            + self.var_.nbytes
+            + cols_b
+            + 256
+        )
+
     def _log_joint_np(self, X: np.ndarray) -> np.ndarray:
         n = X.shape[0]
         C = len(self.classes_)
@@ -289,23 +270,32 @@ class GaussianNB:
             )
         return log_joint
 
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return np.asarray(_softmax(self._log_joint_np(arr)), dtype=np.float64)
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return np.asarray(self.classes_[self._log_joint_np(arr).argmax(axis=1)])
+
     def predict_proba(self, X):
         if isinstance(X, np.ndarray):
-            if X.ndim == 1:
-                X = X.reshape(1, -1)
-            return _softmax(self._log_joint_np(X))
+            return self.predict_proba_numpy(X)
         return self._predict_df(X, proba=True)
 
     def predict(self, X):
         if isinstance(X, np.ndarray):
-            if X.ndim == 1:
-                X = X.reshape(1, -1)
-            return self.classes_[self._log_joint_np(X).argmax(axis=1)]
+            return self.predict_numpy(X)
         return self._predict_df(X, proba=False)
 
-    def _predict_df(self, X, *, proba: bool):
+    def _predict_df(self, X, *, proba: bool, batch_size: Optional[int] = None):
         from cadw.dataframe import CadwDataFrame
         from cadw.dataset import Dataset
+
         if not isinstance(X, CadwDataFrame):
             raise TypeError(
                 f"predict: X must be np.ndarray or CadwDataFrame; "
@@ -320,6 +310,7 @@ class GaussianNB:
         pred_col = f"{target}_pred"
         prob_cols = [f"{target}_prob_{i}" for i in range(C)]
         orig_schema = X._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in X._columns]
         out_fields.append(pa.field(pred_col, pa.float64(), nullable=True))
         if proba:
@@ -330,30 +321,37 @@ class GaussianNB:
         model = self
 
         def _iter_pred():
-            for b in X._iter_filtered_batches():
+            for b in X._iter_filtered_batches(batch_size=batch_size):
                 Xm = _stack_numeric(b, model.feature_names_)
                 n = Xm.shape[0]
                 nan_rows = np.isnan(Xm).any(axis=1)
                 log_joint = np.full((n, C), -np.inf, dtype=np.float64)
                 if (~nan_rows).any():
                     log_joint[~nan_rows] = model._log_joint_np(Xm[~nan_rows])
-                # Pred: argmax among finite rows; NaN rows → null
                 idx = log_joint.argmax(axis=1).astype(np.int64)
                 pred_vals = model.classes_[idx]
                 arrays = [b.column(c) for c in X._columns]
-                arrays.append(pa.array(
-                    pred_vals, type=pa.float64(),
-                    mask=nan_rows if nan_rows.any() else None,
-                ))
+                nan_mask = np.asarray(nan_rows, dtype=np.bool_)
+                has_nan = bool(nan_mask.any())
+                arrays.append(
+                    pa.array(
+                        pred_vals,
+                        type=pa.float64(),
+                        mask=nan_mask if has_nan else None,
+                    )
+                )
                 if proba:
                     probs = np.zeros((n, C), dtype=np.float64)
-                    if (~nan_rows).any():
-                        probs[~nan_rows] = _softmax(log_joint[~nan_rows])
+                    if (~nan_mask).any():
+                        probs[~nan_mask] = _softmax(log_joint[~nan_mask])
                     for i in range(C):
-                        arrays.append(pa.array(
-                            probs[:, i], type=pa.float64(),
-                            mask=nan_rows if nan_rows.any() else None,
-                        ))
+                        arrays.append(
+                            pa.array(
+                                probs[:, i],
+                                type=pa.float64(),
+                                mask=nan_mask if has_nan else None,
+                            )
+                        )
                 yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
 
         new_ds = Dataset.from_batches(
@@ -372,9 +370,21 @@ class GaussianNB:
             "class_prior": self.class_prior_.tolist(),
             "theta": self.theta_.tolist(),
             "var": self.var_.tolist(),
-            "feature_names": self.feature_names_,
+            "feature_names": list(self.feature_names_),
             "target_col": self.target_col_,
         }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "GaussianNB":
+        return cls(
+            classes_=np.asarray(d["classes"], dtype=np.float64),
+            class_prior_=np.asarray(d["class_prior"], dtype=np.float64),
+            theta_=np.asarray(d["theta"], dtype=np.float64),
+            var_=np.asarray(d["var"], dtype=np.float64),
+            feature_names_=list(d["feature_names"]),
+            target_col_=str(d["target_col"]),
+            fitted_=True,
+        )
 
 
 @dataclass
@@ -383,13 +393,26 @@ class MultinomialNB:
 
     classes_: np.ndarray
     class_prior_: np.ndarray
-    feature_log_prob_: np.ndarray  # (C, d) log P(x_j | c)
-    feature_count_: np.ndarray     # (C, d) sum x_j | c
+    feature_log_prob_: np.ndarray
+    feature_count_: np.ndarray
     feature_names_: list
     target_col_: str
     alpha_: float
     variant_: str = "multinomial"
     fitted_: bool = True
+
+    def state_nbytes(self) -> int:
+        if not self.fitted_:
+            return 0
+        cols_b = sum(len(c) + 56 for c in self.feature_names_) + 64
+        return int(
+            self.classes_.nbytes
+            + self.class_prior_.nbytes
+            + self.feature_log_prob_.nbytes
+            + self.feature_count_.nbytes
+            + cols_b
+            + 256
+        )
 
     def _log_joint_np(self, X: np.ndarray) -> np.ndarray:
         n = X.shape[0]
@@ -400,18 +423,26 @@ class MultinomialNB:
             log_joint[:, c] = log_prior[c] + X @ self.feature_log_prob_[c]
         return log_joint
 
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return np.asarray(_softmax(self._log_joint_np(arr)), dtype=np.float64)
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return np.asarray(self.classes_[self._log_joint_np(arr).argmax(axis=1)])
+
     def predict_proba(self, X):
         if isinstance(X, np.ndarray):
-            if X.ndim == 1:
-                X = X.reshape(1, -1)
-            return _softmax(self._log_joint_np(X))
+            return self.predict_proba_numpy(X)
         return _MultinomialPredictMixin._predict_df(self, X, proba=True)
 
     def predict(self, X):
         if isinstance(X, np.ndarray):
-            if X.ndim == 1:
-                X = X.reshape(1, -1)
-            return self.classes_[self._log_joint_np(X).argmax(axis=1)]
+            return self.predict_numpy(X)
         return _MultinomialPredictMixin._predict_df(self, X, proba=False)
 
     def to_dict(self) -> dict:
@@ -421,11 +452,23 @@ class MultinomialNB:
             "class_prior": self.class_prior_.tolist(),
             "feature_log_prob": self.feature_log_prob_.tolist(),
             "feature_count": self.feature_count_.tolist(),
-            "feature_names": self.feature_names_,
+            "feature_names": list(self.feature_names_),
             "target_col": self.target_col_,
-            "alpha": self.alpha_,
+            "alpha": float(self.alpha_),
         }
 
+    @classmethod
+    def from_dict(cls, d: dict) -> "MultinomialNB":
+        return cls(
+            classes_=np.asarray(d["classes"], dtype=np.float64),
+            class_prior_=np.asarray(d["class_prior"], dtype=np.float64),
+            feature_log_prob_=np.asarray(d["feature_log_prob"], dtype=np.float64),
+            feature_count_=np.asarray(d["feature_count"], dtype=np.float64),
+            feature_names_=list(d["feature_names"]),
+            target_col_=str(d["target_col"]),
+            alpha_=float(d["alpha"]),
+            fitted_=True,
+        )
 
 @dataclass
 class BernoulliNB:
@@ -442,6 +485,20 @@ class BernoulliNB:
     variant_: str = "bernoulli"
     fitted_: bool = True
 
+    def state_nbytes(self) -> int:
+        if not self.fitted_:
+            return 0
+        cols_b = sum(len(c) + 56 for c in self.feature_names_) + 64
+        return int(
+            self.classes_.nbytes
+            + self.class_prior_.nbytes
+            + self.feature_log_prob_.nbytes
+            + self.feature_log_neg_prob_.nbytes
+            + self.feature_count_.nbytes
+            + cols_b
+            + 256
+        )
+
     def _log_joint_np(self, X: np.ndarray) -> np.ndarray:
         n = X.shape[0]
         C = len(self.classes_)
@@ -456,18 +513,26 @@ class BernoulliNB:
             )
         return log_joint
 
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return np.asarray(_softmax(self._log_joint_np(arr)), dtype=np.float64)
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        arr = np.asarray(X, dtype=np.float64)
+        if arr.ndim == 1:
+            arr = arr.reshape(1, -1)
+        return np.asarray(self.classes_[self._log_joint_np(arr).argmax(axis=1)])
+
     def predict_proba(self, X):
         if isinstance(X, np.ndarray):
-            if X.ndim == 1:
-                X = X.reshape(1, -1)
-            return _softmax(self._log_joint_np(X))
+            return self.predict_proba_numpy(X)
         return _MultinomialPredictMixin._predict_df(self, X, proba=True)
 
     def predict(self, X):
         if isinstance(X, np.ndarray):
-            if X.ndim == 1:
-                X = X.reshape(1, -1)
-            return self.classes_[self._log_joint_np(X).argmax(axis=1)]
+            return self.predict_numpy(X)
         return _MultinomialPredictMixin._predict_df(self, X, proba=False)
 
     def to_dict(self) -> dict:
@@ -477,19 +542,37 @@ class BernoulliNB:
             "class_prior": self.class_prior_.tolist(),
             "feature_log_prob": self.feature_log_prob_.tolist(),
             "feature_log_neg_prob": self.feature_log_neg_prob_.tolist(),
-            "feature_names": self.feature_names_,
+            "feature_count": self.feature_count_.tolist(),
+            "feature_names": list(self.feature_names_),
             "target_col": self.target_col_,
-            "alpha": self.alpha_,
+            "alpha": float(self.alpha_),
         }
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "BernoulliNB":
+        return cls(
+            classes_=np.asarray(d["classes"], dtype=np.float64),
+            class_prior_=np.asarray(d["class_prior"], dtype=np.float64),
+            feature_log_prob_=np.asarray(d["feature_log_prob"], dtype=np.float64),
+            feature_log_neg_prob_=np.asarray(
+                d["feature_log_neg_prob"], dtype=np.float64
+            ),
+            feature_count_=np.asarray(d["feature_count"], dtype=np.float64),
+            feature_names_=list(d["feature_names"]),
+            target_col_=str(d["target_col"]),
+            alpha_=float(d["alpha"]),
+            fitted_=True,
+        )
 
 
 class _MultinomialPredictMixin:
     """Shared predict_df for Multinomial/Bernoulli."""
 
     @staticmethod
-    def _predict_df(model, X, *, proba: bool):
+    def _predict_df(model, X, *, proba: bool, batch_size: Optional[int] = None):
         from cadw.dataframe import CadwDataFrame
         from cadw.dataset import Dataset
+
         if not isinstance(X, CadwDataFrame):
             raise TypeError(
                 f"predict: X must be np.ndarray or CadwDataFrame; "
@@ -504,6 +587,7 @@ class _MultinomialPredictMixin:
         pred_col = f"{target}_pred"
         prob_cols = [f"{target}_prob_{i}" for i in range(C)]
         orig_schema = X._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in X._columns]
         out_fields.append(pa.field(pred_col, pa.float64(), nullable=True))
         if proba:
@@ -512,7 +596,7 @@ class _MultinomialPredictMixin:
         out_schema = pa.schema(out_fields)
 
         def _iter_pred():
-            for b in X._iter_filtered_batches():
+            for b in X._iter_filtered_batches(batch_size=batch_size):
                 Xm = _stack_numeric(b, model.feature_names_)
                 n = Xm.shape[0]
                 nan_rows = np.isnan(Xm).any(axis=1)
@@ -522,19 +606,27 @@ class _MultinomialPredictMixin:
                 idx = log_joint.argmax(axis=1).astype(np.int64)
                 pred_vals = model.classes_[idx]
                 arrays = [b.column(c) for c in X._columns]
-                arrays.append(pa.array(
-                    pred_vals, type=pa.float64(),
-                    mask=nan_rows if nan_rows.any() else None,
-                ))
+                nan_mask = np.asarray(nan_rows, dtype=np.bool_)
+                has_nan = bool(nan_mask.any())
+                arrays.append(
+                    pa.array(
+                        pred_vals,
+                        type=pa.float64(),
+                        mask=nan_mask if has_nan else None,
+                    )
+                )
                 if proba:
                     probs = np.zeros((n, C), dtype=np.float64)
-                    if (~nan_rows).any():
-                        probs[~nan_rows] = _softmax(log_joint[~nan_rows])
+                    if (~nan_mask).any():
+                        probs[~nan_mask] = _softmax(log_joint[~nan_mask])
                     for i in range(C):
-                        arrays.append(pa.array(
-                            probs[:, i], type=pa.float64(),
-                            mask=nan_rows if nan_rows.any() else None,
-                        ))
+                        arrays.append(
+                            pa.array(
+                                probs[:, i],
+                                type=pa.float64(),
+                                mask=nan_mask if has_nan else None,
+                            )
+                        )
                 yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
 
         new_ds = Dataset.from_batches(
@@ -546,16 +638,12 @@ class _MultinomialPredictMixin:
             spill_dir=X._spill_dir,
         )
 
-
 # ============ fit entry points ============
 
 def _check_X_non_negative(df, X_cols) -> None:
-    """Multinomial NB requires X >= 0 (counts). 1-pass, cheap.
-
-    Raises ValueError on first negative found. Silent NaN otherwise
-    (feature_sum + alpha may go negative → log → nan).
-    """
+    """Multinomial NB requires X >= 0 (counts). 1-pass, cheap."""
     import pyarrow.compute as pc
+
     for b in df._iter_filtered_batches():
         for c in X_cols:
             col = b.column(c)
@@ -582,6 +670,7 @@ def _validate_common(df, X_cols, y_col):
         if c not in df.columns:
             raise KeyError(f"fit_naive_bayes: column {c!r} not in df")
     schema = df._dataset.schema
+    assert schema is not None
     for c in X_cols + [y_col]:
         t = schema.field(c).type
         if not (pa.types.is_integer(t) or pa.types.is_floating(t)):
@@ -600,7 +689,10 @@ def _class_prior(n_c: np.ndarray) -> np.ndarray:
 
 
 def fit_gaussian_nb(
-    df, X_cols, y_col: str, *,
+    df,
+    X_cols,
+    y_col: str,
+    *,
     var_smoothing: float = 1e-9,
     memory_guard: Optional[MemoryGuard] = None,
     batch_size: "int | None" = None,
@@ -608,12 +700,11 @@ def fit_gaussian_nb(
     """Gaussian Naive Bayes (continuous X)."""
     X_cols = _validate_common(df, X_cols, y_col)
     if var_smoothing < 0:
-        raise ValueError(
-            f"var_smoothing must be >= 0; got {var_smoothing}"
-        )
+        raise ValueError(f"var_smoothing must be >= 0; got {var_smoothing}")
     mg = memory_guard or df._memory_guard
     op = _GaussianStatsOp(X_cols, y_col)
     from cadw.ml._memory_estimate import derive_batch_size
+
     bs = derive_batch_size(op, df, mg, batch_size)
     res = reduce(df._iter_filtered_batches(batch_size=bs), op, mg, log=False)
     classes = res["classes"]
@@ -622,13 +713,15 @@ def fit_gaussian_nb(
     var = res["var"]
     if len(classes) == 0 or n_c.sum() == 0:
         raise ValueError("fit_gaussian_nb: no valid rows")
-    # Numerical stability: add fraction of max variance
     max_var = float(var.max()) if var.size > 0 else 0.0
     epsilon = var_smoothing * (max_var if max_var > 0 else 1.0)
     var = var + epsilon
-    # v0.9.34 (A9): uniform ML log.
     from cadw.ml._logging import log_fit
-    log_fit("naive_bayes.gaussian", state_bytes=int(mean.nbytes + var.nbytes + n_c.nbytes))
+
+    log_fit(
+        "naive_bayes.gaussian",
+        state_bytes=int(mean.nbytes + var.nbytes + n_c.nbytes),
+    )
     return GaussianNB(
         classes_=classes,
         class_prior_=_class_prior(n_c),
@@ -640,7 +733,10 @@ def fit_gaussian_nb(
 
 
 def fit_multinomial_nb(
-    df, X_cols, y_col: str, *,
+    df,
+    X_cols,
+    y_col: str,
+    *,
     alpha: float = 1.0,
     memory_guard: Optional[MemoryGuard] = None,
     batch_size: "int | None" = None,
@@ -653,6 +749,7 @@ def fit_multinomial_nb(
     _check_X_non_negative(df, X_cols)
     op = _MultinomialStatsOp(X_cols, y_col)
     from cadw.ml._memory_estimate import derive_batch_size
+
     bs = derive_batch_size(op, df, mg, batch_size)
     res = reduce(df._iter_filtered_batches(batch_size=bs), op, mg, log=False)
     classes = res["classes"]
@@ -660,14 +757,15 @@ def fit_multinomial_nb(
     feature_sum = res["feature_sum"]
     if len(classes) == 0 or n_c.sum() == 0:
         raise ValueError("fit_multinomial_nb: no valid rows")
-    d = len(X_cols)
-    # feature_log_prob[c, j] = log((sum_c_j + alpha) / (sum_j sum_c_j + alpha*d))
     smoothed = feature_sum + alpha
     denom = smoothed.sum(axis=1, keepdims=True)
     feature_log_prob = np.log(smoothed / denom)
-    # v0.9.34 (A9): uniform ML log.
     from cadw.ml._logging import log_fit
-    log_fit("naive_bayes.multinomial", state_bytes=int(feature_sum.nbytes + n_c.nbytes))
+
+    log_fit(
+        "naive_bayes.multinomial",
+        state_bytes=int(feature_sum.nbytes + n_c.nbytes),
+    )
     return MultinomialNB(
         classes_=classes,
         class_prior_=_class_prior(n_c),
@@ -680,7 +778,10 @@ def fit_multinomial_nb(
 
 
 def fit_bernoulli_nb(
-    df, X_cols, y_col: str, *,
+    df,
+    X_cols,
+    y_col: str,
+    *,
     alpha: float = 1.0,
     memory_guard: Optional[MemoryGuard] = None,
     batch_size: "int | None" = None,
@@ -692,6 +793,7 @@ def fit_bernoulli_nb(
     mg = memory_guard or df._memory_guard
     op = _BernoulliStatsOp(X_cols, y_col)
     from cadw.ml._memory_estimate import derive_batch_size
+
     bs = derive_batch_size(op, df, mg, batch_size)
     res = reduce(df._iter_filtered_batches(batch_size=bs), op, mg, log=False)
     classes = res["classes"]
@@ -699,14 +801,16 @@ def fit_bernoulli_nb(
     count_ones = res["count_ones"]
     if len(classes) == 0 or n_c.sum() == 0:
         raise ValueError("fit_bernoulli_nb: no valid rows")
-    # P(x_j=1|c) = (count_ones + alpha) / (n_c + 2*alpha)
     denom = n_c[:, None] + 2.0 * alpha
     p = (count_ones + alpha) / denom
     feature_log_prob = np.log(p)
     feature_log_neg_prob = np.log(1.0 - p)
-    # v0.9.34 (A9): uniform ML log.
     from cadw.ml._logging import log_fit
-    log_fit("naive_bayes.bernoulli", state_bytes=int(count_ones.nbytes + n_c.nbytes))
+
+    log_fit(
+        "naive_bayes.bernoulli",
+        state_bytes=int(count_ones.nbytes + n_c.nbytes),
+    )
     return BernoulliNB(
         classes_=classes,
         class_prior_=_class_prior(n_c),
@@ -717,3 +821,321 @@ def fit_bernoulli_nb(
         target_col_=y_col,
         alpha_=float(alpha),
     )
+
+
+# ============ Pipeline Model Steps (Pattern C) ============
+
+class _BaseNBStep(Model):
+    """Shared base for Naive Bayes Pipeline Model steps (Pattern C — публичное numpy-ядро)."""
+
+    is_barrier = True
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        y_col: Optional[str] = None,
+        *,
+        batch_size: Optional[int] = None,
+    ) -> None:
+        if isinstance(X_cols, str):
+            self._X_cols: Optional[list[str]] = [X_cols]
+        elif X_cols is not None:
+            self._X_cols = list(X_cols)
+        else:
+            self._X_cols = None
+        self._y_col: Optional[str] = str(y_col) if y_col is not None else None
+        self._batch_size = batch_size
+        self._model = None
+
+    @property
+    def model_(self):
+        return self._model
+
+    def _resolve_cols(self, df, target=None) -> tuple[list[str], str]:
+        y_c = self._y_col if self._y_col is not None else target
+        if y_c is None:
+            raise ValueError(f"{type(self).__name__}: y_col (or target) is required")
+        if self._X_cols is not None:
+            cols = list(self._X_cols)
+        else:
+            orig_schema = df._dataset.schema
+            assert orig_schema is not None
+            cols = []
+            for c in df._columns:
+                if c == y_c:
+                    continue
+                t = orig_schema.field(c).type
+                if pa.types.is_integer(t) or pa.types.is_floating(t):
+                    cols.append(c)
+        if not cols:
+            raise ValueError(f"{type(self).__name__}: X_cols must be non-empty")
+        return cols, str(y_c)
+
+    def predict_numpy(self, X: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_numpy")
+        assert self._model is not None
+        return np.asarray(self._model.predict_numpy(X))
+
+    def predict_proba_numpy(self, X: np.ndarray) -> np.ndarray:
+        self._ensure_ready_for("predict_proba_numpy")
+        assert self._model is not None
+        return np.asarray(self._model.predict_proba_numpy(X), dtype=np.float64)
+
+    def state_bytes(self) -> int:
+        if self._model is None:
+            return 0
+        return int(self._model.state_nbytes())
+
+
+class GaussianNBClassifier(_BaseNBStep):
+    """Gaussian Naive Bayes classifier step.
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_gaussian_nb` and `GaussianNB` for Pipeline and standalone Step usage.
+    """
+    cadw_function = "fit_gaussian_nb"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        y_col: Optional[str] = None,
+        *,
+        var_smoothing: float = 1e-9,
+        batch_size: Optional[int] = None,
+    ) -> None:
+        super().__init__(X_cols, y_col, batch_size=batch_size)
+        self._var_smoothing = float(var_smoothing)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._y_col = y_c
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+        self._model = fit_gaussian_nb(
+            df,
+            cols,
+            y_c,
+            var_smoothing=self._var_smoothing,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._model is not None and self._X_cols is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+        return self._model._predict_df(df, proba=False, batch_size=self._batch_size)
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "y_col": self._y_col,
+            "var_smoothing": self._var_smoothing,
+            "batch_size": self._batch_size,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "GaussianNBClassifier":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            y_col=d.get("y_col"),
+            var_smoothing=d.get("var_smoothing", 1e-9),
+            batch_size=d.get("batch_size"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = GaussianNB.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+class MultinomialNBClassifier(_BaseNBStep):
+    """Multinomial Naive Bayes classifier step.
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_multinomial_nb` and `MultinomialNB` for Pipeline and standalone Step usage.
+    """
+    cadw_function = "fit_multinomial_nb"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        y_col: Optional[str] = None,
+        *,
+        alpha: float = 1.0,
+        batch_size: Optional[int] = None,
+    ) -> None:
+        super().__init__(X_cols, y_col, batch_size=batch_size)
+        self._alpha = float(alpha)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._y_col = y_c
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+        self._model = fit_multinomial_nb(
+            df,
+            cols,
+            y_c,
+            alpha=self._alpha,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._model is not None and self._X_cols is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+        return _MultinomialPredictMixin._predict_df(
+            self._model, df, proba=False, batch_size=self._batch_size
+        )
+
+    def predict_proba(self, df):
+        self._ensure_ready_for("predict_proba")
+        assert self._model is not None and self._X_cols is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict_proba")
+        return _MultinomialPredictMixin._predict_df(
+            self._model, df, proba=True, batch_size=self._batch_size
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 1)
+        return int(
+            estimate_card_state_bytes("fit_multinomial_nb", dc, d_override=d, C=2)
+        )
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "y_col": self._y_col,
+            "alpha": self._alpha,
+            "batch_size": self._batch_size,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "MultinomialNBClassifier":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            y_col=d.get("y_col"),
+            alpha=d.get("alpha", 1.0),
+            batch_size=d.get("batch_size"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = MultinomialNB.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+class BernoulliNBClassifier(_BaseNBStep):
+    """Bernoulli Naive Bayes classifier step.
+
+    Pattern C — публичное numpy-ядро.
+    Wraps `fit_bernoulli_nb` and `BernoulliNB` for Pipeline and standalone Step usage.
+    """
+    cadw_function = "fit_bernoulli_nb"
+
+    def __init__(
+        self,
+        X_cols: Optional[Sequence[str] | str] = None,
+        y_col: Optional[str] = None,
+        *,
+        alpha: float = 1.0,
+        batch_size: Optional[int] = None,
+    ) -> None:
+        super().__init__(X_cols, y_col, batch_size=batch_size)
+        self._alpha = float(alpha)
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        cols, y_c = self._resolve_cols(df, target=target)
+        self._X_cols = cols
+        self._y_col = y_c
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+        self._model = fit_bernoulli_nb(
+            df,
+            cols,
+            y_c,
+            alpha=self._alpha,
+            memory_guard=mg,
+            batch_size=self._batch_size,
+        )
+        self._fitted_ = True
+        return self
+
+    def predict(self, df):
+        self._ensure_ready_for("predict")
+        assert self._model is not None and self._X_cols is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict")
+        return _MultinomialPredictMixin._predict_df(
+            self._model, df, proba=False, batch_size=self._batch_size
+        )
+
+    def predict_proba(self, df):
+        self._ensure_ready_for("predict_proba")
+        assert self._model is not None and self._X_cols is not None
+        self._ensure_input_columns(self._X_cols, df._columns, operation="predict_proba")
+        return _MultinomialPredictMixin._predict_df(
+            self._model, df, proba=True, batch_size=self._batch_size
+        )
+
+    def estimate_state_bytes(self, dc) -> int:
+        from cadw.core.yaml_formula_model import estimate_card_state_bytes
+
+        d = len(self._X_cols) if self._X_cols is not None else max(1, len(dc.schema) - 1)
+        return int(
+            estimate_card_state_bytes("fit_bernoulli_nb", dc, d_override=d, C=2)
+        )
+
+    def to_dict(self) -> dict:
+        out = {
+            "X_cols": self._X_cols,
+            "y_col": self._y_col,
+            "alpha": self._alpha,
+            "batch_size": self._batch_size,
+        }
+        if self._model is not None:
+            out["state"] = self._model.to_dict()
+        return out
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "BernoulliNBClassifier":
+        step = cls(
+            X_cols=d.get("X_cols"),
+            y_col=d.get("y_col"),
+            alpha=d.get("alpha", 1.0),
+            batch_size=d.get("batch_size"),
+        )
+        st = d.get("state")
+        if st is not None:
+            step._model = BernoulliNB.from_dict(st)
+            step._fitted_ = True
+        return step
+
+
+def _register_naive_bayes():
+    """Register Naive Bayes Model steps with Pipeline step registry."""
+    try:
+        from cadw.pipeline import register_step_type
+    except Exception:
+        return
+    for cls in (GaussianNBClassifier, MultinomialNBClassifier, BernoulliNBClassifier):
+        try:
+            register_step_type(cls.__name__, cls)
+        except Exception:
+            pass
+
+
+_register_naive_bayes()
+
