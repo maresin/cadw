@@ -21,6 +21,7 @@ import pyarrow as pa
 from cadw.core.memory_guard import MemoryGuard
 from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
+from cadw.ops.reduce import ReduceOp, reduce
 from cadw.steps.base import StatefulTransformer
 
 EARTH_RADIUS_M = 6371008.8
@@ -61,6 +62,40 @@ def hex_cell(lat, lon, cell_size_m=1000.0, origin_lat=0.0, origin_lon=0.0):
     r = np.round(y / (1.5 * size)).astype(np.int64)
     q = np.round(x / (np.sqrt(3.0) * size) - 0.5 * r).astype(np.int64)
     return q, r
+
+
+class _GeoOriginOp(ReduceOp):
+    """Streaming mean lat/lon via Reduce (sum + count, O(1) state)."""
+
+    def __init__(self, lat_col: str, lon_col: str) -> None:
+        self._lat = lat_col
+        self._lon = lon_col
+
+    def init(self):
+        return (0.0, 0.0, 0)
+
+    def update(self, state, batch):
+        sum_lat, sum_lon, n = state
+        la = batch.column(self._lat).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+        lo = batch.column(self._lon).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+        if np.isnan(la).any() or np.isnan(lo).any():
+            raise ValueError("GeoHexBinning: nulls in lat/lon")
+        return (sum_lat + float(np.sum(la)),
+                sum_lon + float(np.sum(lo)),
+                n + int(la.size))
+
+    def merge(self, a, b):
+        return (a[0] + b[0], a[1] + b[1], a[2] + b[2])
+
+    def state_nbytes(self, state):
+        return 24
+
+    def estimate_state_nbytes(self):
+        return 24
+
+    def finalize(self, state):
+        sum_lat, sum_lon, n = state
+        return {"sum_lat": sum_lat, "sum_lon": sum_lon, "n": int(n)}
 
 
 class GeoAggModel:
@@ -212,27 +247,11 @@ class GeoHexBinning(StatefulTransformer):
                     expansion_factor=3.0,
                     state_bytes=256,
                 )
-            sum_lat = 0.0
-            sum_lon = 0.0
-            n_rows = 0
-            for b in df._iter_filtered_batches(batch_size=bs):
-                if mg is not None and hasattr(mg, "check_batch"):
-                    mg.check_batch(b, name="geo.fit", extra_factor=3.0)
-                la = (
-                    b.column(self._lat_col)
-                    .cast(pa.float64(), safe=False)
-                    .to_numpy(zero_copy_only=False)
-                )
-                lo = (
-                    b.column(self._lon_col)
-                    .cast(pa.float64(), safe=False)
-                    .to_numpy(zero_copy_only=False)
-                )
-                if np.isnan(la).any() or np.isnan(lo).any():
-                    raise ValueError("GeoHexBinning: nulls in lat/lon")
-                sum_lat += float(np.sum(la))
-                sum_lon += float(np.sum(lo))
-                n_rows += int(la.size)
+            op = _GeoOriginOp(self._lat_col, self._lon_col)
+            res = reduce(df._iter_filtered_batches(batch_size=bs), op, mg, log=False)
+            sum_lat = float(res["sum_lat"])
+            sum_lon = float(res["sum_lon"])
+            n_rows = int(res["n"])
             if n_rows == 0:
                 raise ValueError("GeoHexBinning: empty input")
             self._origin_lat = float(sum_lat / n_rows)
