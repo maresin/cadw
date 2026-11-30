@@ -1005,7 +1005,7 @@ subtypes:
     - linear_signal
     - nonlinear_interactions
     models:
-    - fit_linear
+    - Lasso  # was: fit_linear (moved to L_regression in v0.9.253)
     - GBDT_L2
     max_per_role: 2
     note: Linear extrapolation + tree interpolation; average predictions.
