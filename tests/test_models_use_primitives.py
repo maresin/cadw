@@ -61,7 +61,6 @@ _SKIP: dict[str, str] = {
     # PRIMITIVE_CARD_SPEC §3. Caller materializes; documented API.
     "cadw/ml/nystroem.py::fit_transform":
         "leaf-layer: returns (n x k) ndarray; caller responsibility",
-    "cadw/ml/meta_learners.py::fit": "BACKLOG-REDUCE-META-1: group counts via ReduceOp",
     # fit() is a thin wrapper; module-level _fit_drift uses external_sort
     # (KS) / ReduceOp (t/cuped). G2 AST is single-function; inter-procedural
     # check deferred. No actual primitive debt.

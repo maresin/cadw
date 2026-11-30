@@ -200,4 +200,3 @@ Do NOT add to _SKIP permanently — refactor to primitives.
 - **BACKLOG-REDUCE-FEATURE-SELECT-1**: `cadw/ml/feature_select.py::fit_feature_select` -> ReduceOp (MI/correlation)
 
 - **BACKLOG-REDUCE-DRIFT-1**: `cadw/ml/drift.py::fit` -> ReduceOp (per-bin counts, ref vs live)
-- **BACKLOG-REDUCE-META-1**: `cadw/ml/meta_learners.py::fit` -> ReduceOp (n0/n1/uniq accumulation)

@@ -29,6 +29,7 @@ from cadw.core.memory_guard import MemoryGuard
 from cadw.dataset import Dataset
 from cadw.dataframe import CadwDataFrame
 from cadw.ml._logging import log_fit
+from cadw.ops.reduce import ReduceOp, reduce
 from cadw.steps.base import Model
 
 # v0.9.133 (DEC-054): _to_df -> cadw.ml._common._to_df_causal.
@@ -382,6 +383,49 @@ def _deser_submodel(d: Optional[dict]):
 
 
 
+class _TreatmentScanOp(ReduceOp):
+    """Streaming pass: null check (X, y, t) + treatment counts + uniq set."""
+
+    def __init__(self, X_cols, treatment_col, y_col) -> None:
+        self.X_cols = list(X_cols)
+        self.treatment_col = treatment_col
+        self.y_col = y_col
+
+    def batch_memory_factor(self) -> float:
+        return 3.0  # X stack + y + t transient
+
+    def init(self):
+        return (0, 0, set())
+
+    def update(self, state, batch):
+        n0, n1, uniq = state
+        X_b = _stack_numeric(batch, self.X_cols)
+        y_b = batch.column(self.y_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+        t_b = (batch.column(self.treatment_col)
+               .cast(pa.float64(), safe=False)
+               .to_numpy(zero_copy_only=False))
+        if np.isnan(X_b).any() or np.isnan(y_b).any() or np.isnan(t_b).any():
+            raise ValueError("MetaLearner: nulls in features, outcome or treatment")
+        for v in np.unique(t_b):
+            uniq.add(float(v))
+        n1 += int(np.sum(t_b == 1.0))
+        n0 += int(np.sum(t_b == 0.0))
+        return (n0, n1, uniq)
+
+    def merge(self, a, b):
+        return (a[0] + b[0], a[1] + b[1], a[2] | b[2])
+
+    def state_nbytes(self, state):
+        return 16 + 200 * len(state[2])
+
+    def estimate_state_nbytes(self):
+        return 16 + 200 * 2  # binary treatment upper bound
+
+    def finalize(self, state):
+        n0, n1, uniq = state
+        return {"n0": int(n0), "n1": int(n1), "uniq": uniq}
+
+
 class MetaLearner(Model):
     """T-learner / S-learner causal CATE & ATE meta-learner step (Kunzel et al., PNAS 2019; Pattern A — inline).
 
@@ -511,24 +555,11 @@ class MetaLearner(Model):
                 row_size_bytes=row_size, expansion_factor=3.0, state_bytes=4096
             )
 
-        n0 = n1 = 0
-        uniq: set[float] = set()
-        for b in df._iter_filtered_batches(batch_size=bsz):
-            if mg is not None and hasattr(mg, "check_batch"):
-                mg.check_batch(b, name="meta_learner.scan", extra_factor=2.0)
-            X_b = _stack_numeric(b, cols)
-            y_b = b.column(y_c).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
-            t_b = (
-                b.column(self._treatment_col)
-                .cast(pa.float64(), safe=False)
-                .to_numpy(zero_copy_only=False)
-            )
-            if np.isnan(X_b).any() or np.isnan(y_b).any() or np.isnan(t_b).any():
-                raise ValueError("MetaLearner: nulls in features, outcome or treatment")
-            for v in np.unique(t_b):
-                uniq.add(float(v))
-            n1 += int(np.sum(t_b == 1.0))
-            n0 += int(np.sum(t_b == 0.0))
+        op = _TreatmentScanOp(cols, self._treatment_col, y_c)
+        res = reduce(df._iter_filtered_batches(batch_size=bsz), op, mg, log=False)
+        n0 = int(res["n0"])
+        n1 = int(res["n1"])
+        uniq = res["uniq"]
         if n0 + n1 == 0:
             raise ValueError("MetaLearner: empty input")
         u_arr = np.array(sorted(uniq), dtype=np.float64)
