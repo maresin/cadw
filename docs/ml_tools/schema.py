@@ -102,6 +102,14 @@ class ModelCard:
     benchmark_results: list[BenchmarkResult]
     cadw_module: str = ""
     cadw_function: str = ""
+    # DEC-ARCH-03: architecture pattern classification (A | C | B-stateless
+    # | B-stateful). See docs/decisions/03_3_architecture.md.
+    #   A  = inline transformer (state in self._*)
+    #   C  = adapter over numeric core (predict_numpy / transform_numpy)
+    #   B-* = builtin wrapper (FrameMethod / ElementwiseOp / stateful builtin)
+    architecture_pattern: str = ""
+    step_class: str = ""
+    step_module: str = ""
     # v0.9.51.1: v0.3 optional fields (all None by default)
     task_family: str | None = None
     task_type: str | None = None
@@ -348,6 +356,9 @@ def _parse_model(m: dict) -> ModelCard:
         benchmark_results=_parse_benchmark_results(m),
         cadw_module=m.get("cadw_module", ""),
         cadw_function=m.get("cadw_function", ""),
+        architecture_pattern=m.get("architecture_pattern") or "",
+        step_class=m.get("step_class") or "",
+        step_module=m.get("step_module") or "",
         task_family=m.get("task_family"),
         task_type=m.get("task_type"),
         model_class=m.get("model_class"),
@@ -494,12 +505,64 @@ def _validate_benchmark_result(br: BenchmarkResult, card: ModelCard,
             err(f"{lbl}: cadw_measured must use benchmark=cadw_internal")
 
 
+ARCH_PATTERNS = frozenset({"A", "C", "B-stateless", "B-stateful", ""})
+
+
+def _validate_architecture_pattern(m: ModelCard, m_label: str, err, warn) -> None:
+    """DEC-ARCH-03 consistency: pattern, step_class, step_module."""
+    pat = m.architecture_pattern or ""
+    sc = m.step_class or ""
+    sm = m.step_module or ""
+
+    if pat not in ARCH_PATTERNS:
+        err(f"{m_label}: architecture_pattern={pat!r} not in "
+            f"{sorted(ARCH_PATTERNS - {''})}")
+        return
+
+    if not m.implementation_status.verified_in_cadw:
+        return  # draft/described_only: soft
+
+    if not pat:
+        warn(f"{m_label}: verified card without architecture_pattern "
+             f"(DEC-ARCH-03)")
+        return
+
+    if pat == "C":
+        if not sc:
+            err(f"{m_label}: pattern=C requires step_class "
+                f"(adapter class name)")
+        if not sm:
+            err(f"{m_label}: pattern=C requires step_module "
+                f"(dotted module path)")
+    elif pat == "A":
+        if sc:
+            warn(f"{m_label}: pattern=A with step_class={sc!r} "
+                 f"(A=inline; step_class only for C/B-*)")
+
+    if sc and not sm:
+        err(f"{m_label}: step_class={sc!r} without step_module")
+    if sm and not sc:
+        err(f"{m_label}: step_module={sm!r} without step_class")
+
+    # Import check (only if both set; warn on ImportError)
+    if sc and sm:
+        try:
+            import importlib
+            mod = importlib.import_module(sm)
+            if not hasattr(mod, sc):
+                err(f"{m_label}: step_module={sm!r} has no attribute "
+                    f"{sc!r}")
+        except ImportError as e:
+            warn(f"{m_label}: cannot import step_module={sm!r}: {e}")
+
+
 def _validate_model_v03(m: ModelCard, m_label: str, err, warn) -> None:
     """v0.9.51.1: v0.3 optional-field validation.
 
     All rules fire only if the relevant field is set — existing cards
     with no v0.3 fields pass unchanged (backward compat).
     """
+    _validate_architecture_pattern(m, m_label, err, warn)
     from .enums import (ANOMALY_TYPES, COVERAGE, DATA_MODALITIES,
                         EVALUATION_SCOPES, LEAKAGE_RISKS, LEARNING_MODES,
                         MODEL_CLASSES, SOURCE_LIBRARIES, TASK_FAMILIES,

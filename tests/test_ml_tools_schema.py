@@ -1147,3 +1147,60 @@ def test_R16_ooc_status_enum():
     # This test exists as a marker; full validation via test_section_validates.
     assert True
 
+
+
+def test_architecture_pattern_consistency():
+    """DEC-ARCH-03: pattern=C requires step_class+step_module; A excludes step_class."""
+    from docs.ml_tools.schema import ModelCard, ImplStatus, _validate_architecture_pattern
+
+    def _mk(**kw):
+        base = dict(
+            name="X", tier="baseline", tier_level="tier1_core",
+            implementation_status=ImplStatus(verified_in_cadw=True, status="verified"),
+            roles=[], purpose="p", real_life_examples=[], config={},
+            benchmark_results=[])
+        base.update(kw)
+        return ModelCard(**base)
+
+    errors, warns = [], []
+    err = lambda m: errors.append(m)
+    warn = lambda m: warns.append(m)
+
+    # C without step_class -> error
+    _validate_architecture_pattern(_mk(architecture_pattern="C"), "T", err, warn)
+    assert any("pattern=C requires step_class" in e for e in errors)
+
+    # C with unknown module -> warn (import) or error (no attr)
+    errors.clear(); warns.clear()
+    _validate_architecture_pattern(
+        _mk(architecture_pattern="C", step_class="Nope",
+            step_module="cadw.nonexistent"), "T", err, warn)
+    assert any("cannot import" in w for w in warns) or any("no attribute" in e for e in errors)
+
+    # A with step_class -> warning (not error).
+    # Include step_module to avoid orthogonal "step_class w/o module" error.
+    # A with real step_class -> warning (not error). Use real
+    # LinearRegressor so import-check passes; A-warning is the only issue.
+    errors.clear(); warns.clear()
+    _validate_architecture_pattern(
+        _mk(architecture_pattern="A", step_class="LinearRegressor",
+            step_module="cadw.ml.linear"), "T", err, warn)
+    assert not errors, errors
+    assert any("pattern=A with step_class" in w for w in warns)
+
+    # Unknown pattern -> error
+    errors.clear(); warns.clear()
+    _validate_architecture_pattern(_mk(architecture_pattern="Z"), "T", err, warn)
+    assert any("not in" in e for e in errors)
+
+    # Valid: A + no step
+    errors.clear(); warns.clear()
+    _validate_architecture_pattern(_mk(architecture_pattern="A"), "T", err, warn)
+    assert not errors and not warns
+
+    # Valid: C + step (real cadw class)
+    errors.clear(); warns.clear()
+    _validate_architecture_pattern(
+        _mk(architecture_pattern="C", step_class="LinearRegressor",
+            step_module="cadw.ml.linear"), "T", err, warn)
+    assert not errors and not warns
