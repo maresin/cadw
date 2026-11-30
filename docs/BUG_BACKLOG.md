@@ -195,7 +195,6 @@ session after v0.9.225).
 reduce/sort/hash_shuffle. Each needs its own ReduceOp or Sort composition.
 Do NOT add to _SKIP permanently — refactor to primitives.
 
-- **BACKLOG-REDUCE-KNN-IMPUTER-1**: `cadw/ml/knn_imputer.py::fit_knn_imputer` -> ReduceOp for per-column stats
 - **BACKLOG-REDUCE-STRATIFIED-1**: `cadw/ml/stratified_split.py::fit_stratified_split` -> HashShuffle (group-stratify)
 - **BACKLOG-REDUCE-RESERVOIR-1**: `cadw/ml/reservoir_sample.py::fit_reservoir_sample` -> streaming (already O(n) but no primitive call)
 - **BACKLOG-REDUCE-GEO-1**: `cadw/ml/geo.py::fit_geo_agg` -> HashShuffle (hex-cell agg)

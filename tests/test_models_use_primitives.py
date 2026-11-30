@@ -29,8 +29,13 @@ CADW = Path(__file__).parent.parent / "cadw"
 ROOT = Path(__file__).parent.parent
 
 PRIMITIVE_CALLS = {
+    # Reduce / Sort / HashShuffle composition
     "reduce", "sort", "external_sort", "hash_shuffle",
-    "groupby_aggregate", "dedup", "reservoir_sample",
+    "groupby_aggregate", "dedup",
+    # Streaming sampling / disk-spill primitives (Pattern #3 per
+    # PRIMITIVES_AND_PRINCIPLES §5; SpillDir + memmap = random-access
+    # disk-backed OOC, no RAM-vs-n growth)
+    "reservoir_sample", "SpillDir", "knn_query_stream", "memmap",
 }
 ITER_METHODS = {"_iter_filtered_batches", "_iter_arrow_batches"}
 
@@ -53,7 +58,6 @@ _SKIP: dict[str, str] = {
     # PRIMITIVE_CARD_SPEC §3. Caller materializes; documented API.
     "cadw/ml/nystroem.py::fit_transform":
         "leaf-layer: returns (n x k) ndarray; caller responsibility",
-    "cadw/ml/knn_imputer.py::fit": "BACKLOG-REDUCE-KNN-IMPUTER-1",
     "cadw/ml/stratified_split.py::fit": "BACKLOG-REDUCE-STRATIFIED-1",
     "cadw/ml/reservoir_sample.py::fit": "BACKLOG-REDUCE-RESERVOIR-1",
     "cadw/ml/geo.py::fit": "BACKLOG-REDUCE-GEO-1",
