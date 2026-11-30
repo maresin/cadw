@@ -59,14 +59,15 @@ _SKIP: dict[str, str] = {
     "cadw/ml/nystroem.py::fit_transform":
         "leaf-layer: returns (n x k) ndarray; caller responsibility",
     "cadw/ml/stratified_split.py::fit": "BACKLOG-REDUCE-STRATIFIED-1",
-    "cadw/ml/reservoir_sample.py::fit": "BACKLOG-REDUCE-RESERVOIR-1",
     "cadw/ml/geo.py::fit": "BACKLOG-REDUCE-GEO-1",
     "cadw/ml/fairness.py::fit": "BACKLOG-REDUCE-FAIRNESS-1",
     "cadw/ml/importance.py::fit": "BACKLOG-REDUCE-IMPORTANCE-1",
-    "cadw/ml/feature_select.py::fit": "BACKLOG-REDUCE-FEATURE-SELECT-1",
     "cadw/ml/bimax.py::fit": "BACKLOG-REDUCE-BIMAX-1",
-    "cadw/ml/drift.py::fit": "BACKLOG-REDUCE-DRIFT-1: KS/chi2 via ReduceOp",
     "cadw/ml/meta_learners.py::fit": "BACKLOG-REDUCE-META-1: group counts via ReduceOp",
+    # fit() is a thin wrapper; module-level _fit_drift uses external_sort
+    # (KS) / ReduceOp (t/cuped). G2 AST is single-function; inter-procedural
+    # check deferred. No actual primitive debt.
+    "cadw/ml/drift.py::fit": "verified: _fit_drift uses external_sort/Reduce (inter-proc)",
 }
 
 
