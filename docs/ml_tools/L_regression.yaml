@@ -14,11 +14,17 @@ subtypes:
     url: https://openml.github.io/automlbenchmark/
     metrics:
     - rmse
+  metrics:
+  - name: rmse
+    combination: anchor
+    direction: lower
+    responsibility: Root mean squared error.
+    special: Normalised RMSE median across AMLB regression tasks.
   models:
   - name: fit_linear
     display_name: Ridge / LinearRegressor
     aliases: [Ridge, LinearRegressor, OLS]
-    tier: baseline
+    tier: sota
     tier_level: tier1_core
     implementation_status:
       verified_in_cadw: true
@@ -88,3 +94,35 @@ subtypes:
       Solver routing in _resolve_solver: est_closed > 0.5*available_bytes
       -> sgd. penalty='l1'/'elasticnet' -> coordinate descent (closed only).
       alpha raw (not sklearn alpha/n).
+
+  - name: Lasso
+    display_name: Lasso (L1-regularized)
+    aliases: [fit_lasso]
+    tier: baseline
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: C
+    step_class: LinearRegressor
+    step_module: cadw.ml.linear
+    roles: [linear_signal]
+    purpose: L1-regularized regression (sparse features, sklearn parity).
+    real_life_examples: [Sparse feature selection]
+    config: {alpha: float}
+    cadw_function: fit_lasso
+    cadw_module: cadw.ml.linear
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    state_class: O(model)
+    state_type: cross_row
+    bounded_state: true
+    n_scalability: constant
+    primitive_reuse: [reduce]
+    ram_formula: "2 * batch * row_size + 4 * d * d * f64 + 512"
+    min_ram_formula: "2 * row_size + 4 * d * d * f64 + 512"
+    bounded_state_dims:
+      d: 2
+    benchmark_results: []
+
