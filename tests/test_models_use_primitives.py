@@ -36,6 +36,9 @@ PRIMITIVE_CALLS = {
     # PRIMITIVES_AND_PRINCIPLES §5; SpillDir + memmap = random-access
     # disk-backed OOC, no RAM-vs-n growth)
     "reservoir_sample", "SpillDir", "knn_query_stream", "memmap",
+    # Arrow-native groupby (equivalent to HashShuffle + Reduce at
+    # pyarrow level; used by fairness etc. for per-group aggregates)
+    "group_by",
 }
 ITER_METHODS = {"_iter_filtered_batches", "_iter_arrow_batches"}
 
@@ -58,9 +61,7 @@ _SKIP: dict[str, str] = {
     # PRIMITIVE_CARD_SPEC §3. Caller materializes; documented API.
     "cadw/ml/nystroem.py::fit_transform":
         "leaf-layer: returns (n x k) ndarray; caller responsibility",
-    "cadw/ml/stratified_split.py::fit": "BACKLOG-REDUCE-STRATIFIED-1",
     "cadw/ml/geo.py::fit": "BACKLOG-REDUCE-GEO-1",
-    "cadw/ml/fairness.py::fit": "BACKLOG-REDUCE-FAIRNESS-1",
     "cadw/ml/importance.py::fit": "BACKLOG-REDUCE-IMPORTANCE-1",
     "cadw/ml/bimax.py::fit": "BACKLOG-REDUCE-BIMAX-1",
     "cadw/ml/meta_learners.py::fit": "BACKLOG-REDUCE-META-1: group counts via ReduceOp",
@@ -68,6 +69,10 @@ _SKIP: dict[str, str] = {
     # (KS) / ReduceOp (t/cuped). G2 AST is single-function; inter-procedural
     # check deferred. No actual primitive debt.
     "cadw/ml/drift.py::fit": "verified: _fit_drift uses external_sort/Reduce (inter-proc)",
+    # fit() is thin wrapper; fit_stratified_split delegates to
+    # cadw.cv.KFold (streaming splitmix64, O(batch) RAM, no
+    # persistent n-sized state). G2 AST is single-function.
+    "cadw/ml/stratified_split.py::fit": "verified: KFold streaming (inter-proc)",
 }
 
 

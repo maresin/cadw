@@ -198,7 +198,6 @@ Do NOT add to _SKIP permanently — refactor to primitives.
 - **BACKLOG-REDUCE-STRATIFIED-1**: `cadw/ml/stratified_split.py::fit_stratified_split` -> HashShuffle (group-stratify)
 - **BACKLOG-REDUCE-RESERVOIR-1**: `cadw/ml/reservoir_sample.py::fit_reservoir_sample` -> streaming (already O(n) but no primitive call)
 - **BACKLOG-REDUCE-GEO-1**: `cadw/ml/geo.py::fit_geo_agg` -> HashShuffle (hex-cell agg)
-- **BACKLOG-REDUCE-FAIRNESS-1**: `cadw/ml/fairness.py::fit_fairness` -> HashShuffle (group stats)
 - **BACKLOG-REDUCE-IMPORTANCE-1**: `cadw/ml/importance.py::fit_importance` -> ReduceOp (score permutation)
 - **BACKLOG-REDUCE-FEATURE-SELECT-1**: `cadw/ml/feature_select.py::fit_feature_select` -> ReduceOp (MI/correlation)
 - **BACKLOG-REDUCE-BIMAX-1**: `cadw/ml/bimax.py::fit_bimax` -> Sort + HashShuffle
