@@ -216,6 +216,7 @@ class OneHotEncoder(Transformer):
         schema = self.output_schema(df._dataset.schema)
         cat_set = set(self._categorical_cols)
         passthrough = [c for c in df._columns if c not in cat_set]
+        assert self._model is not None
         ohe_batches = iter(self._model.transform_batches(
             df, batch_size=self._batch_size,
             memory_guard=df._memory_guard))

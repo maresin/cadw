@@ -136,12 +136,13 @@ class LinearModel:
 
         out_col = f"{self.target_col_}_pred"
         orig_schema = X._dataset.schema
+        assert orig_schema is not None
         out_fields = [orig_schema.field(c) for c in X._columns]
         out_fields.append(pa.field(out_col, pa.float64(), nullable=True))
         out_schema = pa.schema(out_fields)
 
-        coef = self.coef_
-        intercept = self.intercept_
+        coef: np.ndarray = np.asarray(self.coef_, dtype=np.float64)
+        intercept: float = float(self.intercept_)
 
         def _iter_pred():
             for b in X._iter_filtered_batches():
@@ -176,7 +177,7 @@ def _resolve_solver(d: int, alpha: float, mg) -> str:
     est_closed = 3 * (d + 1) * (d + 1) * 8
     if hasattr(mg, "available_bytes") and callable(mg.available_bytes):
         try:
-            avail = mg.available_bytes()
+            avail = int(mg.available_bytes())
             return "sgd" if est_closed > int(avail * 0.5) else "closed"
         except Exception:
             pass
@@ -208,6 +209,8 @@ def _fit_sgd_l2(df, X_cols, y_col, alpha, sgd_lr, sgd_epochs, mg,
     center_op = _CenterReduceOp(X_cols, y_col)
     from cadw.ml._memory_estimate import derive_batch_size as _dbs
     _bs = _dbs(center_op, df, mg, batch_size)
+    if mg is None:
+        mg = MemoryGuard(max_memory_mb=512)
     cs = reduce(df._iter_filtered_batches(batch_size=_bs), center_op, mg, log=False)
     n = cs["n"]
     if n == 0:
@@ -217,7 +220,7 @@ def _fit_sgd_l2(df, X_cols, y_col, alpha, sgd_lr, sgd_epochs, mg,
 
     sgd_lam = float(alpha) / float(n)
 
-    if has_check_state:
+    if mg is not None and has_check_state:
         mg.check_state(3 * d * 8 + 64, name="linear.sgd.state")
 
     def batch_stream():
@@ -635,6 +638,7 @@ class LinearRegressor(Model):
         self._ensure_ready_for("predict")
         self._ensure_input_columns(self._feature_names_, df._columns,
                                    operation="predict")
+        assert self._model is not None
         return self._model.predict(df)
 
     def estimate_state_bytes(self, dc):
@@ -666,6 +670,7 @@ class LinearRegressor(Model):
             feature_names = (step._feature_names_
                              or (step._X_cols if isinstance(step._X_cols, list)
                                  else list(st.get("coefficients", {}).keys())))
+            assert step._y_col is not None
             step._model = LinearModel.from_dict(
                 st,
                 feature_names=feature_names,

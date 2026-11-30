@@ -248,6 +248,8 @@ class GeoHexBinning(StatefulTransformer):
                     state_bytes=256,
                 )
             op = _GeoOriginOp(self._lat_col, self._lon_col)
+            if mg is None:
+                mg = MemoryGuard(max_memory_mb=512)
             res = reduce(df._iter_filtered_batches(batch_size=bs), op, mg, log=False)
             sum_lat = float(res["sum_lat"])
             sum_lon = float(res["sum_lon"])

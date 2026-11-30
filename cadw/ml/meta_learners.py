@@ -556,6 +556,8 @@ class MetaLearner(Model):
             )
 
         op = _TreatmentScanOp(cols, self._treatment_col, y_c)
+        if mg is None:
+            mg = MemoryGuard(max_memory_mb=512)
         res = reduce(df._iter_filtered_batches(batch_size=bsz), op, mg, log=False)
         n0 = int(res["n0"])
         n1 = int(res["n1"])

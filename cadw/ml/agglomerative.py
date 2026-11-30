@@ -291,6 +291,7 @@ class AgglomerativeClustering(Model):
                         "AgglomerativeClustering.predict: X contains NaN; "
                         "impute first"
                     )
+                assert centroids is not None
                 diffs = Xm[:, None, :] - centroids[None, :, :]
                 dists = np.sum(diffs * diffs, axis=2)
                 pred = np.argmin(dists, axis=1).astype(np.int64)

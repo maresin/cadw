@@ -236,6 +236,7 @@ class AnomalyPipeline:
         # Contextual with STL: length preserved.
         if "stl" in transforms:
             from cadw.ts._decomposition import stl_decompose
+            assert self.seasonal_period is not None
             decomp = stl_decompose(
                 y, period=self.seasonal_period,
                 memory_guard=memory_guard)

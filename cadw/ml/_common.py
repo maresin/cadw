@@ -71,7 +71,7 @@ def _to_df_causal(
     cadw.dataframe._ml_bindings.
     """
     from cadw import CadwDataFrame
-    d = {c: pa.array(X[:, j]) for j, c in enumerate(cols)}
+    d: dict[str, pa.Array] = {c: pa.array(X[:, j]) for j, c in enumerate(cols)}
     d["__t"] = pa.array(t, type=pa.float64())
     d["__y"] = pa.array(y, type=pa.float64())
     return CadwDataFrame.from_table(pa.table(d))
