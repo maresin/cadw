@@ -60,7 +60,9 @@ def _guard_batch_small(df, target_batch=5):
     ef = 3.0
     # usable = budget*0.7; max_rows = usable/(row_size*ef)
     # pick budget = target_batch * row_size * ef / 0.7
-    budget_bytes = 3000  # state(PCA)=576B + linear=900B fit within usable=2100B
+    budget_bytes = 8000  # accommodates sum of state_bytes for scale+pca+model
+    # (YAML-based estimates ~2400B); state_limit = 8000*0.5 = 4000B
+    # Explicit batch_size=5 on PCA/Linear still forces tiny batches for demo
     mg = MemoryGuard(max_memory_mb=budget_bytes / 1e6, min_batch_rows=1)
     got = mg.get_batch_rows(row_size_bytes=row_size, expansion_factor=ef)
     print(f"\n[guard] budget={budget_bytes}B -> get_batch_rows={got} rows/batch")
@@ -206,7 +208,7 @@ def test_demo_predict_new_data(capsys):
     from cadw.core.memory_guard import MemoryGuard
     df_train = _make_20rows(seed=0, x1_start=1.0,  x1_stop=20.0)
     df_test  = _make_20rows(seed=99, x1_start=21.0, x1_stop=40.0)
-    mg = MemoryGuard(max_memory_mb=3000 / 1e6, min_batch_rows=1)
+    mg = MemoryGuard(max_memory_mb=8000 / 1e6, min_batch_rows=1)
     df_train = CadwDataFrame(df_train._dataset, memory_guard=mg)
     df_test  = CadwDataFrame(df_test._dataset,  memory_guard=mg)
 
@@ -248,7 +250,7 @@ def test_demo_save_load_standalone(capsys):
     from cadw.core.memory_guard import MemoryGuard
     df_train = _make_20rows(seed=0,  x1_start=1.0,  x1_stop=20.0)
     df_test  = _make_20rows(seed=99, x1_start=21.0, x1_stop=40.0)
-    mg = MemoryGuard(max_memory_mb=3000 / 1e6, min_batch_rows=1)
+    mg = MemoryGuard(max_memory_mb=8000 / 1e6, min_batch_rows=1)
     df_train = CadwDataFrame(df_train._dataset, memory_guard=mg)
     df_test  = CadwDataFrame(df_test._dataset,  memory_guard=mg)
 
@@ -289,7 +291,7 @@ def test_demo_pipeline_save_load(capsys, tmp_path):
     from cadw.core.memory_guard import MemoryGuard
     df_train = _make_20rows(seed=0,  x1_start=1.0,  x1_stop=20.0)
     df_test  = _make_20rows(seed=99, x1_start=21.0, x1_stop=40.0)
-    mg = MemoryGuard(max_memory_mb=3000 / 1e6, min_batch_rows=1)
+    mg = MemoryGuard(max_memory_mb=8000 / 1e6, min_batch_rows=1)
     df_train = CadwDataFrame(df_train._dataset, memory_guard=mg)
     df_test  = CadwDataFrame(df_test._dataset,  memory_guard=mg)
 
@@ -341,7 +343,7 @@ def test_demo_feature_select_and_patterns():
     from cadw.steps.feature_select import FeatureSelect
 
     df = _make_20rows(seed=0)
-    mg = MemoryGuard(max_memory_mb=3000 / 1e6, min_batch_rows=1)
+    mg = MemoryGuard(max_memory_mb=8000 / 1e6, min_batch_rows=1)
     df = CadwDataFrame(df._dataset, memory_guard=mg)
 
     # 1. Auto-wire via None
@@ -385,7 +387,7 @@ def test_pipeline_passes_target_to_transformers():
     drop the label column."""
     from cadw.core.memory_guard import MemoryGuard
     df = _make_20rows(seed=0)
-    mg = MemoryGuard(max_memory_mb=3000 / 1e6, min_batch_rows=1)
+    mg = MemoryGuard(max_memory_mb=8000 / 1e6, min_batch_rows=1)
     df = CadwDataFrame(df._dataset, memory_guard=mg)
 
     seen_targets = {}
