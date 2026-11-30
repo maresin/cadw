@@ -474,6 +474,7 @@ class LOF(Model):
       `{score_col}` (`float64`) and `{label_col}` (`int64`).
     - to_dict() / from_dict(d) — self-contained JSON state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_lof"
 

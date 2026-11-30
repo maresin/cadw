@@ -581,6 +581,7 @@ class S2G(Model):
       and `{label_col}` (`int64`).
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_s2g"
 

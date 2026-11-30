@@ -465,6 +465,7 @@ class HampelDetector(Model):
       the full dataset.
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "window"
     is_barrier = True
     cadw_function = "fit_hampel"
 

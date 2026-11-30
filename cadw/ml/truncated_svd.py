@@ -292,6 +292,7 @@ class TruncatedSVD(StatefulTransformer):
       default `svd_0..svd_{k-1}`).
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_truncated_svd"
 

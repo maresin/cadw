@@ -319,6 +319,7 @@ class ZMS(Model):
       `{label_col}` (`int64`).
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "window"
     is_barrier = False
     cadw_function = "fit_zms"
 

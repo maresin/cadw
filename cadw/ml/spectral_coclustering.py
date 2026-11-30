@@ -363,6 +363,7 @@ class SpectralCoclustering(Model):
       onto `row_proj_W_`, and appends co-cluster assignment `{output_col}` (`int64`).
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_spectral_coclustering"
 

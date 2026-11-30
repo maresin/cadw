@@ -494,6 +494,7 @@ class DwtMlead(Model):
       `{score_col}` (float64) and `{label_col}` (int64) out-of-core.
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "window"
     is_barrier = True
     cadw_function = "fit_dwt_mlead"
 

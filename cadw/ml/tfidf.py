@@ -376,6 +376,7 @@ class TfidfVectorizer(StatefulTransformer):
       TF-IDF feature columns `{output_prefix}{0..V-1}` (`float64`, default `c0..c{V-1}`).
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_tfidf"
 

@@ -492,6 +492,7 @@ class PCAProjector(Transformer):
     Pattern C — публичное numpy-ядро.
     Wraps `fit_pca` and `PCA` for Pipeline and standalone Step usage.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_pca"
 

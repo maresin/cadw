@@ -399,6 +399,7 @@ class TSPQ(Model):
       `{label_col}`, `{t2_col}`, and `{q_col}`.
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_t2q"
 

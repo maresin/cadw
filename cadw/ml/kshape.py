@@ -623,6 +623,7 @@ class KShapeAD(Model):
       `{label_col}` (`int64`) out-of-core.
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_kshape"
 

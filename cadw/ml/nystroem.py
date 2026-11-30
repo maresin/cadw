@@ -338,6 +338,7 @@ class Nystroem(StatefulTransformer):
       `{output_prefix}_{0..k-1}` (`float64`).
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     cadw_function = "fit_nystroem_kernel_map"
 
     __slots__ = (

@@ -309,6 +309,7 @@ class LSA(StatefulTransformer):
       (`float64`).
     - to_dict() / from_dict(d) — self-contained JSON state serialization.
     """
+    _layer = "intrinsic"
     cadw_function = "fit_lsa"
 
     __slots__ = (

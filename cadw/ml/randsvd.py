@@ -211,6 +211,7 @@ class RandomizedSVD(StatefulTransformer):
       `(X - mean_) @ components_.T`, and appends `{output_prefix}{0..k-1}` (`float64`).
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_randomized_svd"
 

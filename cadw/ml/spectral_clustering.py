@@ -400,6 +400,7 @@ class SpectralClustering(Model):
       each row to the nearest cluster centroid in `{output_col}` (`int64`).
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_spectral_clustering"
 

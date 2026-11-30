@@ -670,6 +670,7 @@ class ExtendedIsolationForest(Model):
       `{score_col}` (float64) and `{label_col}` (int64) out-of-core.
     - to_dict() / from_dict(d) — JSON-compatible tree & threshold serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_eif"
 

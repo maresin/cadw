@@ -365,6 +365,7 @@ class SpectralBiclustering(Model):
       onto `best_vt_.T`, and appends `{output_col}` (`int64`, default `"row_cluster"`).
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_spectral_biclustering"
 

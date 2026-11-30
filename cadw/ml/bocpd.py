@@ -799,6 +799,7 @@ def _state_bytes_recursive(obj, seen=None) -> int:
 
 class BOCPD(Model):
     """Bayesian Online Change-Point Detection step (Student-t) (Pattern A — inline)."""
+    _layer = "window"
     is_barrier = True
     cadw_function = "fit_bocpd"
 

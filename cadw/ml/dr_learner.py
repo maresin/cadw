@@ -173,6 +173,7 @@ class DRLearner(Model):
       `mu1(X) - mu0(X)` and appends `{output_col}` (float64) out-of-core.
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_dr_learner"
 

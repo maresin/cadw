@@ -13,6 +13,9 @@ class Fittable(ABC):
     # their own __slots__ (augments, doesn't restrict).
 
     _fitted_: bool = False   # class default; set True in fit()
+    _layer: str = "batch"    # OOC layer: batch | window | intrinsic
+                             # (mirrors card n_scalability: constant |
+                             #  bounded_by_window | refuse_at_guard)
 
     @abstractmethod
     def fit(self, df: "CadwDataFrame", target: Optional[str] = None) -> "Fittable":
@@ -104,35 +107,3 @@ class Fittable(ABC):
         return mg.plan_op(cf, dc)
 
 
-class Transformer(Fittable):
-
-    @abstractmethod
-    def transform(self, df: "CadwDataFrame") -> "CadwDataFrame":
-        ...
-
-    def fit_transform(self, df, target=None):
-        return self.fit(df, target=target).transform(df)
-
-    def output_schema(self, input_schema):
-        """Contract: post-transform schema. Default pass-through.
-
-        Override in generating transformers (PCA, OneHot) so that
-        Pipeline.plan can validate the column chain.
-        """
-        return input_schema
-
-
-class StatelessTransformer(Transformer):
-    def fit(self, df, target=None):
-        return self
-
-
-class StatefulTransformer(Transformer):
-    """Marker: fit() stores state; transform() reads it."""
-
-
-class Predictor(Fittable):
-
-    @abstractmethod
-    def predict(self, df: "CadwDataFrame") -> "CadwDataFrame":
-        ...

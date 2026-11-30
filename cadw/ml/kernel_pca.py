@@ -394,6 +394,7 @@ class KernelPCA(StatefulTransformer):
       `pairwise_kernel(Q, X_fit)`.
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     cadw_function = "fit_kernel_pca"
 
     __slots__ = (

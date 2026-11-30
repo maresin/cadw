@@ -173,6 +173,7 @@ class MatrixProfile(Model):
       and `{score_col}` (`float64` normalized discord score `mP / sqrt(2w)`).
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     is_barrier = True
     cadw_function = "fit_matrix_profile"
 

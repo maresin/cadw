@@ -164,6 +164,7 @@ class MiniRocket(StatefulTransformer):
       `id_col` when specified.
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"
     cadw_function = "fit_minirocket"
 
     __slots__ = (

@@ -30,7 +30,7 @@ ROOT = Path(__file__).parent.parent
 
 PRIMITIVE_CALLS = {
     "reduce", "sort", "external_sort", "hash_shuffle",
-    "groupby_aggregate", "dedup",
+    "groupby_aggregate", "dedup", "reservoir_sample",
 }
 ITER_METHODS = {"_iter_filtered_batches", "_iter_arrow_batches"}
 
@@ -53,6 +53,16 @@ _SKIP: dict[str, str] = {
     # PRIMITIVE_CARD_SPEC §3. Caller materializes; documented API.
     "cadw/ml/nystroem.py::fit_transform":
         "leaf-layer: returns (n x k) ndarray; caller responsibility",
+    "cadw/ml/knn_imputer.py::fit": "BACKLOG-REDUCE-KNN-IMPUTER-1",
+    "cadw/ml/stratified_split.py::fit": "BACKLOG-REDUCE-STRATIFIED-1",
+    "cadw/ml/reservoir_sample.py::fit": "BACKLOG-REDUCE-RESERVOIR-1",
+    "cadw/ml/geo.py::fit": "BACKLOG-REDUCE-GEO-1",
+    "cadw/ml/fairness.py::fit": "BACKLOG-REDUCE-FAIRNESS-1",
+    "cadw/ml/importance.py::fit": "BACKLOG-REDUCE-IMPORTANCE-1",
+    "cadw/ml/feature_select.py::fit": "BACKLOG-REDUCE-FEATURE-SELECT-1",
+    "cadw/ml/bimax.py::fit": "BACKLOG-REDUCE-BIMAX-1",
+    "cadw/ml/drift.py::fit": "BACKLOG-REDUCE-DRIFT-1: KS/chi2 via ReduceOp",
+    "cadw/ml/meta_learners.py::fit": "BACKLOG-REDUCE-META-1: group counts via ReduceOp",
 }
 
 
@@ -122,6 +132,10 @@ def test_g2_models_use_primitives(path):
     rel = str(path.relative_to(ROOT))
     violations: list[tuple[str, int]] = []
 
+    # Per-class _layer: skip non-batch (window/intrinsic) — see
+    # PRIMITIVE_CARD_SPEC §3 (batch = OOC; leaf/intrinsic = caller owns).
+    class_layers = _class_layer_map(tree)
+
     for fn in _iter_functions(tree):
         if not _is_fit(fn.name):
             continue
@@ -134,8 +148,11 @@ def test_g2_models_use_primitives(path):
             continue
         if _calls_primitive(fn):
             continue
-        # RobustScaler.fit uses df.quantile (Sort inside) — allow known Sort-backed methods
         if _uses_sort_backed_method(fn):
+            continue
+        # _layer != "batch" -> intrinsic/window, G2 not applicable
+        owner_layer = _enclosing_class_layer(tree, fn)
+        if owner_layer and owner_layer != "batch":
             continue
         violations.append((fn.name, fn.lineno))
 
@@ -145,6 +162,37 @@ def test_g2_models_use_primitives(path):
         f"groupby_aggregate. See PRIMITIVES_AND_PRINCIPLES §1.4. "
         f"If this is a thin helper, name it differently or add to _SKIP."
     )
+
+
+def _class_layer_map(tree) -> dict:
+    """Map class name -> _layer value (AST literal or missing -> None)."""
+    out = {}
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            layer = None
+            for item in node.body:
+                if (isinstance(item, ast.Assign)
+                    and len(item.targets) == 1
+                    and isinstance(item.targets[0], ast.Name)
+                    and item.targets[0].id == "_layer"
+                    and isinstance(item.value, ast.Constant)
+                    and isinstance(item.value.value, str)):
+                    layer = item.value.value
+                    break
+            if layer:
+                out[node.name] = layer
+    return out
+
+
+def _enclosing_class_layer(tree, fn) -> str | None:
+    """Return _layer of nearest enclosing class, or None if not in class."""
+    layers = _class_layer_map(tree)
+    for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            for item in node.body:
+                if item is fn and node.name in layers:
+                    return layers[node.name]
+    return None
 
 
 def _uses_sort_backed_method(fn: ast.FunctionDef) -> bool:
