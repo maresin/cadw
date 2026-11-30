@@ -25,6 +25,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: PairwiseLogistic
+    step_module: cadw.ml.pairwise_logistic
     cadw_module: cadw.ml.pairwise_logistic
     cadw_function: fit_pairwise_logistic
     input_api: df
@@ -176,6 +179,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: LambdaMART
+    step_module: cadw.ml.lambdamart
     roles:
     - nonlinear_interactions
     purpose: GBDT with lambda gradients (Burges 2010); SOTA on LTR benchmarks.
@@ -214,6 +220,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: ListNet
+    step_module: cadw.ml.listnet
     cadw_module: cadw.ml.listnet
     cadw_function: fit_listnet
     input_api: df

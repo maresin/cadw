@@ -25,6 +25,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: GMM
+    step_module: cadw.ml.gmm
     roles:
     - probabilistic
     purpose: 'EM-fitted mixture of Gaussians. Inductive bias: data are drawn from
@@ -178,6 +181,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: KernelDensity
+    step_module: cadw.ml.kernel_density
     roles:
     - local_structure
     - probabilistic
@@ -214,6 +220,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: BIRCH
+    step_module: cadw.ml.birch
     roles:
     - local_structure
     - representation

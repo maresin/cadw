@@ -28,6 +28,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: PCAProjector
+    step_module: cadw.ml.pca
     roles:
     - representation
     purpose: 'Pearson 1901: orthogonal linear projection maximizing variance. Eigendecomposition of covariance; exact for full SVD, randomized for large d. Canonical baseline.'
@@ -91,6 +94,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: TruncatedSVD
+    step_module: cadw.ml.truncated_svd
     roles:
     - representation
     purpose: SVD without centering (LSA-style). Unlike PCA, does not require mean removal; suited for sparse inputs.
@@ -163,6 +169,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: TruncatedSVD
+    step_module: cadw.ml.truncated_svd
     roles:
     - representation
     purpose: 'Halko et al. 2011: randomized SVD for large d. Approximate; O(d·k·p) vs O(d²·k) exact. Canonical CADW implementation: cadw.ml.randsvd.fit_randomized_svd (verified in J_nlp.J2.LSA_TFIDF_SVD).'
@@ -237,6 +246,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: KernelPCA
+    step_module: cadw.ml.kernel_pca
     roles:
     - nonlinear_interactions
     purpose: 'Kernel PCA (Scholkopf 1998): nonlinear projection via kernel-induced feature map.'
@@ -410,6 +422,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: NMF
+    step_module: cadw.ml.nmf
     roles:
     - representation
     - probabilistic

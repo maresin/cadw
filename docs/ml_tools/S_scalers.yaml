@@ -19,6 +19,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     cadw_function: cadw.scalers.StandardScaler
     state_formula: "2 * d * 200 + 512"
     state_formula_notes: "v0.9.242 measured: 2 dicts (_mean,_std), ~200 B/entry"
@@ -39,6 +40,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     cadw_function: cadw.scalers.MinMaxScaler
     state_formula: "4 * d * 200 + 1024"
     state_formula_notes: "v0.9.242 measured: 4 dicts, ~200 B/entry"
@@ -58,6 +60,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     cadw_function: cadw.scalers.MaxAbsScaler
     state_formula: "1 * d * 200 + 256"
     state_formula_notes: "v0.9.242 measured: 1 dict"
@@ -77,6 +80,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     cadw_function: cadw.scalers.RobustScaler
     cadw_module: cadw.scalers
     state_formula: "2 * d * 200 + 512"

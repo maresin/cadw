@@ -25,6 +25,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: CoxPH
+    step_module: cadw.ml.coxph
     roles:
     - linear_signal
     purpose: 'Semi-parametric proportional-hazards model; additive log-hazard in features. Inductive bias: linear log-risk with time-independent covariate effects — strong when effects are multiplicative and n is moderate.'
@@ -187,6 +190,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: KaplanMeier
+    step_module: cadw.ml.kaplan_meier
     roles:
     - probabilistic
     purpose: 'Non-parametric product-limit estimator of the marginal survival curve. Inductive bias: no covariate effects — only the pooled survival function, so it is the canonical right-censored baseline that any covariate model must improve. Reference impl in .pingis/impl/I/kaplan_meier.py (smoke 9/9, REPORT.md §6).'
@@ -259,6 +265,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: WeibullAFT
+    step_module: cadw.ml.weibull_aft
     roles:
     - linear_signal
     - probabilistic

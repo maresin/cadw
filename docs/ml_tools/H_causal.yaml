@@ -26,6 +26,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: MetaLearner
+    step_module: cadw.ml.meta_learners
     roles:
     - nonlinear_interactions
     purpose: Two outcome models, one per arm; CATE = mu1 - mu0 (Kunzel et al. 2019).
@@ -95,6 +98,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: MetaLearner
+    step_module: cadw.ml.meta_learners
     roles:
     - nonlinear_interactions
     purpose: Single model with treatment as a feature; CATE = f(x,1) - f(x,0).
@@ -165,6 +171,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: DRLearner
+    step_module: cadw.ml.dr_learner
     cadw_module: cadw.ml.dr_learner
     cadw_function: fit_dr_learner
     input_api: df
@@ -315,6 +324,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     roles:
     - nonlinear_interactions
     purpose: Two-model uplift (see _fit_uplift_two_model); reference baseline.
@@ -377,6 +387,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: UpliftForest
+    step_module: cadw.ml.uplift
     roles:
     - nonlinear_interactions
     purpose: ED-divergence splits + honest leaves (Rzepakowski-Jaroszewicz 2012, Wager-Athey 2018).

@@ -28,6 +28,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: LinUCB
+    step_module: cadw.ml.linucb
     roles:
     - linear_signal
     purpose: 'Li et al. 2010 — per-arm ridge regression on context with an upper-confidence exploration bonus. Inductive bias: reward is a linear function of context per arm, with a disjoint or hybrid parameterization; strong when contexts are low-dimensional and reward is roughly linear.'
@@ -163,6 +166,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: EpsilonGreedy
+    step_module: cadw.ml.bandits
     roles:
     - linear_signal
     purpose: 'Epsilon-greedy exploration over per-arm reward estimates. Inductive bias: no structural assumption — uniform random exploration with rate epsilon, then exploit the empirical mean. Canonical baseline; weak when rewards are context-dependent. Reference impl in .pingis/impl/M/bandits.py (smoke 9/9, REPORT.md §6).'
@@ -234,6 +240,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: UCB1
+    step_module: cadw.ml.bandits
     roles:
     - probabilistic
     purpose: 'Auer et al. 2002 UCB1 — non-contextual optimism under uncertainty with an O(sqrt(log T / n_a)) bonus. Inductive bias: stationary arm means with no context; outperforms epsilon-greedy on stationary problems but not context-dependent ones. Reference impl in .pingis/impl/M/bandits.py (smoke 9/9, REPORT.md §6).'
@@ -305,6 +314,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: ThompsonSampling
+    step_module: cadw.ml.bandits
     roles:
     - probabilistic
     purpose: 'Chapelle & Li 2011 — Beta-Bernoulli posterior sampling per arm; plays an arm with probability proportional to its posterior probability of being optimal. Inductive bias: conjugate Bayesian per-arm model; naturally balances exploration and exploitation and is empirically strong on CTR data. Reference impl in .pingis/impl/M/bandits.py (smoke 9/9, REPORT.md §6).'

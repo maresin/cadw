@@ -59,6 +59,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: IsolationForest
+    step_module: cadw.ml.iforest
     roles:
     - nonlinear_interactions
     purpose: Random-split isolation ensemble; O(n) fit; strong on high-dim tabular.
@@ -160,6 +163,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: LOF
+    step_module: cadw.ml.lof
     roles:
     - local_structure
     purpose: Local Outlier Factor via sklearn/PyOD; strong on clustered data.
@@ -309,6 +315,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: LogisticRegressor
+    step_module: cadw.ml.logistic
     roles:
     - linear_signal
     purpose: LogReg with class_weight='balanced'; simplest cost-sensitive baseline.
@@ -418,6 +427,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: GBDTClassifierStep
+    step_module: cadw.ml.gbdt
     roles:
     - nonlinear_interactions
     purpose: Cost-sensitive GBDT; weight positives by neg/pos (XGBoost semantics).

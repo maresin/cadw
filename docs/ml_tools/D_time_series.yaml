@@ -54,6 +54,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     purpose: Last-value / seasonal / drift baseline; every method must beat it.
@@ -129,6 +130,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     - probabilistic
@@ -244,6 +246,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     - probabilistic
@@ -347,6 +350,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     - probabilistic
@@ -456,6 +460,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     - probabilistic
@@ -602,6 +607,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     purpose: Seasonal ARIMA via Hannan-Rissanen CSS; explicit AR/MA orders.
@@ -690,6 +696,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     roles:
     - nonlinear_interactions
     purpose: 'GBDT on lag features; SOTA on heterogeneous M4/M5-type series. v0.9.76c:
@@ -796,6 +803,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     - nonlinear_interactions
@@ -835,6 +843,7 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     purpose: 'OTM: optimized theta method (theta=2 fixed, (w2, alpha) optimized by
@@ -918,6 +927,7 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     - calibration
@@ -1011,6 +1021,7 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     - representation
@@ -1445,6 +1456,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     purpose: Vector autoregression; explicit cross-series coefficients.
@@ -1540,6 +1552,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: A
     roles:
     - nonlinear_interactions
     - temporal_dynamics
@@ -1573,6 +1586,7 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     purpose: Bayesian VAR with Minnesota (random-walk) prior; Normal-Inverted Wishart
@@ -1640,6 +1654,7 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: A
     roles:
     - temporal_dynamics
     purpose: Vector Error Correction Model via Johansen MLE; recovers cointegrating
@@ -1781,6 +1796,9 @@ subtypes:
       verified_by_agent: true
       status: verified
       described_only: false
+    architecture_pattern: C
+    step_class: ZMS
+    step_module: cadw.ml.zms
     roles:
     - local_structure
     purpose: Rolling-window z-score threshold; simplest detector.
@@ -1872,6 +1890,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: IsolationForest
+    step_module: cadw.ml.iforest
     roles:
     - nonlinear_interactions
     purpose: Random-split ensemble; strong on high-dim / mixed features.
@@ -1957,6 +1978,9 @@ subtypes:
       verified_in_cadw: true
       status: verified
       verified_by_agent: true
+    architecture_pattern: C
+    step_class: MatrixProfile
+    step_module: cadw.ml.matrix_profile
     bounded_state: true
     measurement:
       matrix:
@@ -2062,6 +2086,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: DwtMlead
+    step_module: cadw.ml.dwt_mlead
     roles:
     - temporal_dynamics
     purpose: Multilevel Haar DWT on subsequences; Mahalanobis distance in each level;
@@ -2161,6 +2188,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: SubPCA
+    step_module: cadw.ml.sub_pca
     roles:
     - representation
     purpose: PCA reconstruction error on sliding windows; small k for point anomalies;
@@ -2276,6 +2306,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: KShapeAD
+    step_module: cadw.ml.kshape
     roles:
     - local_structure
     purpose: k-Shape clustering with SBD (FFT-based cross-correlation, z-norm, shift
@@ -2364,6 +2397,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: ExtendedIsolationForest
+    step_module: cadw.ml.eif
     roles:
     - nonlinear_interactions
     purpose: Extended Isolation Forest with random hyperplane splits (Gaussian normal
@@ -2490,6 +2526,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: HampelDetector
+    step_module: cadw.ml.hampel
     roles:
     - local_structure
     purpose: Rolling median plus MAD filter; sigma equals 1.4826 times MAD; simple
@@ -2563,6 +2602,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: ZMS
+    step_module: cadw.ml.zms
     roles:
     - local_structure
     purpose: Trailing rolling z-score based on abs(x minus mu) over sigma; threshold
@@ -2653,6 +2695,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: STRAY
+    step_module: cadw.ml.stray
     roles:
     - local_structure
     purpose: Robust standardize plus k-th NN distance plus GPD tail fit plus negative
@@ -2775,6 +2820,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: Autoencoder
+    step_module: cadw.ml.autoencoder
     roles:
     - representation
     purpose: MLP encoder-decoder on sliding windows; SGD with momentum; per-window
@@ -2860,6 +2908,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: KMeansAD
+    step_module: cadw.ml.kmeans_ad
     roles:
     - local_structure
     purpose: k-means++ on windowed subsequences; distance to nearest centroid as anomaly
@@ -2994,6 +3045,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: PatchMemoryAD
+    step_module: cadw.ml.patch_memory_ad
     roles:
     - representation
     purpose: PaAno-inspired patch splitting plus MLP encoder plus memory bank with
@@ -3183,6 +3237,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       described_only: false
+    architecture_pattern: C
+    step_class: BinarySegmentation
+    step_module: cadw.ml.binseg
     roles:
     - temporal_dynamics
     purpose: Greedy top-down recursive splitting on L2 cost.
@@ -3266,6 +3323,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: BOCPD
+    step_module: cadw.ml.bocpd
     roles:
     - probabilistic
     purpose: 'Bayesian online change-point detection with Student-t predictive likelihood
@@ -3375,6 +3435,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: PELT
+    step_module: cadw.ml.pelt
     roles:
     - temporal_dynamics
     purpose: Pruned exact linear time; exact O(n) with early pruning.
@@ -3431,6 +3494,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: TSPQ
+    step_module: cadw.ml.tspq
     roles:
     - representation
     purpose: Hotelling T^2 (PCA score-space) plus Q (SPE residual); OR-threshold;
@@ -3558,6 +3624,9 @@ subtypes:
       verified_in_cadw: true
       status: verified
       verified_by_agent: false
+    architecture_pattern: C
+    step_class: CUSUM
+    step_module: cadw.ml.cusum
     roles:
     - temporal_dynamics
     purpose: Two-sided CUSUM with reset after alarm; cumulative deviation from mean
@@ -3725,6 +3794,9 @@ subtypes:
       verified_by_agent: true
       status: verified
       described_only: false
+    architecture_pattern: C
+    step_class: ZMS
+    step_module: cadw.ml.zms
     roles:
     - local_structure
     purpose: Rolling-window z-score threshold; simplest baseline for shape-agnostic
@@ -3819,6 +3891,9 @@ subtypes:
       verified_in_cadw: true
       status: verified
       verified_by_agent: true
+    architecture_pattern: C
+    step_class: MatrixProfile
+    step_module: cadw.ml.matrix_profile
     bounded_state: true
     measurement:
       matrix:
@@ -3892,6 +3967,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: MiniRocket
+    step_module: cadw.ml.minirocket
     roles:
     - representation
     purpose: Random convolutional kernel projection; then outlier score in embedding
@@ -3962,6 +4040,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: ExtendedIsolationForest
+    step_module: cadw.ml.eif
     roles:
     - nonlinear_interactions
     purpose: 'Extended Isolation Forest (Hariri 2019): random hyperplane splits (Gaussian
@@ -4104,6 +4185,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: SubPCA
+    step_module: cadw.ml.sub_pca
     roles:
     - representation
     purpose: 'Windowed PCA reconstruction error (same fit_sub_pca as D3.1). v0.9.73:
@@ -4213,6 +4297,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: KMeansAD
+    step_module: cadw.ml.kmeans_ad
     roles:
     - local_structure
     purpose: 'k-means++ clustering on windowed subsequences (same fit_kmeans_ad as
@@ -4355,6 +4442,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: Autoencoder
+    step_module: cadw.ml.autoencoder
     roles:
     - representation
     purpose: 'MLP autoencoder on windowed subsequences (same fit_autoencoder as D3.1).
@@ -4471,6 +4561,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       status: verified
+    architecture_pattern: C
+    step_class: S2G
+    step_module: cadw.ml.s2g
     roles:
     - local_structure
     purpose: 'Series2Graph: local convolution plus PCA 3D plus rotation plus angle
@@ -4644,6 +4737,7 @@ subtypes:
     tier_level: tier1_core
     implementation_status:
       verified_in_cadw: true
+    architecture_pattern: A
     roles:
     - nonlinear_interactions
     - temporal_dynamics
@@ -4691,6 +4785,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: MiniRocket
+    step_module: cadw.ml.minirocket
     roles:
     - representation
     purpose: Random convolutional kernels; near-SOTA with 1/1000 of the compute.
@@ -4822,6 +4919,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: false
       described_only: false
+    architecture_pattern: C
+    step_class: BinarySegmentation
+    step_module: cadw.ml.binseg
     roles:
     - temporal_dynamics
     purpose: Greedy top-down recursive splitting on L2 cost; simplest change-point
@@ -4905,6 +5005,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: PELT
+    step_module: cadw.ml.pelt
     roles:
     - temporal_dynamics
     purpose: See D3.2.

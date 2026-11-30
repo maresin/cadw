@@ -26,6 +26,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       verified_by_agent: true
+    architecture_pattern: A
     roles:
     - linear_signal
     purpose: 'Per-column count/mean/std/min/max/quantiles computed by a Reduce over
@@ -85,6 +86,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       verified_by_agent: true
+    architecture_pattern: A
     roles:
     - representation
     purpose: 'Binned per-column histogram via a Shuffle+Reduce over chunk-wise partial
@@ -131,6 +133,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       verified_by_agent: true
+    architecture_pattern: A
     roles:
     - probabilistic
     purpose: 'Per-category frequency via groupby+Reduce. Inductive bias: none — counts
@@ -254,6 +257,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       verified_by_agent: true
+    architecture_pattern: A
     roles:
     - linear_signal
     purpose: 'Replace missing values with a column statistic (mean/median/mode) computed
@@ -306,6 +310,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: KNNImputer
+    step_module: cadw.ml.knn_imputer
     roles:
     - local_structure
     purpose: 'Impute from k nearest neighbours in feature space. Inductive bias: local
@@ -515,6 +522,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: OneHotEncoder
+    step_module: cadw.ml.one_hot_encoder
     roles:
     - representation
     purpose: 'Expand a categorical column to one binary indicator per category. Inductive
@@ -620,6 +630,7 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       verified_by_agent: true
+    architecture_pattern: A
     roles:
     - representation
     purpose: 'Map each unique category to a dense int32 id, sorted for determinism.
@@ -755,6 +766,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: FeatureSelector
+    step_module: cadw.ml.feature_select
     roles:
     - linear_signal
     - probabilistic
@@ -850,6 +864,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: FeatureSelector
+    step_module: cadw.ml.feature_select
     roles:
     - linear_signal
     purpose: 'Drop features whose variance is below a threshold. Inductive bias: low
@@ -922,6 +939,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: FeatureSelector
+    step_module: cadw.ml.feature_select
     roles:
     - nonlinear_interactions
     purpose: 'Shadow-feature wrapper: repeated GBDT fits compare real vs shuffled
@@ -1123,6 +1143,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: StratifiedSplit
+    step_module: cadw.ml.stratified_split
     roles:
     - probabilistic
     purpose: 'Split preserving class proportions in each fold. Inductive bias: class
@@ -1200,6 +1223,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: ReservoirSample
+    step_module: cadw.ml.reservoir_sample
     roles:
     - probabilistic
     purpose: 'Uniform sample of k items from a stream in one pass, O(k) state. Inductive
@@ -1460,6 +1486,9 @@ subtypes:
     tier_level: tier1_core
     implementation_status:
       verified_in_cadw: true
+    architecture_pattern: C
+    step_class: PermutationImportance
+    step_module: cadw.ml.importance
     roles:
     - calibration
     purpose: 'Shuffle one feature at a time and measure the drop in a chosen metric.
@@ -1615,6 +1644,9 @@ subtypes:
     tier_level: tier1_core
     implementation_status:
       verified_in_cadw: true
+    architecture_pattern: C
+    step_class: FairnessAudit
+    step_module: cadw.ml.fairness
     roles:
     - calibration
     purpose: 'Group-wise TPR/FPR and positive-rate disparities via Reduce. Inductive
@@ -1803,6 +1835,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: DriftDetector
+    step_module: cadw.ml.drift
     roles:
     - calibration
     purpose: 'KS, chi2, PSI per feature computed with Reduce stats. Inductive bias:
@@ -1970,6 +2005,9 @@ subtypes:
       verified_in_cadw: true
       status: verified
       verified_by_agent: true
+    architecture_pattern: C
+    step_class: ABTest
+    step_module: cadw.ml.drift
     roles:
     - probabilistic
     purpose: 'Two-proportion z-test on the conversion rate. Inductive bias: normal
@@ -2057,6 +2095,9 @@ subtypes:
       verified_in_cadw: true
       status: verified
       verified_by_agent: true
+    architecture_pattern: C
+    step_class: ABTest
+    step_module: cadw.ml.drift
     roles:
     - probabilistic
     purpose: 'Rank-based two-sample test; robust to non-normal revenue/conversion
@@ -2143,6 +2184,9 @@ subtypes:
       verified_in_cadw: true
       status: verified
       verified_by_agent: true
+    architecture_pattern: C
+    step_class: ABTest
+    step_module: cadw.ml.drift
     roles:
     - calibration
     - probabilistic

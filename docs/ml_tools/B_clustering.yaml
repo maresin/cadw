@@ -27,6 +27,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: KMeans
+    step_module: cadw.ml.kmeans
     roles:
     - local_structure
     purpose: Lloyd k-means with k-means++ init. Spherical equal-variance clusters; centroid objective. Canonical baseline.
@@ -92,6 +95,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: MiniBatchKMeans
+    step_module: cadw.ml.minibatch
     roles:
     - local_structure
     purpose: 'Sculley 2010 streaming k-means: per-centroid updates with eta = 1/count. Reservoir init + streaming sweeps.'
@@ -217,6 +223,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: SpectralClustering
+    step_module: cadw.ml.spectral_clustering
     roles:
     - representation
     purpose: Graph-Laplacian spectral clustering (Ng 2002); captures non-convex cluster shape via eigenvectors.
@@ -318,6 +327,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: DBSCAN
+    step_module: cadw.ml.dbscan
     roles:
     - local_structure
     purpose: 'Ester et al. 1996: clusters as dense regions via eps-neighborhood + min_pts. Flat; single global eps struggles with varying density.'
@@ -446,6 +458,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: SpectralClustering
+    step_module: cadw.ml.spectral_clustering
     roles:
     - representation
     purpose: 'Graph-based density clustering: mode-seeking via spectral eigenvectors of similarity graph.'
@@ -545,6 +560,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: AgglomerativeClustering
+    step_module: cadw.ml.agglomerative
     roles:
     - local_structure
     purpose: 'Bottom-up hierarchical: merge closest pairs by linkage (ward/complete/average/single). O(n^2) memory naive.'
@@ -671,6 +689,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: SpectralClustering
+    step_module: cadw.ml.spectral_clustering
     roles:
     - representation
     purpose: Graph-spectral hierarchical clustering; reveals manifold structure lost by bottom-up linkage.
@@ -771,6 +792,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: EuclideanKMeansZ
+    step_module: cadw.ml.euclidean_kmeans_z
     roles:
     - local_structure
     - temporal_dynamics
@@ -917,6 +941,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: SpectralCoclustering
+    step_module: cadw.ml.spectral_coclustering
     cadw_function: fit_spectral_coclustering
     cadw_module: cadw.ml.spectral_coclustering
     input_api: df
@@ -981,6 +1008,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: SpectralBiclustering
+    step_module: cadw.ml.spectral_biclustering
     roles:
     - local_structure
     purpose: 'Kluger 2003: generalized spectral biclustering. Handles checkerboard + non-checkerboard patterns; rows and cols cluster independently after SVD.'
@@ -1052,6 +1082,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: Plaid
+    step_module: cadw.ml.plaid_model
     roles:
     - probabilistic
     purpose: 'Plaid biclustering (Lazzeroni & Owen 2002): probabilistic submatrix model with layer decomposition.'
@@ -1112,6 +1145,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: Bimax
+    step_module: cadw.ml.bimax
     roles:
     - local_structure
     purpose: 'Bimax (Prelic 2006): binary biclustering; local rule-based pattern submatrices.'
@@ -1197,6 +1233,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: KMeansOnly
+    step_module: cadw.ml.kmeans_only
     roles:
     - local_structure
     purpose: 'Single-run KMeans baseline: what consensus must beat. No cross-algorithm agreement.'

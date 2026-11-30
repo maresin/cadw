@@ -23,6 +23,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: LinearRegressor
+    step_module: cadw.ml.linear
     roles:
     - linear_signal
     purpose: >

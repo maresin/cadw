@@ -57,6 +57,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: ALS
+    step_module: cadw.ml.als
     roles:
     - representation
     purpose: Alternating Least Squares on implicit feedback; scalable to millions.
@@ -201,6 +204,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: ALS
+    step_module: cadw.ml.als
     roles:
     - representation
     purpose: See F1; used as the collaborative tower of the hybrid.
@@ -321,6 +327,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: HybridMF
+    step_module: cadw.ml.hybrid_mf
     roles:
     - representation
     - nonlinear_interactions

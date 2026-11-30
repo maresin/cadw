@@ -52,6 +52,9 @@ subtypes:
       verified_in_cadw: true
       status: verified
       verified_by_agent: true
+    architecture_pattern: C
+    step_class: TfidfVectorizer
+    step_module: cadw.ml.tfidf
     roles:
     - linear_signal
     - representation
@@ -183,6 +186,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: ComplementNB
+    step_module: cadw.ml.complement_nb
     roles:
     - probabilistic
     purpose: 'Complement NB on TF-IDF (Rennie 2003). Inductive bias: per-class independent
@@ -310,6 +316,9 @@ subtypes:
       verified_in_cadw: true
       status: verified
       verified_by_agent: true
+    architecture_pattern: C
+    step_class: LSA
+    step_module: cadw.ml.lsa
     roles:
     - representation
     purpose: 'Latent Semantic Analysis: TF-IDF doc-term matrix reduced by randomized
@@ -591,6 +600,9 @@ subtypes:
       verified_in_cadw: true
       verified_by_agent: true
       status: verified
+    architecture_pattern: C
+    step_class: LDA
+    step_module: cadw.ml.lda
     roles:
     - probabilistic
     - representation
@@ -725,6 +737,9 @@ subtypes:
     implementation_status:
       verified_in_cadw: true
       status: verified
+    architecture_pattern: C
+    step_class: NMF
+    step_module: cadw.ml.nmf
     roles:
     - representation
     purpose: 'Lee & Seung 1999 - non-negative matrix factorization of the doc-term
