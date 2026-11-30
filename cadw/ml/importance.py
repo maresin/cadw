@@ -190,6 +190,7 @@ class PermutationImportance(StatefulTransformer):
       all `X_cols` otherwise) plus any non-feature columns (such as target).
     - to_dict() / from_dict(d) — JSON-compatible state serialization.
     """
+    _layer = "intrinsic"   # (n_sampled, d) via reservoir; n bounded by max_samples
     cadw_function = "permutation_importance"
 
     __slots__ = (

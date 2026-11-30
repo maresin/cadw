@@ -62,8 +62,6 @@ _SKIP: dict[str, str] = {
     "cadw/ml/nystroem.py::fit_transform":
         "leaf-layer: returns (n x k) ndarray; caller responsibility",
     "cadw/ml/geo.py::fit": "BACKLOG-REDUCE-GEO-1",
-    "cadw/ml/importance.py::fit": "BACKLOG-REDUCE-IMPORTANCE-1",
-    "cadw/ml/bimax.py::fit": "BACKLOG-REDUCE-BIMAX-1",
     "cadw/ml/meta_learners.py::fit": "BACKLOG-REDUCE-META-1: group counts via ReduceOp",
     # fit() is a thin wrapper; module-level _fit_drift uses external_sort
     # (KS) / ReduceOp (t/cuped). G2 AST is single-function; inter-procedural
