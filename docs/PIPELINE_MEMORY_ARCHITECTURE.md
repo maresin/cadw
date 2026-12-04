@@ -191,7 +191,7 @@ Phase 1 требует **реального** fit (минуты для GBDT). Pl
 
 | # | Limitation | Влияние | План |
 |---|---|---|---|
-| L1 | `dc` не обновляется после barrier (без feature_effect) | OHE/hash/dropna — неверный `d`/`n_rows` в plan (execution корректен) | v0.9.241 (feature_effect) |
+| L1 | `dc` не обновляется после barrier (без feature_effect); **partial fix v0.9.257**: `Pipeline.plan` uses `_update_dc` (output_schema / estimate_output_rows when present) | OHE/hash/dropna — неверный `d`/`n_rows` в plan (execution корректен) | v0.9.241 (feature_effect) |
 | L2 | multi-phase flat formula = upper bound | over-estimate при нечестном max | P2b audit |
 | L3 | `row_size` conservative для строк (32 B) | under-estimate при длинных строках | feature_effect.row_size_effect или opt-in sample |
 | L4 | Streaming guard: custom step, читающий mg из глобального контекста | вне нашей власти | документировано (§1.3) |
@@ -200,6 +200,87 @@ Phase 1 требует **реального** fit (минуты для GBDT). Pl
 | L7 | ~~`ColumnTransformer` + narrow steps broken on `df[cols]`~~ **FIXED v0.9.241**: `_mvp/Standardize.transform` read `df._dataset.schema` instead of `df._columns` view; `df[cols]` is correct by design (shared dataset). Fix: build output schema from `df._columns` + `_dataset.schema.field(c)`. | resolved | done |
 | L8 | composite formula from primitives | не реализовано | P2b |
 | L9 | MultiPhaseModel: estimate_state_bytes returns max(phase_1, phase_2) for plan peak (P-Y), but actual state_bytes() = sum → plan's cum_state for downstream stages under-estimated | synthetic MultiPhaseModel collapses peak and state; real models separate via cadw_function (peak) + estimate_state_bytes (persistent state) | P2b (real composite) |
+| L10 | steps without `output_schema` treated as pass-through in compile and as barrier (`n * row_size`) in plan | compile не падает; plan консервативен; runtime защищён MemoryGuard внутри шага | реализуйте `output_schema` в Step для точного плана |
+
+---
+
+## §8. FrameMethod (v0.9.257)
+
+Единый класс `FrameMethod` (не `NarrowFrameMethod`/`StatefulFrameMethod`):
+пользователь не выбирает между классами, только аргументы.
+
+### §8.1. Три режима
+
+| Режим | Пример | `is_barrier` | Стриминг | `estimate_state_bytes` |
+|---|---|---|---|---|
+| direct narrow (whitelist) | `FrameMethod('astype', dtype_map={...})` | False | ✓ | 0 |
+| direct barrier | `FrameMethod('drop_duplicates', subset=[...])` | True | — | `n * row_size` |
+| apply (composition) | `FrameMethod('apply', fn=lambda df: df.dropna().assign(...))` | True | — | plan через AST-парсер (см. §9) |
+
+**Whitelist streamable narrow methods:** `astype`, `fillna` (scalar only),
+`drop`, `rename`, `select`, `dropna`. Каждый реализован в `transform_batch`
+через `pc.*`; `fillna` с dict/callable → barrier (per-column fill требует
+schema-dependent loop).
+
+### §8.2. apply + AST parser
+
+`FrameMethod('apply', fn)` парсит AST тела `fn` в `cadw/steps/apply_parser.py`:
+
+| Паттерн | OpSpec |
+|---|---|
+| `df.groupby(...).<agg_op>(...)` | `groupby` |
+| `df.merge(...)` / `df.join(...)` | `join` |
+| `df.sort_values(...)` | `sort` |
+| `df.drop_duplicates(...)` | `dedup` |
+| `df.dropna()` / `df[<mask>]` | `filter` |
+| `df.assign(...)` / `df.fillna(...)` / `df.astype(...)` | `with_column` |
+| неизвестный `df.<method>` | warning + fallback `n * row_size * 2` |
+
+Цепочки (`df.groupby().agg()`) дают один OpSpec через дедупликацию
+`non_top_ids`. Парсер никогда не падает: нераспознанный источник →
+`([], [reason])`.
+
+`estimate_state_bytes` вызывает `plan_pipeline(_plan_ops, dc, budget=n*row_size)`
+и возвращает `max(peak, n*row_size)`; `Pipeline.plan` сравнивает с
+реальным `MemoryGuard.budget`.
+
+**Ограничения apply-режима:**
+- `to_json`/`from_json` не поддерживается (`fn` не сериализуем,
+  как `sklearn.FunctionTransformer`).
+- `fit` no-op (пользователь может вызвать `fn.fit()` вручную, если нужен).
+- AST-парсер консервативен: `for`/`if`/внешние функции → fallback.
+
+## §9. SimpleImputer (v0.9.257)
+
+`cadw.ml.simple_imputer.SimpleImputer` — fit-learned univariate imputer
+(sklearn parity, anti-leakage).
+
+| strategy | Streaming fit | State |
+|---|---|---|
+| `mean` | ✓ (`fit_iter`, one pass) | per-col float |
+| `constant` | ✓ (no scan) | per-col scalar |
+| `median` | ✗ (eager only) | per-col float |
+| `most_frequent` | ✗ (eager only) | per-col scalar |
+
+`transform` — per-batch `pc.fill_null(stat)`; `output_schema` — per-column
+nullable=True. `estimate_state_bytes = 64 * n_cols`.
+
+**`df.fillna('median'|'mean'|'mode')` vs `SimpleImputer`:**
+- `df.fillna(stat)` — stateless, статистика из *текущего* df (удобно для одноразового).
+- `SimpleImputer` — stateful, статистика из train, применяется к test (anti-leakage).
+- **Group-wise** (`median by category`) — не в `fillna`; `GroupImputer` Step в Part 2.
+
+## §10. Диагностика (v0.9.257)
+
+Pipeline test baseline: `pytest tests/test_pipeline_*.py tests/test_smoke_a5.py`
+→ 47 passed. + `tests/test_frame_method_apply.py` (11) +
+`tests/test_simple_imputer.py` (12) + `tests/test_fillna_stats.py` (4)
+→ **74 passed** total.
+
+Pre-existing fails (не наши): `test_constitution_gates.py` (3),
+`test_auto_theta.py` (4), `test_render_matrix.py` (57),
+`test_no_bench_deps_in_core.py` (2), `test_gbdt_multiclass.py` (1).
+
 
 ---
 

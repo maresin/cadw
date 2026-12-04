@@ -48,18 +48,18 @@ class _TransformersFillMixin:
 
 
     def fillna(self, value, columns=None) -> "CadwDataFrame":
-        """Fill nulls with a scalar `value`. Streaming.
+        """Fill nulls with a scalar or a per-column stat descriptor.
 
         v0.9.23g (AUDIT_FULL_v0922 item 7.A.5). Per-batch `pc.fill_null`
-        — no materialize. `value` must be a scalar compatible with all
-        target columns' dtypes (Arrow will raise on incompatible fill
-        — no silent type coercion).
+        — no materialize.
 
         Args:
-            value: scalar fill value.
+            value: scalar fill value, OR one of "median" | "mean" |
+                "mode" (stateless: statistic computed from *current*
+                df; for train/test-stable imputation use SimpleImputer
+                Step in cadw.ml).
             columns: None → all columns; str → one; Sequence[str] →
-                subset. Non-numeric columns fillable with matching-type
-                scalar (e.g. str fill on string column).
+                subset. Stat descriptors require numeric columns.
 
         Returns: CadwDataFrame with nulls filled in target columns.
         """
@@ -82,6 +82,24 @@ class _TransformersFillMixin:
                 )
         fill_set = set(cols)
 
+        # Resolve stat descriptors per column (stateless — current df).
+        stat_map = None
+        if isinstance(value, str) and value in ("median", "mean", "mode"):
+            stat_map = {}
+            for c in cols:
+                t = self._dataset.schema.field(c).type
+                if not (pa.types.is_integer(t) or pa.types.is_floating(t)):
+                    raise TypeError(
+                        f"fillna({value!r}): column {c!r} type {t} "
+                        f"is not numeric; stat fill requires numeric"
+                    )
+                stat_map[c] = self._compute_fill_stat(c, value)
+        elif isinstance(value, str):
+            raise ValueError(
+                f"fillna: string value must be 'median', 'mean' or "
+                f"'mode'; got {value!r}"
+            )
+
         # All fields nullable=True except unchanged.
         out_fields = []
         for c in self._columns:
@@ -97,11 +115,12 @@ class _TransformersFillMixin:
         fill_scalars = {}
         for c in cols:
             t = self._dataset.schema.field(c).type
+            fill_val = stat_map[c] if stat_map is not None else value
             try:
-                fill_scalars[c] = pa.scalar(value, type=t)
+                fill_scalars[c] = pa.scalar(fill_val, type=t)
             except (pa.ArrowInvalid, pa.ArrowTypeError) as e:
                 raise TypeError(
-                    f"fillna: fill value {value!r} incompatible with "
+                    f"fillna: fill value {fill_val!r} incompatible with "
                     f"column {c!r} type {t}: {e}"
                 ) from e
 
@@ -128,6 +147,50 @@ class _TransformersFillMixin:
             memory_guard=self._memory_guard,
             spill_dir=self._spill_dir,
         )
+
+    def _compute_fill_stat(self, column: str, kind: str):
+        """Compute per-column statistic from *current* df (streaming).
+
+        - mean: Reduce(MeanOp) — O(1) state.
+        - median: quantile(0.5) — external sort, O(N) I/O.
+        - mode: in-memory count dict — bounded by unique values.
+
+        Stateless semantics: recomputed from current df on each fillna
+        call. For fit-once-transform-many use SimpleImputer Step.
+        """
+        from cadw.ops.reduce import reduce, MeanOp
+
+        def _iter():
+            for b in self._iter_filtered_batches():
+                yield b.select([column])
+
+        if kind == "mean":
+            return reduce(_iter(), MeanOp(column),
+                          self._memory_guard, log=False)
+
+        if kind == "median":
+            from cadw.ops.quantile import quantile
+            result = quantile(
+                _iter(), column, [0.5], self._memory_guard,
+                self._spill_dir / "fillna_median",
+                interpolation="linear", log=False,
+            )
+            if isinstance(result, (list, tuple)):
+                return result[0]
+            return result
+
+        if kind == "mode":
+            counts = {}
+            for b in self._iter_filtered_batches():
+                for v in b.column(column).to_pylist():
+                    if v is None:
+                        continue
+                    counts[v] = counts.get(v, 0) + 1
+            if not counts:
+                return None
+            return max(counts.items(), key=lambda kv: kv[1])[0]
+
+        raise ValueError(f"fillna: unknown stat {kind!r}")
 
 
     def ffill(self, columns=None) -> "CadwDataFrame":

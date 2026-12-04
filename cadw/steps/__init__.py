@@ -19,6 +19,7 @@ FrameMethod.__serialization_name__ = "FrameMethod"
 from cadw.ml.linear import LinearRegressor  # noqa: E402
 from cadw.ml.pca import PCAProjector  # noqa: E402
 from cadw.ml.one_hot_encoder import OneHotEncoder  # noqa: E402
+from cadw.ml.simple_imputer import SimpleImputer  # noqa: E402
 
 _STEP_REGISTRY["LinearRegressor"] = LinearRegressor
 LinearRegressor.__serialization_name__ = "LinearRegressor"
@@ -26,6 +27,8 @@ _STEP_REGISTRY["PCAProjector"] = PCAProjector
 PCAProjector.__serialization_name__ = "PCAProjector"
 _STEP_REGISTRY["OneHotEncoder"] = OneHotEncoder
 OneHotEncoder.__serialization_name__ = "OneHotEncoder"
+_STEP_REGISTRY["SimpleImputer"] = SimpleImputer
+SimpleImputer.__serialization_name__ = "SimpleImputer"
 
 __all__ = [
     "Step", "Transformer", "Model",

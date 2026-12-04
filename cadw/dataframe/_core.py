@@ -55,6 +55,7 @@ from ._resample_reshape import _ResampleReshapeMixin
 from ._join import _JoinMixin
 from ._ml_bindings import _MLBindingsMixin
 from ._columns import _ColumnsMixin
+from ._apply_transform import _ApplyTransformMixin
 from ._helpers import (
     _apply_filter_with_positions,
     _detect_mode,
@@ -65,7 +66,7 @@ from ._helpers import (
 
 
 
-class CadwDataFrame(_ExportsMixin, _IteratorsMixin, _MiscMixin, _IndexingMixin, _AggregationsMixin, _TransformersFillMixin, _TransformersReshapeMixin, _RollingMixin, _CumulativeMixin, _PerGroupMixin, _ResampleReshapeMixin, _JoinMixin, _MLBindingsMixin, _ColumnsMixin):
+class CadwDataFrame(_ExportsMixin, _IteratorsMixin, _MiscMixin, _IndexingMixin, _AggregationsMixin, _TransformersFillMixin, _TransformersReshapeMixin, _RollingMixin, _CumulativeMixin, _PerGroupMixin, _ResampleReshapeMixin, _JoinMixin, _MLBindingsMixin, _ColumnsMixin, _ApplyTransformMixin):
     # ---------------- construction ----------------
 
     def __init__(

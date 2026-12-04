@@ -88,11 +88,44 @@ class CompositeStep:
             for s in self._steps)
 
     def to_dict(self):
-        return {
-            "kind": "CompositeStep",
-            "steps": [
-                {"type": type(s).__name__,
-                 "params": s.to_dict() if hasattr(s, "to_dict") else {}}
-                for s in self._steps
-            ],
-        }
+        """Serialize to Pipeline-compatible format.
+
+        Returns dict with "params" (not "type" — Pipeline.to_json adds
+        type from __serialization_name__). Children serialized via their
+        own to_dict() (Step format). "state" omitted → no state file.
+        """
+        children = []
+        for s in self._steps:
+            if not hasattr(s, "to_dict") or not callable(s.to_dict):
+                raise NotImplementedError(
+                    f"CompositeStep.to_dict: child "
+                    f"{type(s).__name__} does not implement to_dict()")
+            children.append(s.to_dict())
+        return {"params": {"steps": children}}
+
+    @classmethod
+    def from_dict(cls, d):
+        """Reconstruct CompositeStep from Pipeline-loaded dict.
+
+        Accepts both {"params": {"steps": [...]}} (from Pipeline.from_json)
+        and {"steps": [...]} (direct call). Children deserialized via
+        _STEP_REGISTRY (register_step_type).
+        """
+        from cadw.pipeline import _STEP_REGISTRY
+        inner = d.get("params", d) if isinstance(d, dict) else {}
+        entries = inner.get("steps", [])
+        steps = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise TypeError(
+                    f"CompositeStep.from_dict: child entry must be dict; "
+                    f"got {type(entry).__name__}")
+            type_name = entry.get("type")
+            if type_name not in _STEP_REGISTRY:
+                raise NotImplementedError(
+                    f"CompositeStep.from_dict: unknown child type "
+                    f"{type_name!r}. Register via register_step_type or "
+                    f"use a built-in: {sorted(_STEP_REGISTRY)}")
+            step_cls = _STEP_REGISTRY[type_name]
+            steps.append(step_cls.from_dict(entry))
+        return cls(steps)

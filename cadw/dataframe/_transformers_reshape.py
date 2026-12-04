@@ -479,6 +479,48 @@ class _TransformersReshapeMixin:
                 arrays.append(label_arr)
                 yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
 
+        from cadw.dataframe_helpers import (
+            _can_add_column, _append_columns_via_add_column,
+        )
+        if _can_add_column(self._dataset):
+            bin_col = f"{column}_bin"
+
+            def _factory():
+                for b in self._iter_filtered_batches():
+                    arr = b.column(column)
+                    n = b.num_rows
+                    if n == 0:
+                        yield pa.RecordBatch.from_arrays(
+                            [pa.array([], type=pa.int32())],
+                            names=[bin_col])
+                        continue
+                    null_np = (
+                        arr.is_null().to_numpy(zero_copy_only=False)
+                        if arr.null_count > 0 else None
+                    )
+                    arr_f64 = _pc.cast(arr, pa.float64())
+                    safe = (_pc.fill_null(arr_f64, float("-inf"))
+                            if arr.null_count > 0 else arr_f64)
+                    arr_np = safe.to_numpy(zero_copy_only=False)
+                    labels_np = (
+                        np.digitize(arr_np, edges_used, right=right) - 1
+                    ).astype(np.int32)
+                    oob = (labels_np < 0) | (labels_np >= k_bins)
+                    if null_np is not None:
+                        oob = oob | null_np
+                    if oob.any():
+                        label_arr = pa.array(
+                            labels_np, type=pa.int32(), mask=oob)
+                    else:
+                        label_arr = pa.array(labels_np, type=pa.int32())
+                    yield pa.RecordBatch.from_arrays(
+                        [label_arr], names=[bin_col])
+
+            result = _append_columns_via_add_column(
+                self, out_schema, _factory)
+            if result is not None:
+                return result, edges
+
         new_ds = Dataset.from_batches(
             out_schema, _iter(), self._new_dataset_dir(),
         )
@@ -650,6 +692,48 @@ class _TransformersReshapeMixin:
                 arrays = [b.column(c) for c in self._columns]
                 arrays.append(label_arr)
                 yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        from cadw.dataframe_helpers import (
+            _can_add_column, _append_columns_via_add_column,
+        )
+        if _can_add_column(self._dataset):
+            bin_col = f"{column}_bin"
+
+            def _factory():
+                for b in self._iter_filtered_batches():
+                    arr = b.column(column)
+                    n = b.num_rows
+                    if n == 0:
+                        yield pa.RecordBatch.from_arrays(
+                            [pa.array([], type=pa.int32())],
+                            names=[bin_col])
+                        continue
+                    null_np = (
+                        arr.is_null().to_numpy(zero_copy_only=False)
+                        if arr.null_count > 0 else None
+                    )
+                    arr_f64 = _pc.cast(arr, pa.float64())
+                    safe = (_pc.fill_null(arr_f64, float("-inf"))
+                            if arr.null_count > 0 else arr_f64)
+                    arr_np = safe.to_numpy(zero_copy_only=False)
+                    labels_np = (
+                        np.digitize(arr_np, edges_used, right=right) - 1
+                    ).astype(np.int32)
+                    oob = (labels_np < 0) | (labels_np >= k_bins)
+                    if null_np is not None:
+                        oob = oob | null_np
+                    if oob.any():
+                        label_arr = pa.array(
+                            labels_np, type=pa.int32(), mask=oob)
+                    else:
+                        label_arr = pa.array(labels_np, type=pa.int32())
+                    yield pa.RecordBatch.from_arrays(
+                        [label_arr], names=[bin_col])
+
+            result = _append_columns_via_add_column(
+                self, out_schema, _factory)
+            if result is not None:
+                return result, edges
 
         new_ds = Dataset.from_batches(
             out_schema, _iter(), self._new_dataset_dir(),

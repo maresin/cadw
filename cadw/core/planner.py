@@ -295,9 +295,9 @@ def plan_pipeline(
          estimate <= budget; нарушение — RuntimeError (баг модели).
       4. output_chars = propagate_chars(op, input, params).
 
-    `spill_boundaries` **reserved for v0.2** (chunked execution):
-    в v0.1.x всегда пуст, `predicted_outcome` ∈ {"fits", "does_not_fit"}.
-    `allow_spill` — no-op в v0.1.x, параметр сохранён для API v0.2.
+    `spill_boundaries` — filled by `_plan_pipeline_v2` (v0.9.119+)
+    when `memory_guard` is passed. Legacy path (`memory_guard=None`)
+    leaves it empty. `allow_spill` — no-op; kept for API stability.
     """
     if not (0 < safety < 1):
         raise ValueError(f"safety must be in (0,1), got {safety}")

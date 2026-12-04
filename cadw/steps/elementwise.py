@@ -114,13 +114,14 @@ class ElementwiseOp(StatelessTransformer):
         self._cols = list(cols) if cols is not None else None
         self._out_col = out_col
         self._fn = _ELEMENTWISE_REGISTRY[fn_name]
+        self._streamable = True  # B6 fix: streaming API is implemented
 
     def _resolve(self, df) -> list[str]:
         if self._cols is not None:
             return self._cols
-        # auto: numeric columns
+        # auto: numeric columns (use public .columns — works on _LazyView too)
         cols = []
-        for c in df._columns:
+        for c in df.columns:
             t = df._dataset.schema.field(c).type
             if pa.types.is_integer(t) or pa.types.is_floating(t):
                 cols.append(c)
@@ -135,16 +136,9 @@ class ElementwiseOp(StatelessTransformer):
             return df
         cols_set = set(cols)
 
-        out_schema_fields = []
-        for c in df._columns:
-            orig = df._dataset.schema.field(c)
-            if c in cols_set:
-                out_schema_fields.append(pa.field(c, pa.float64(), nullable=True))
-            else:
-                out_schema_fields.append(pa.field(c, orig.type, nullable=True))
-        if self._out_col is not None:
-            out_schema_fields.append(pa.field(self._out_col, pa.float64(), nullable=True))
-        out_schema = pa.schema(out_schema_fields)
+        # Use public .columns (works for _LazyView and CadwDataFrame).
+        col_names = list(df.columns)
+        out_schema = self._output_schema_for(col_names, df._dataset.schema)
 
         fn = self._fn
         out_col = self._out_col
@@ -152,7 +146,7 @@ class ElementwiseOp(StatelessTransformer):
         def _iter():
             for b in df._iter_filtered_batches():
                 arrays = []
-                for c in df._columns:
+                for c in col_names:
                     if c in cols_set:
                         arr = pc.cast(b.column(c), pa.float64())
                         arr = fn(arr)
@@ -165,10 +159,87 @@ class ElementwiseOp(StatelessTransformer):
                 yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
 
         from cadw.dataframe import CadwDataFrame
+        from cadw.dataframe_helpers import (
+            _can_add_column, _append_columns_via_add_column,
+        )
+
+        # Fast path: out_col mode appends one new column; originals
+        # untouched. Use Dataset.add_column (no full rewrite).
+        if (out_col is not None
+                and _can_add_column(df._dataset)
+                and len(cols) == 1):
+            src_col = cols[0]
+
+            def _factory():
+                for b in df._iter_filtered_batches():
+                    src = pc.cast(b.column(src_col), pa.float64())
+                    out = fn(src)
+                    yield pa.RecordBatch.from_arrays(
+                        [out], names=[out_col])
+
+            result = _append_columns_via_add_column(
+                df, out_schema, _factory)
+            if result is not None:
+                return result
+
         new_ds = Dataset.from_batches(
             out_schema, _iter(), df._new_dataset_dir())
         return CadwDataFrame(
             new_ds, memory_guard=df._memory_guard, spill_dir=df._spill_dir)
+
+    # ---- streaming API (B6 fix) ----
+
+    def _output_schema_for(self, col_names, input_schema):
+        if self._cols is not None:
+            cols_set = set(self._cols)
+        else:
+            cols_set = {
+                c for c in col_names
+                if pa.types.is_integer(input_schema.field(c).type)
+                or pa.types.is_floating(input_schema.field(c).type)
+            }
+        fields = []
+        for c in col_names:
+            if c in cols_set:
+                fields.append(pa.field(c, pa.float64(), nullable=True))
+            else:
+                fields.append(pa.field(c, input_schema.field(c).type,
+                                       nullable=True))
+        if self._out_col is not None:
+            fields.append(pa.field(self._out_col, pa.float64(),
+                                   nullable=True))
+        return pa.schema(fields)
+
+    def output_schema(self, input_schema):
+        col_names = list(input_schema.names)
+        return self._output_schema_for(col_names, input_schema)
+
+    def fit_iter(self, batch_factory, template_df):
+        # No-op: stateless per-batch transform.
+        return self
+
+    def transform_batch(self, batch):
+        if self._cols is not None:
+            cols = list(self._cols)
+        else:
+            cols = [
+                f.name for f in batch.schema
+                if pa.types.is_integer(f.type) or pa.types.is_floating(f.type)
+            ]
+        cols_set = set(cols)
+        fn = self._fn
+        out_col = self._out_col
+        out_schema = self.output_schema(batch.schema)
+        arrays = []
+        for f in batch.schema:
+            arr = batch.column(f.name)
+            if f.name in cols_set:
+                arr = fn(pc.cast(arr, pa.float64()))
+            arrays.append(arr)
+        if out_col is not None:
+            src = pc.cast(batch.column(cols[0]), pa.float64())
+            arrays.append(fn(src))
+        return pa.RecordBatch.from_arrays(arrays, schema=out_schema)
 
     def to_dict(self):
         return {"fn_name": self._fn_name,

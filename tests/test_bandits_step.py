@@ -106,6 +106,8 @@ def test_bandits_step_full_contract(tmp_path, step_cls, extra_kwargs):
         )
 
     # 5. YAML card estimate_state_bytes
-    dc = DataChars(schema=df_multi._dataset.schema, n_rows=30, row_size_bytes=16)
+    schema = df_multi._dataset.schema
+    assert schema is not None
+    dc = DataChars(schema=schema, n_rows=30, row_size_bytes=16)
     est = step.estimate_state_bytes(dc)
     assert isinstance(est, int) and est >= 0

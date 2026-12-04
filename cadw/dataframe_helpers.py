@@ -480,3 +480,276 @@ def _weighted_reservoir_positions(
             "draw a weighted sample"
         )
     return [pos for _, pos in heap]
+
+
+def _can_add_column(ds) -> bool:
+    """True if ds supports add_column (disk Dataset, not _InMemoryDataset)."""
+    from cadw.dataset._in_memory import _InMemoryDataset
+    if isinstance(ds, _InMemoryDataset):
+        return False
+    return hasattr(ds, "add_column") and callable(ds.add_column)
+
+
+def _drop_columns_via_hardlink(parent, drop_set):
+    """Create a new CadwDataFrame with specified columns dropped.
+
+    Uses hardlinks for kept columns: zero I/O for copies, copy-on-write
+    semantics preserved at the OS level.
+
+    parent — source CadwDataFrame.
+    drop_set — set of column names to drop.
+
+    Returns a new CadwDataFrame with only the kept columns.
+    Falls back to None if parent._dataset is in-memory.
+    """
+    import os
+    import pyarrow.ipc as ipc
+    from cadw.dataset import Dataset
+    from cadw.dataframe import CadwDataFrame
+
+    parent_ds = parent._dataset
+    if not _can_add_column(parent_ds):
+        return None
+
+    kept = [c for c in parent._columns if c not in drop_set]
+    if not kept:
+        return None  # dropping all columns — not supported
+
+    # Copy-on-write via hardlinks for kept columns only.
+    new_base = parent._new_dataset_dir()
+    new_base.mkdir(parents=True, exist_ok=True)
+    cols_dir = new_base / "columns"
+    cols_dir.mkdir(parents=True, exist_ok=True)
+
+    for c in kept:
+        src = parent_ds._column_paths.get(c)
+        if src is None or not src.exists():
+            return None  # in-memory or unusual; fall back
+        os.link(src, cols_dir / src.name)
+
+    # Build new Dataset metadata with only kept columns.
+    new_ds = Dataset(new_base)
+    new_ds._schema = pa.schema(
+        [parent_ds.schema.field(c) for c in kept]
+    )
+    new_ds._column_paths = {
+        c: cols_dir / parent_ds._column_paths[c].name
+        for c in kept
+    }
+    new_ds._chunk_boundaries = list(parent_ds.chunk_boundaries)
+    new_ds._total_rows = parent_ds.total_rows
+
+    return CadwDataFrame(
+        new_ds,
+        memory_guard=parent._memory_guard,
+        spill_dir=parent._spill_dir,
+    )
+
+
+def _modify_columns_via_partial_rewrite(
+    parent, new_schema, modify_fn, modify_cols,
+):
+    """Create a new CadwDataFrame with only specified columns rewritten.
+
+    Unchanged columns are hardlinked (zero I/O). Modified columns are
+    streamed through `modify_fn` which receives the full batch and
+    returns a RecordBatch with ONLY the modified columns.
+
+    parent — source CadwDataFrame.
+    new_schema — full output schema (originals + modified, in order).
+    modify_fn — callable(batch: RecordBatch) -> RecordBatch (only modified cols).
+    modify_cols — set of column names that need rewriting.
+
+    Returns a new CadwDataFrame.
+    Falls back to None if parent._dataset is in-memory.
+    """
+    import os
+    import pyarrow.ipc as ipc
+    from cadw.dataset import Dataset
+    from cadw.dataframe import CadwDataFrame
+
+    parent_ds = parent._dataset
+    if not _can_add_column(parent_ds):
+        return None
+
+    # Columns that don't change — hardlink.
+    unchanged = [c for c in parent._columns if c not in modify_cols]
+    # Columns that change — need to be rewritten.
+    # We'll create them via from_batches (new column files).
+
+    # Copy-on-write via hardlinks for unchanged columns.
+    new_base = parent._new_dataset_dir()
+    new_base.mkdir(parents=True, exist_ok=True)
+    cols_dir = new_base / "columns"
+    cols_dir.mkdir(parents=True, exist_ok=True)
+
+    for c in unchanged:
+        src = parent_ds._column_paths.get(c)
+        if src is None or not src.exists():
+            return None  # in-memory or unusual; fall back
+        os.link(src, cols_dir / src.name)
+
+    # For modified columns: stream parent batches, apply modify_fn,
+    # write only the modified column files.
+    # We need to create column files for modified columns in cols_dir.
+    # Strategy: use a temporary Dataset that we build column-by-column.
+
+    # First, collect modified column batches from the parent.
+    # We need to read parent batches (only modified columns), apply
+    # modify_fn to get the full output, then extract modified columns.
+
+    # Build a temporary Dataset for modified columns using from_batches.
+    # We'll write modified columns directly to cols_dir.
+    modified_cols_list = sorted(modify_cols)
+
+    # Stream parent batches for modified columns only.
+    def _modified_iter():
+        for b in parent_ds.iter_batches(columns=modified_cols_list):
+            full_batch = pa.RecordBatch.from_arrays(
+                [b.column(i) for i in range(b.num_columns)],
+                names=modified_cols_list,
+            )
+            out = modify_fn(full_batch)
+            # out should have the same columns as modified_cols_list
+            for i, col_name in enumerate(modified_cols_list):
+                single = pa.RecordBatch.from_arrays(
+                    [out.column(i)], names=[col_name])
+                yield single
+
+    # Write modified columns to cols_dir.
+    # We need to create them one by one via add_column.
+    # But add_column requires chunk-boundary-aligned batches.
+    # Alternative: write via from_batches for a temp dataset, then move files.
+
+    # Simpler: stream each modified column individually.
+    for mod_col in modified_cols_list:
+        def _iter_one_col(col_name=mod_col):
+            for b in parent_ds.iter_batches(columns=[col_name]):
+                # Wrap in modify_fn context: we need the full batch
+                # but for modify_cols that are just type changes or fillna,
+                # a single-column batch is enough.
+                single = pa.RecordBatch.from_arrays(
+                    [b.column(0)], names=[col_name])
+                out = modify_fn(single)
+                # out should have the same column
+                yield pa.RecordBatch.from_arrays(
+                    [out.column(0)], names=[col_name])
+        # Write directly to cols_dir.
+        target = cols_dir / f"{mod_col}.arrow"
+        tmp = target.with_suffix(".tmp.arrow")
+        sink = pa.OSFile(str(tmp), "wb")
+        writer: ipc.RecordBatchFileWriter | None = None
+        field: pa.Field | None = None
+        i = 0
+        try:
+            for rb in _iter_one_col(mod_col):
+                col = rb.column(0)
+                if writer is None:
+                    field = pa.field(mod_col, col.type)
+                    writer = ipc.new_file(sink, pa.schema([field]))
+                writer.write_batch(rb)
+                i += 1
+        finally:
+            if writer is not None:
+                writer.close()
+            sink.close()
+        if i != len(parent_ds.chunk_boundaries):
+            tmp.unlink(missing_ok=True)
+            return None  # mismatch — fall back
+        tmp.rename(target)
+
+    # Build new Dataset metadata.
+    new_ds = Dataset(new_base)
+    new_ds._schema = new_schema
+    new_ds._column_paths = {
+        c: cols_dir / parent_ds._column_paths[c].name
+        for c in unchanged
+    }
+    for mod_col in modified_cols_list:
+        new_ds._column_paths[mod_col] = cols_dir / f"{mod_col}.arrow"
+    new_ds._chunk_boundaries = list(parent_ds.chunk_boundaries)
+    new_ds._total_rows = parent_ds.total_rows
+
+    return CadwDataFrame(
+        new_ds,
+        memory_guard=parent._memory_guard,
+        spill_dir=parent._spill_dir,
+    )
+
+
+def _append_columns_via_add_column(
+    parent, new_schema, new_columns_batches_factory,
+):
+    """Materialize new columns via Dataset.add_column, keeping originals.
+
+    parent — source CadwDataFrame (read columns from parent._dataset).
+    new_schema — full output schema (originals + new columns, in order).
+    new_columns_batches_factory — callable producing fresh iterator of
+        RecordBatch with ONLY the new columns (same num_rows per batch
+        as parent's stored chunk boundaries).
+    Returns a new CadwDataFrame (originals + new columns).
+
+    Uses hardlinks for original columns: zero I/O for copies, copy-on-write
+    semantics preserved at the OS level (modifying the result doesn't affect
+    the parent).
+
+    Falls back to from_batches if parent._dataset is in-memory or has
+    zero chunk boundaries.
+    """
+    import os
+    import pyarrow.ipc as ipc
+    from cadw.dataset import Dataset
+    from cadw.dataframe import CadwDataFrame
+
+    parent_ds = parent._dataset
+    if not _can_add_column(parent_ds):
+        return None  # caller falls back to from_batches
+
+    # Copy-on-write via hardlinks: new Dataset in a fresh dir; original
+    # column files are hardlinked (zero I/O, CoW at OS level).
+    new_base = parent._new_dataset_dir()
+    new_base.mkdir(parents=True, exist_ok=True)
+    cols_dir = new_base / "columns"
+    cols_dir.mkdir(parents=True, exist_ok=True)
+
+    for c in parent._columns:
+        src = parent_ds._column_paths.get(c)
+        if src is None or not src.exists():
+            return None  # in-memory or unusual; fall back
+        os.link(src, cols_dir / src.name)
+
+    # Build new Dataset metadata by re-reading parent and adding columns.
+    new_ds = Dataset(new_base)
+    # Manually re-seed: Dataset._load_meta_if_exists didn't run for
+    # a fresh empty dir (no meta), so initialise from parent's stored
+    # boundaries and the parent's _column_paths mapped into cols_dir.
+    new_ds._schema = parent_ds.schema
+    new_ds._column_paths = {
+        c: cols_dir / parent_ds._column_paths[c].name
+        for c in parent._columns
+    }
+    new_ds._chunk_boundaries = list(parent_ds.chunk_boundaries)
+    new_ds._total_rows = parent_ds.total_rows
+
+    new_names = [f.name for f in new_schema]
+    orig_names = list(parent._columns)
+    new_only_names = [n for n in new_names if n not in orig_names]
+    if not new_only_names:
+        return None
+
+    # For each new column, stream parent batches (original row order) and
+    # run the user-provided factory per batch (factory expects full
+    # batch, returns a RecordBatch with only new columns).
+    for new_col_name in new_only_names:
+        def _iter_one_col():
+            for rb in new_columns_batches_factory():
+                yield pa.RecordBatch.from_arrays(
+                    [rb.column(new_col_name)], names=[new_col_name])
+        new_ds.add_column(new_col_name, _iter_one_col())
+
+    return CadwDataFrame(
+        new_ds,
+        memory_guard=parent._memory_guard,
+        spill_dir=parent._spill_dir,
+    )
+

@@ -695,11 +695,24 @@ class Pipeline:
                         step_errors.append(f"resolve_features: {e}")
                 next_schema = current_schema
             else:
-                try:
-                    next_schema = step.output_schema(current_schema)
-                except Exception as e:
-                    step_errors.append(f"output_schema: {e}")
-                    next_schema = None
+                # B1 fix: steps without output_schema (most ML Stateful
+                # Transformers) must not make the pipeline infeasible —
+                # compile falls back to pass-through schema + warning.
+                # Plan will treat such steps as barriers (see Pipeline.plan).
+                out_fn = getattr(step, "output_schema", None)
+                if out_fn is None:
+                    next_schema = current_schema
+                    step_warnings.append(
+                        "output_schema unavailable; schema assumed "
+                        "unchanged (plan treats as barrier)")
+                else:
+                    try:
+                        next_schema = out_fn(current_schema)
+                    except Exception as e:
+                        step_warnings.append(
+                            f"output_schema failed: {e}; schema assumed "
+                            f"unchanged (plan treats as barrier)")
+                        next_schema = current_schema
 
             # 3. State estimate
             try:
@@ -772,6 +785,7 @@ class Pipeline:
                 "estimate_seconds_per_row()")
 
         # method="sample": trial fit+transform on a subsample; extrapolate
+        result_seconds = None
         if method == "sample":
             import time as _time
             n_full = int(n_rows)
@@ -835,8 +849,7 @@ class Pipeline:
             warnings=warnings, est_total_state=total_state,
             est_final_rows=current_rows if feasible else None,
             est_seconds=(result_seconds
-                         if method == "sample"
-                         and "result_seconds" in dir()
+                         if result_seconds is not None
                          else (None if seconds_unknown else total_seconds)),
         )
         # Cache signature + result for fit() guard
@@ -1019,7 +1032,16 @@ class Pipeline:
 
     @staticmethod
     def _merge_step_hyperparams(step) -> dict:
-        """v0.9.239: hyperparams from step._kwargs (for YamlFormulaModel)."""
+        """v0.9.239: hyperparams for YamlFormulaModel.
+
+        Prefers Step._get_params() (inspect-based, works for every Step
+        subclass). Falls back to step._kwargs for legacy non-Step objects.
+        """
+        if hasattr(step, "_get_params"):
+            try:
+                return dict(step._get_params() or {})
+            except Exception:
+                pass
         return dict(getattr(step, "_kwargs", {}) or {})
 
     def _step_peak_estimate(self, step, dc) -> int:
@@ -1036,7 +1058,7 @@ class Pipeline:
             model = get_registered_model(cf)
             if model is not None:
                 extra = self._merge_step_hyperparams(step)
-                budget = self._memory_guard.budget_bytes
+                budget = self._memory_guard.available_bytes()
                 n_rows = int(dc.n_rows) if dc.n_rows else 1
                 try:
                     params = model.solve(budget, dc, safety=0.7, **extra)
@@ -1080,6 +1102,50 @@ class Pipeline:
             stages.append((narrow, None, None))
         return stages
 
+    def _update_dc(self, dc, step):
+        """Best-effort DataChars update after a step (no data scan).
+
+        L1 partial fix: propagate schema/rows changes between stages.
+        Uses step.output_schema (if any) + step.estimate_output_rows
+        (if any). Falls back to pass-through — plan stays conservative.
+        """
+        from cadw.core.models import DataChars as _DC
+
+        new_schema = dc.schema
+        out_fn = getattr(step, "output_schema", None)
+        if out_fn is not None:
+            try:
+                s = out_fn(dc.schema)
+                if s is not None:
+                    new_schema = s
+            except Exception:
+                pass
+
+        new_rows = dc.n_rows
+        est_rows_fn = getattr(step, "estimate_output_rows", None)
+        if est_rows_fn is not None:
+            try:
+                r = est_rows_fn(dc.n_rows, dc.schema)
+                if r is not None:
+                    new_rows = int(r)
+            except Exception:
+                pass
+
+        if new_schema is dc.schema:
+            new_row_size = dc.row_size_bytes
+        else:
+            new_row_size = _conservative_row_size(new_schema)
+
+        return _DC(
+            schema=new_schema,
+            n_rows=new_rows,
+            row_size_bytes=new_row_size,
+            k_est=None,
+            avg_key_size_bytes=None,
+            size_of_key_entry_bytes=None,
+        )
+
+
     def plan(self, df: "CadwDataFrame", *, mode: str = "eager") -> PipelinePlan:
         """v0.9.239: segmented pre-fit feasibility.
 
@@ -1105,38 +1171,41 @@ class Pipeline:
         peak_estimates: list = []
         first_bad = None  # (stage_idx, kind, step_name, step_idx, reason)
         step_idx_global = 0
+        current_dc = dc  # L1 fix: propagate schema/rows between steps
 
         for stage_idx, (narrow, barrier, barrier_name) in enumerate(stages):
             narrow_peaks: list = []
             narrow_state = 0
             for name, step in narrow:
                 try:
-                    pk = self._step_peak_estimate(step, dc)
+                    pk = self._step_peak_estimate(step, current_dc)
                 except MemoryLimitExceeded as e:
                     if first_bad is None:
                         first_bad = (stage_idx, "narrow", name,
                                      step_idx_global, str(e))
                     pk = 0
-                sk = step.estimate_state_bytes(dc)
+                sk = step.estimate_state_bytes(current_dc)
                 narrow_peaks.append(pk)
                 narrow_state += sk
                 state_estimates.append(sk)
                 peak_estimates.append(pk)
+                current_dc = self._update_dc(current_dc, step)
                 step_idx_global += 1
 
             barrier_peak = 0
             barrier_state = 0
             if barrier is not None:
                 try:
-                    barrier_peak = self._step_peak_estimate(barrier, dc)
+                    barrier_peak = self._step_peak_estimate(barrier, current_dc)
                 except MemoryLimitExceeded as e:
                     if first_bad is None:
                         first_bad = (stage_idx, "barrier", barrier_name,
                                      step_idx_global, str(e))
                     barrier_peak = 0
-                barrier_state = barrier.estimate_state_bytes(dc)
+                barrier_state = barrier.estimate_state_bytes(current_dc)
                 state_estimates.append(barrier_state)
                 peak_estimates.append(barrier_peak)
+                current_dc = self._update_dc(current_dc, barrier)
                 step_idx_global += 1
 
             if mode == "streaming":
@@ -1414,10 +1483,13 @@ class Pipeline:
         for name in order:
             if len(graph[name]) > 1:
                 return None
-        # v0.9.239: preflight (streaming mode); guard override in
-        # streaming path is deferred to v0.9.240 (fit()/predict() have it).
+        # v0.9.239: preflight (streaming mode).
+        # B3 fix: PipelineMemoryError is already the right exception with
+        # full diagnostics (step_idx, stage_idx) — do not repackage.
         try:
             self.plan(df, mode="streaming")
+        except PipelineMemoryError:
+            raise
         except MemoryLimitExceeded as e:
             raise PipelineMemoryError(
                 step_idx=0, step_name="<preflight>",
@@ -1481,17 +1553,25 @@ class Pipeline:
             elif last_features_df is None:
                 last_features_df = df
 
+            # B5 fix: set fit signature/schema before marking fitted,
+            # so predict()/transform() have the same validation as eager.
+            try:
+                self._fit_input_schema = df._dataset.schema
+            except Exception:
+                self._fit_input_schema = None
+            self._fit_signature = self._compute_signature(df, target)
             self._fitted = True
             _log.info("_execute_stream: completed (streaming)")
             return last_features_df
-        except Exception as exc:
-            # v0.9.239: log exception before silent fallback (was invisible)
-            import traceback as _tb
+        except (NotImplementedError, AttributeError) as exc:
+            # B4 fix: only expected fallback (step lacks streaming API).
+            # MemoryLimitExceeded / ValueError / RuntimeError / MemoryError
+            # must propagate — swallowing them hides real bugs and turns
+            # streaming failures into silent eager retries.
             _log.warning(
-                "_execute_stream FAILED -> eager fallback: %s: %s",
+                "_execute_stream: streaming unavailable (%s: %s) "
+                "-> eager fallback",
                 type(exc).__name__, exc)
-            _log.debug("_execute_stream traceback:\n%s",
-                       _tb.format_exc())
             return None
 
     def fit_transform(
