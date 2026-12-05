@@ -1,6 +1,11 @@
+---
+name: cadw-context
+description: Load a compressed briefing of the CADW framework (OOC tabular data on Arrow). Use when the user starts a new CADW development session, asks about OOC guarantees/memory patterns/API design, or needs constitution compliance guidance for new code.
+---
+
 # cadw-context — Compressed framework briefing
 
-**Type:** bundled skill  
+**Type:** bundled skill
 **Trigger:** Automatically loaded at session start. Provides a compressed briefing of the CADW framework — out-of-core tabular data engine on Apache Arrow.
 
 ## Purpose

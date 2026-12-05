@@ -1,6 +1,11 @@
+---
+name: cadw-brief
+description: Save a structured session brief for cross-session context recovery. Use when the user says "save brief", "end session", "save context", or at natural conversation end.
+---
+
 # cadw-brief — Save session context at end of session
 
-**Type:** bundled skill  
+**Type:** bundled skill
 **Trigger:** When the user says "save brief", "end session", "save context", or at natural session end.
 
 ## Purpose

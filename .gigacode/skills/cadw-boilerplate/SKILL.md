@@ -1,6 +1,11 @@
+---
+name: cadw-boilerplate
+description: Generate skeleton code for CADW components. Use when the user wants to create a new ML model (cadw/ml/), DataFrame method (cadw/dataframe/), pipeline step (cadw/steps/), or fill a YAML card (docs/ml_tools/).
+---
+
 # cadw-boilerplate — Generate skeleton code for CADW components
 
-**Type:** bundled skill  
+**Type:** bundled skill
 **Trigger:** When the user wants to create a new ML model, DataFrame method, pipeline step, or YAML card.
 
 ## Purpose
