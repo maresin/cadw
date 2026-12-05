@@ -1,6 +1,6 @@
-# Pipeline Memory Architecture (v0.9.240)
+# Pipeline Memory Architecture (v0.9.271)
 
-**Status:** design doc for v0.9.240 (P-A/P-B/P-C done in v0.9.239; A1/A2/A4/A5 in v0.9.240-A; P-Y in v0.9.240-B2; feature_effect deferred to v0.9.241).
+**Status:** design doc for v0.9.271 (column-efficient writes done; P-A/P-B/P-C in v0.9.239; A1/A2/A4/A5 in v0.9.240-A; P-Y in v0.9.240-B2; feature_effect deferred to v0.9.241).
 
 **Audience:** authors of step cards / models; anyone debugging `PipelineMemoryError`.
 
@@ -201,6 +201,7 @@ Phase 1 требует **реального** fit (минуты для GBDT). Pl
 | L8 | composite formula from primitives | не реализовано | P2b |
 | L9 | MultiPhaseModel: estimate_state_bytes returns max(phase_1, phase_2) for plan peak (P-Y), but actual state_bytes() = sum → plan's cum_state for downstream stages under-estimated | synthetic MultiPhaseModel collapses peak and state; real models separate via cadw_function (peak) + estimate_state_bytes (persistent state) | P2b (real composite) |
 | L10 | steps without `output_schema` treated as pass-through in compile and as barrier (`n * row_size`) in plan | compile не падает; plan консервативен; runtime защищён MemoryGuard внутри шага | реализуйте `output_schema` в Step для точного плана |
+| L11 | Column-efficient writes: drop, astype, fillna, cumsum, ewm, rolling use hardlink/add_column; shift, diff, ffill, rename, select, dropna still full rewrite | I/O для этих операций | FrameMethod: добавить fast path для shift/diff/ffill/rename/select/dropna | v0.9.272+ |
 
 ---
 
@@ -275,7 +276,7 @@ nullable=True. `estimate_state_bytes = 64 * n_cols`.
 Pipeline test baseline: `pytest tests/test_pipeline_*.py tests/test_smoke_a5.py`
 → 47 passed. + `tests/test_frame_method_apply.py` (11) +
 `tests/test_simple_imputer.py` (12) + `tests/test_fillna_stats.py` (4)
-→ **74 passed** total.
+→ 74 passed total. + `tests/test_column_efficient.py` (14) → **88 passed** total.
 
 Pre-existing fails (не наши): `test_constitution_gates.py` (3),
 `test_auto_theta.py` (4), `test_render_matrix.py` (57),
@@ -299,3 +300,80 @@ Pre-existing fails (не наши): `test_constitution_gates.py` (3),
 | `test_composite_step_barrier_flag` | A4: `is_barrier` True iff any child barrier |
 | `test_smoke_a5.py::*` | A5: KFold split, ColumnTransformer validation, register_step_type |
 | `test_multi_phase_model` | P-Y (B2): `plan_peak = max(phase_1, phase_2)`, execution OK |
+
+---
+
+## §11. Column-efficient dataset writes (v0.9.271)
+
+**Цель:** при добавлении/изменении колонок записывать на диск только новые
+или изменённые колонки, а не весь датасет. Это критично для пайплайнов с
+множеством шагов feature engineering — каждый шаг добавляет 1-2 колонки,
+а не переписывает сотни.
+
+### §11.1. Фундамент: columnar storage
+
+`Dataset` хранит каждую колонку в отдельном Arrow IPC файле
+(`columns/<col>.arrow`). `Dataset.add_column(name, batches_iter)` дописывает
+новую колонку без трогания существующих файлов. Это основа для column-efficient.
+
+### §11.2. Три хелпера (cadw/dataframe_helpers.py)
+
+| Хелпер | Что делает | I/O |
+|---|---|---|
+| `_append_columns_via_add_column()` | Допишет новые колонки через `Dataset.add_column()` | Только новые колонки |
+| `_drop_columns_via_hardlink()` | Hardlink kept columns, dropped absent | 0 I/O (только metadata) |
+| `_modify_columns_via_partial_rewrite()` | Hardlink unchanged, rewrite modified | Только изменённые колонки |
+
+**Hardlink semantics:** `os.link(src, dst)` создаёт hardlink (нулевое I/O).
+Copy-on-write на уровне OS: модификация result не влияет на parent.
+Для in-memory datasets (`_InMemoryDataset`) все хелперы возвращают `None`
+→ caller fallback на `Dataset.from_batches` (full rewrite).
+
+### §11.3. Pipeline: FrameMethod column-efficient paths
+
+`FrameMethod.transform()` проверяет `_can_add_column(df._dataset)` и
+выбирает fast path:
+
+| Метод | Fast path | Что записывается |
+|---|---|---|
+| `drop` | `_drop_columns_via_hardlink()` | 0 I/O |
+| `astype` | `_modify_columns_via_partial_rewrite()` | Только изменённые колонки |
+| `fillna` (scalar) | `_modify_columns_via_partial_rewrite()` | Только изменённые колонки |
+| `cumsum`/`cumprod`/`cummax`/`cummin` | `_append_columns_via_add_column()` | Только новые колонки |
+| `ewm`/`expanding`/`rolling` | `_append_columns_via_add_column()` | Только новые колонки |
+| `shift`/`diff` | fallback (`from_batches`) | Полный rewrite |
+| `ffill`/`rename`/`select`/`dropna` | fallback (`from_batches`) | Полный rewrite |
+
+### §11.4. Pipeline: ElementwiseOp
+
+`ElementwiseOp` с `out_col` использует `_append_columns_via_add_column()`:
+только новая колонка записывается, оригинал untouched.
+
+### §11.5. Standalone: CadwDataFrame.apply_transform()
+
+Новый метод `df.apply_transform(fn, new_columns, mode="auto")`:
+- `mode="auto"` — auto-detect add/modify/drop из имён колонок
+- `mode="add"` — все `new_columns` новые → `_append_columns_via_add_column()`
+- `mode="modify"` — все `new_columns` существующие → `_modify_columns_via_partial_rewrite()`
+- `mode="drop"` — `new_columns` удаляются → `_drop_columns_via_hardlink()`
+- Fallback (in-memory) → `_apply_transform_fallback()` → `from_batches`
+
+### §11.6. Standalone: df.cut() / df.qcut()
+
+Используют `_append_columns_via_add_column()` для бinned колонки.
+
+### §11.7. Coverage summary
+
+| Режим | Покрытие |
+|---|---|
+| **Pipeline** | `drop`, `astype`, `fillna`(scalar), `cumsum/cumprod/cummax/cummin`, `ewm/expanding/rolling`, `ElementwiseOp(out_col)`, `cut/qcut` |
+| **Standalone** | `df.apply_transform()` (auto/add/modify/drop), `df.cut()`, `df.qcut()` |
+| **Fallback** | `shift`, `diff`, `ffill`, `rename`, `select`, `dropna`, `fillna`(dict/callable), in-memory datasets |
+
+### §11.8. Tests
+
+`tests/test_column_efficient.py` — 14 тестов:
+- Inode comparison: hardlinked columns have same `st_ino` (zero I/O proof)
+- Rewritten columns have different `st_ino` (data changed)
+- In-memory fallback returns `None`
+- Pipeline integration: `ElementwiseOp`, `FrameMethod(drop/astype)`
