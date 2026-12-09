@@ -14,14 +14,7 @@ INSTANCE_METHOD_REFS = {
 }
 
 # Modules already bound in SCHEME whose YAML cards are pending addition
-PENDING_YAML_MODULES = {
-    "cadw.ml.anomaly_pipeline",
-    "cadw.ml.nystroem",
-    "cadw.ml.randsvd",
-    "cadw.ml.stacking",
-    "cadw.prep.calibration",
-    "cadw.ts.rocket",
-}
+PENDING_YAML_MODULES: set[str] = set()
 
 
 def test_yaml_and_scheme_consistency():

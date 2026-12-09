@@ -1,14 +1,10 @@
-# V - Uncertainty quantification
-# v0.9.125 (DEC-048/049). 5 described_only cards, 2 subtypes.
-# Calibration (probability reliability) + conformal (distribution-free
-# intervals). Different from probabilistic_inference (W: posterior inference).
-
 section: V
 name: Uncertainty quantification
 subtypes:
 - id: V1
   name: Calibration
-  description: Post-hoc adjustment of predicted probabilities so that P(y=1|p_hat) = p_hat. Improves reliability of classifiers / soft scores.
+  description: Post-hoc adjustment of predicted probabilities so that P(y=1|p_hat) = p_hat. Improves reliability of classifiers
+    / soft scores.
   real_life:
   - Risk-critical decision systems
   - Post-hoc classifier reliability
@@ -26,12 +22,13 @@ subtypes:
     depends_on: []
     tier_level: tier1_core
     implementation_status:
-      described_only: true
-      not_implemented_in_cadw: true
-      reference_impl_ready: true
+      verified_in_cadw: true
+      status: draft
+      draft_reason: Pending dedicated RAM formula measurement; implementation verified in cadw.
     roles:
     - calibration
-    purpose: 'Platt 1999: logistic sigmoid fit on scores. Simple, 2 parameters; preserves ranking; standard calibration baseline. CADW impl exists (cadw.prep.calibration.fit_calibration, Platt default).'
+    purpose: 'Platt 1999: logistic sigmoid fit on scores. Simple, 2 parameters; preserves ranking; standard calibration baseline.
+      CADW impl exists (cadw.prep.calibration.fit_calibration, Platt default).'
     real_life_examples:
     - Calibrate SVM/logistic scores
     - Rank-preserving calibration
@@ -50,7 +47,11 @@ subtypes:
       value: null
       note: 'CADW impl: fit_calibration(method="platt"); reference also sklearn.calibration.CalibratedClassifierCV.'
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Platt 1999: logistic sigmoid fit on scores. Simple, 2 parameters; preserves ranking; standard calibr... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Platt 1999: logistic sigmoid fit on scores. Simple, 2 parameters; preserves
+      ranking; standard calibr... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    cadw_module: cadw.prep.calibration
+    cadw_function: fit_calibration
+    input_api: df
   - name: TemperatureScaling
     tier: baseline
     depends_on: []
@@ -60,7 +61,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - calibration
-    purpose: 'Guo et al. 2017: single temperature parameter on softmax logits. Standard for neural nets; preserves accuracy; 1 parameter.'
+    purpose: 'Guo et al. 2017: single temperature parameter on softmax logits. Standard for neural nets; preserves accuracy;
+      1 parameter.'
     real_life_examples:
     - Neural softmax calibration
     - Confidence reliability
@@ -79,18 +81,20 @@ subtypes:
       value: null
       note: Guo et al. 2017 per-dataset ECE.
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Guo et al. 2017: single temperature parameter on softmax logits. Standard for neural nets; preserves... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Guo et al. 2017: single temperature parameter on softmax logits. Standard
+      for neural nets; preserves... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
   - name: IsotonicCalibration
     tier: sota
     depends_on: []
     tier_level: tier1_core
     implementation_status:
-      described_only: true
-      not_implemented_in_cadw: true
-      reference_impl_ready: true
+      verified_in_cadw: true
+      status: draft
+      draft_reason: Pending dedicated RAM formula measurement; implementation verified in cadw.
     roles:
     - calibration
-    purpose: 'Zadrozny & Elkan 2002: non-parametric monotonic piecewise-constant map. More flexible than Platt; overfits on small calibration data. CADW impl exists (fit_calibration(method=''isotonic'')).'
+    purpose: 'Zadrozny & Elkan 2002: non-parametric monotonic piecewise-constant map. More flexible than Platt; overfits on
+      small calibration data. CADW impl exists (fit_calibration(method=''isotonic'')).'
     real_life_examples:
     - Non-linear calibration map
     - Large calibration set
@@ -108,6 +112,9 @@ subtypes:
       metric: ece
       value: null
       note: 'CADW impl: fit_calibration(method="isotonic").'
+    cadw_module: cadw.prep.calibration
+    cadw_function: fit_calibration
+    input_api: df
   metrics:
   - name: ece
     combination: anchor
@@ -144,7 +151,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - calibration
-    purpose: 'Papadopoulos 2002 / Vovk 2005: split conformal. Hold-out calibration set; interval = prediction +/- quantile of calibration residuals. 1/n coverage guarantee.'
+    purpose: 'Papadopoulos 2002 / Vovk 2005: split conformal. Hold-out calibration set; interval = prediction +/- quantile
+      of calibration residuals. 1/n coverage guarantee.'
     real_life_examples:
     - Interval around point predictions
     - Model-agnostic uncertainty
@@ -164,7 +172,8 @@ subtypes:
       value: null
       note: Angelopoulos & Bates 2021 tutorial; standard method.
     ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Papadopoulos 2002 / Vovk 2005: split conformal. Hold-out calibration set; interval = prediction +/-... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+    ooc_strategy: 'Not implemented. Planned approach: Papadopoulos 2002 / Vovk 2005: split conformal. Hold-out calibration
+      set; interval = prediction +/-... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
   - name: CVplus
     tier: sota
     depends_on: []
@@ -174,7 +183,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - calibration
-    purpose: 'Barber et al. 2021: cross-conformal (CV+) prediction. Uses k-fold residuals; finite-sample coverage without split loss; tighter intervals than split conformal.'
+    purpose: 'Barber et al. 2021: cross-conformal (CV+) prediction. Uses k-fold residuals; finite-sample coverage without
+      split loss; tighter intervals than split conformal.'
     real_life_examples:
     - Tighter intervals (no holdout loss)
     - Small-data conformal
