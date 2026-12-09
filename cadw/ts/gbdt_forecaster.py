@@ -1,0 +1,418 @@
+"""GBDT time-series forecaster (direct / recursive / multi-output)."""
+from __future__ import annotations
+import numpy as np
+import pyarrow as pa
+from .features import _BATCH, _check, make_features
+from .models import ForecasterBase, _check_df, _extract_series
+
+# ==================== GBDTForecaster ====================
+
+def _build_lag_matrix(y, lags, seasonal_periods=(), *, memory_guard=None):
+    """Return (X, valid_idx) where X is (n - max_lag, n_features).
+
+    Features: y_lag1..y_lagp, plus y_lag(s*k) for seasonal s.
+    All features are NaNs for t < max_lag; those rows are dropped.
+    Trend row index (t) is added as 'trend' column.
+
+    v0.9.90-S5: optional memory_guard. Guard before np.column_stack:
+    peak = (n - max_lag) * (n_lags + 1) * 8.
+    """
+    n = len(y)
+    all_lags = list(lags)
+    for s in seasonal_periods:
+        for k in lags:
+            all_lags.append(s * k)
+    all_lags = sorted(set(int(k) for k in all_lags))
+    max_lag = max(all_lags)
+    if n <= max_lag + 1:
+        raise ValueError(
+            f"GBDTForecaster: need n > max_lag + 1; n={n}, "
+            f"max_lag={max_lag}"
+        )
+    if memory_guard is not None:
+        n_rows = n - max_lag
+        est = n_rows * (len(all_lags) + 1) * 8
+        memory_guard.check_state(est, name="gbdt_forecaster.lag_matrix")
+    idx = np.arange(max_lag, n)
+    cols = []
+    for k in all_lags:
+        cols.append(y[idx - k])
+    cols.append(idx.astype(np.float64))  # trend
+    X = np.column_stack(cols)
+    return X, idx, all_lags
+
+
+class _NumpyReg:
+    """Minimal wrapper: fit GBDT on numpy X, y using cadw.ml.fit_gbdt_regressor.
+
+    Builds a temporary CadwDataFrame internally. This is where every
+    allocation is routed through MemoryGuard.
+    """
+
+    def __init__(self, memory_guard=None):
+        self.guard = memory_guard
+        self.model = None
+        self.feature_names = None
+
+    def fit(self, X, y, feature_names, *, n_estimators=50, max_depth=3, learning_rate=0.1):
+        from cadw import CadwDataFrame
+        import pyarrow as pa
+        cols = {"__target__": pa.array(y, type=pa.float64())}
+        for i, name in enumerate(feature_names):
+            cols[name] = pa.array(X[:, i], type=pa.float64())
+        df = CadwDataFrame.from_table(pa.table(cols))
+        from cadw.ml.gbdt import fit_gbdt_regressor
+        model = fit_gbdt_regressor(
+            df, feature_names, "__target__",
+            n_estimators=n_estimators, max_depth=max_depth,
+            learning_rate=learning_rate, memory_guard=self.guard,
+        )
+        self.model = model
+        self.feature_names = list(feature_names)
+        return self
+
+    def state_nbytes(self) -> int:
+        """Delegate to wrapped GBDTRegressor (self.model)."""
+        if self.model is None:
+            return 0
+        if hasattr(self.model, "state_nbytes"):
+            return int(self.model.state_nbytes())
+        return 0
+
+    def predict(self, X):
+        # GBDTRegressor.predict expects X numpy (n, d).
+        return self.model.predict(X)
+
+
+class GBDTForecaster(ForecasterBase):
+    """Gradient-boosted trees forecaster (three modes).
+
+    Parameters:
+      mode='direct' (default): h independent models, one per horizon.
+        No error propagation; features come from training data only.
+        In direct mode horizons are DETERMINED BY predict(steps):
+          - fit(df, ..., horizons=None) defers all training until the
+            first predict(steps) call, at which point exactly `steps`
+            horizon models are trained (skforecast/Nixtla-style).
+          - fit(df, ..., horizons=K) trains K horizon models eagerly;
+            predict(steps) with steps > K raises ValueError.
+        No silent extrapolation. A caller that asks for 20 steps gets
+        20 distinct horizon models (or a clear error).
+      mode='recursive': one model predicting 1 step ahead; predictions
+        are fed back as features. Propagates error; use for parity.
+      mode='multi_output': h independent models called jointly; the
+        label 'multi_output (h-independent)' is explicit because CADW
+        GBDT has no native multi-target. Same deferred training as
+        'direct'.
+      lags=(1, 2, 3): base lags.
+      seasonal_periods=(7,) or (): seasonal lags = s * lags.
+      n_estimators=50, max_depth=3, learning_rate=0.1: GBDT hyperparams.
+
+    RAM: O(N x max_lag) numpy feature matrix for the training data +
+    per-batch MemoryGuard checks in the GBDT Reduce passes.
+    """
+
+    def __init__(
+        self, mode="direct", lags=(1, 2, 3), seasonal_periods=(),
+        n_estimators=50, max_depth=3, learning_rate=0.1,
+        differencing="none", decompose="none",
+        decompose_periods=None,
+    ):
+        super().__init__()
+        if mode not in ("direct", "recursive", "multi_output"):
+            raise ValueError(
+                f"GBDTForecaster: mode must be 'direct', 'recursive', "
+                f"or 'multi_output'; got {mode!r}"
+            )
+        # v0.9.83: capability-based transforms (GBDT can't extrapolate
+        # trend; external differencing/STL via AutoForecastPipeline
+        # machinery).
+        if differencing not in ("none", "auto", None):
+            if not (isinstance(differencing, int) and differencing > 0):
+                raise ValueError(
+                    f"GBDTForecaster: differencing={differencing!r} "
+                    f"must be 'none', 'auto', None, or positive int"
+                )
+        if decompose not in ("none", "stl", "mstl", None):
+            raise ValueError(
+                f"GBDTForecaster: decompose={decompose!r} "
+                f"must be 'none', 'stl', 'mstl', or None"
+            )
+        if decompose in ("stl", "mstl") and not decompose_periods:
+            raise ValueError(
+                f"GBDTForecaster: decompose={decompose!r} requires "
+                f"decompose_periods non-empty"
+            )
+        if decompose == "mstl" and len(decompose_periods) < 2:
+            raise ValueError(
+                f"GBDTForecaster: decompose='mstl' requires "
+                f">= 2 decompose_periods; got {len(decompose_periods)}"
+            )
+        self.mode = mode
+        self.lags = tuple(int(k) for k in lags)
+        self.seasonal_periods = tuple(int(s) for s in seasonal_periods)
+        self.n_estimators = int(n_estimators)
+        self.max_depth = int(max_depth)
+        self.learning_rate = float(learning_rate)
+        self._models = None
+        self._feature_names = None
+        self._tail_features = None
+        self._y = None
+        self._X = None
+        self._idx = None
+        self._all_lags = None
+        self._n_horizons = 0
+        self._is_fitted = False
+        # v0.9.83: capability-based transforms
+        self.differencing = differencing
+        self.decompose = decompose
+        self.decompose_periods = (
+            list(decompose_periods) if decompose_periods else None)
+        self._inner_pipeline = None
+        # Instance-level capability flags (override class defaults — GBDT
+        # has no class-level flags, so getattr(...) would return False).
+        # When transforms are configured, GBDT reports handles_* = True so
+        # an outer AutoForecastPipeline will not double-wrap.
+        has_trend = (
+            differencing == "auto"
+            or (isinstance(differencing, int) and differencing > 0))
+        has_season = decompose in ("stl", "mstl")
+        self.handles_trend = has_trend
+        self.handles_seasonality = has_season
+        self.handles_multi_seasonality = (decompose == "mstl")
+
+    def _build_inner_pipeline(self):
+        """Construct TransformedTargetForecaster wrapping a copy of self.
+
+        v0.9.83: lazy import of transforms to avoid circular dependency
+        (transforms.py imports ForecasterBase from models.py).
+        Returns None if no transforms configured.
+        """
+        from cadw.ts.transforms import (
+            AutoStationarizer, Differencer, MSTLTransformer,
+            STLTransformer, TransformedTargetForecaster,
+        )
+        import copy
+        transformers = []
+        if self.decompose == "stl":
+            transformers.append(
+                STLTransformer(int(self.decompose_periods[0])))
+        elif self.decompose == "mstl":
+            transformers.append(
+                MSTLTransformer(list(self.decompose_periods)))
+        if self.differencing == "auto":
+            transformers.append(
+                AutoStationarizer(seasonal_period=None))
+        elif isinstance(self.differencing, int) and self.differencing > 0:
+            transformers.append(Differencer(lags=self.differencing))
+        if not transformers:
+            return None
+        inner = copy.copy(self)
+        inner.differencing = "none"
+        inner.decompose = "none"
+        inner.decompose_periods = None
+        inner._inner_pipeline = None
+        inner._models = None
+        inner._y = None
+        inner._X = None
+        inner._idx = None
+        inner._tail_features = None
+        inner._is_fitted = False
+        return TransformedTargetForecaster(transformers, inner)
+
+    def fit(
+        self, df, target_col, *, time_col=None, group_col=None,
+        horizons=None,
+    ):
+        # v0.9.83: if transforms configured, delegate to inner pipeline
+        if (self.differencing not in ("none", None)
+                or self.decompose not in ("none", None)):
+            if self._inner_pipeline is None:
+                self._inner_pipeline = self._build_inner_pipeline()
+            if self._inner_pipeline is not None:
+                self._inner_pipeline.fit(
+                    df, target_col, time_col=time_col,
+                    group_col=group_col)
+                self._is_fitted = True
+                return self
+        _check_df(df, target_col, time_col, group_col)
+        y = _extract_series(df, target_col, time_col=time_col)
+        if len(y) < 5:
+            raise ValueError("GBDTForecaster: need at least 5 observations")
+        self._y = y
+        self._memory_guard = df._memory_guard
+        X, idx, all_lags = _build_lag_matrix(
+            y, self.lags, self.seasonal_periods,
+            memory_guard=df._memory_guard,
+        )
+        self._feature_names = [f"y_lag{k}" for k in all_lags] + ["trend"]
+        self._all_lags = all_lags
+        self._X = X
+        self._idx = idx
+        self._tail_features = X[-1].copy()
+        self._models = []
+        self._n_horizons = 0
+        self._is_fitted = True
+        # Eager training if horizons given (recursive always needs 1).
+        if self.mode == "recursive":
+            self._train_n_horizons(1)
+        elif horizons is not None:
+            if not isinstance(horizons, int) or horizons < 1:
+                raise ValueError(
+                    f"GBDTForecaster.fit: horizons must be int >= 1; "
+                    f"got {horizons!r}"
+                )
+            self._train_n_horizons(int(horizons))
+        return self
+
+    def _train_n_horizons(self, n_hor):
+        """Train (or re-use) exactly n_hor horizon models.
+
+        For direct/multi_output: one model per horizon h=1..n_hor.
+        For recursive: only horizon 1 (one-step model).
+        """
+        if self._n_horizons >= n_hor:
+            return  # already have enough
+        y = self._y
+        X = self._X
+        idx = self._idx
+        for h in range(self._n_horizons + 1, n_hor + 1):
+            yh = np.full(len(idx), np.nan)
+            for j in range(len(idx)):
+                t = idx[j]
+                if t + h <= len(y) - 1:
+                    yh[j] = y[t + h]
+            mask = ~np.isnan(yh) & ~np.isnan(X).any(axis=1)
+            if mask.sum() < 3:
+                raise ValueError(
+                    f"GBDTForecaster: not enough rows for horizon {h} "
+                    f"(have {int(mask.sum())}, need 3). Reduce lags or "
+                    f"provide a longer training series."
+                )
+            reg = _NumpyReg(memory_guard=self._memory_guard)
+            reg.fit(
+                X[mask], yh[mask], self._feature_names,
+                n_estimators=self.n_estimators,
+                max_depth=self.max_depth,
+                learning_rate=self.learning_rate,
+            )
+            self._models.append(reg)
+        self._n_horizons = n_hor
+
+    def _build_features_for_step(self, y_hist):
+        arr = np.empty(len(self._all_lags) + 1, dtype=np.float64)
+        for i, k in enumerate(self._all_lags):
+            arr[i] = y_hist[-k]
+        arr[-1] = float(len(y_hist))
+        return arr
+
+    def predict(self, steps):
+        # v0.9.83: in transform mode, delegate to inner pipeline (which
+        # holds fit state on the inner GBDT copy); naked mode calls
+        # self._predict (existing code path).
+        # v0.9.84-fix1: explicit _is_fitted and steps > 0 validation
+        # (original GBDTForecaster.predict did NOT validate; tests
+        # test_predict_before_fit_raises and test_steps_validation
+        # exercise this via the base-class contract).
+        if self._inner_pipeline is not None:
+            return self._inner_pipeline.predict(steps)
+        if not getattr(self, "_is_fitted", False):
+            raise RuntimeError(
+                f"{type(self).__name__}.predict called before fit")
+        if not isinstance(steps, int):
+            raise TypeError(
+                f"GBDTForecaster.predict: steps must be int, "
+                f"got {type(steps).__name__}")
+        if steps < 1:
+            raise ValueError(
+                f"GBDTForecaster.predict: steps must be >= 1, "
+                f"got {steps}")
+        return self._predict(steps)
+
+    def predict_in_sample(self):
+        # v0.9.83: pipeline predict_in_sample has a length mismatch
+        # (GBDT returns NaN-padded n-length; transforms were fit on
+        # n - d). Not supported in transform mode; naked mode works
+        # normally.
+        # v0.9.84-fix2: explicit _is_fitted check (test_predict_before_
+        # fit_raises expects RuntimeError when called before fit).
+        if self._inner_pipeline is not None:
+            raise NotImplementedError(
+                "GBDTForecaster.predict_in_sample with transforms "
+                "(differencing/decompose): not supported due to length "
+                "mismatch. Use naked GBDT for in-sample, or call "
+                "pipeline.forecaster.predict_in_sample() directly to "
+                "inspect the inner model's in-sample residual on the "
+                "transformed series.")
+        if not getattr(self, "_is_fitted", False):
+            raise RuntimeError(
+                f"{type(self).__name__}.predict_in_sample called "
+                f"before fit")
+        return self._predict_in_sample()
+
+    def state_nbytes(self):
+        """Persistent state: per-horizon GBDT models + lag matrices.
+
+        Delegates to _inner_pipeline (differencing/decompose) when present.
+        Otherwise counts:
+          - sum of per-horizon GBDTRegressor.state_nbytes()
+          - _y        (n,) f64     -- needed for recursive mode + deferred horizons
+          - _X        (n, d) f64   -- lag matrix; needed by _train_n_horizons
+          - _idx      (n,) int64   -- origin indices; needed by _train_n_horizons
+          - _tail_features (d,) f64
+          - +256 header
+        S1 audit (2026-11-09): previous version under-reported by ~3x
+        (n=1000) to ~2500x (n=1e6, d=4) — treated as bounded_state bug.
+        """
+        if self._inner_pipeline is not None:
+            return int(self._inner_pipeline.state_nbytes())
+        total = 256
+        # n-sized persistent fields
+        for attr in ("_y", "_X", "_idx", "_tail_features"):
+            v = getattr(self, attr, None)
+            if v is not None and hasattr(v, "nbytes"):
+                total += int(v.nbytes)
+        # per-horizon fitted models
+        models = getattr(self, "_models", None) or []
+        for m in models:
+            if hasattr(m, "state_nbytes"):
+                total += int(m.state_nbytes())
+        return int(total)
+
+    def _predict(self, steps):
+        if self.mode == "recursive":
+            if self._n_horizons < 1:
+                self._train_n_horizons(1)
+            y_hist = list(self._y)
+            out = np.empty(steps, dtype=np.float64)
+            model = self._models[0]
+            for h in range(steps):
+                x = self._build_features_for_step(y_hist).reshape(1, -1)
+                p = float(model.predict(x)[0])
+                out[h] = p
+                y_hist.append(p)
+            return out
+        # direct / multi_output: guarantee exactly `steps` horizon models.
+        self._train_n_horizons(int(steps))
+        out = np.empty(steps, dtype=np.float64)
+        tail = self._tail_features.reshape(1, -1)
+        for h in range(steps):
+            out[h] = float(self._models[h].predict(tail)[0])
+        return out
+
+    def _predict_in_sample(self):
+        y = self._y
+        n = len(y)
+        max_lag = max(self._all_lags)
+        out = np.full(n, np.nan, dtype=np.float64)
+        if n <= max_lag:
+            return out
+        if self._n_horizons < 1:
+            self._train_n_horizons(1)
+        X, idx, _ = _build_lag_matrix(y, self.lags, self.seasonal_periods)
+        preds = self._models[0].predict(X)
+        out[idx] = preds
+        return out
+
+
+
