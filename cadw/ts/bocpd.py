@@ -497,13 +497,30 @@ def _fit_bocpd_df_streaming(df, value_col, *,
                 changepoints.append(t_off + int(lc))
         t_off += nb
 
+    final_scores = score_buf_masked.finalize()
+    final_labels = labels_buf.finalize()
+    final_argmax = argmax_buf.finalize()
+    spilled = bool(
+        getattr(final_scores, "is_spilled", False)
+        or getattr(final_labels, "is_spilled", False)
+        or getattr(final_argmax, "is_spilled", False)
+    )
+    if spilled:
+        decision_scores_out = final_scores
+        labels_out = final_labels
+        argmax_out = final_argmax
+    else:
+        decision_scores_out = np.asarray(final_scores).ravel()
+        labels_out = np.asarray(final_labels).ravel()
+        argmax_out = np.asarray(final_argmax).ravel()
+
     return BOCPDResult(
-        decision_scores=np.asarray(score_buf_masked.finalize()),
-        labels=np.asarray(labels_buf.finalize()),
+        decision_scores=decision_scores_out,
+        labels=labels_out,
         threshold=threshold,
         changepoints=np.asarray(changepoints, dtype=np.int64),
         run_length_posterior=run_length_posterior,
-        argmax_run_length=np.asarray(argmax_buf.finalize()),
+        argmax_run_length=argmax_out,
         hazard_rate=H,
         mu0=mu0, kappa0=kappa0, alpha0=alpha0, beta0=beta0,
         run_length_threshold=run_length_threshold,
