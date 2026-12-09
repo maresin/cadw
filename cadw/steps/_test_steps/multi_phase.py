@@ -87,7 +87,7 @@ class MultiPhaseModel(Model):
 
     @classmethod
     def from_dict(cls, d):
-        from cadw.scalers import StandardScaler as Standardize
+        from cadw.prep.scalers import StandardScaler as Standardize
         from cadw.ml.pca import PCAProjector
         from cadw.ml.linear import LinearRegressor
         _registry = {

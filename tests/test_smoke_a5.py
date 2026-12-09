@@ -20,7 +20,7 @@ from cadw.pipeline import (
     unregister_step_type,
 )
 from cadw.steps.column import ColumnTransformer
-from cadw.scalers import StandardScaler as Standardize
+from cadw.prep.scalers import StandardScaler as Standardize
 
 
 def _make_df(n: int = 100, seed: int = 0) -> CadwDataFrame:

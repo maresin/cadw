@@ -1665,7 +1665,7 @@ def register_step_type(name: str, cls: type) -> None:
 
     Built-in step types (`CompositeStep`, `ColumnTransformer`,
     `StandardScaler`, `MinMaxScaler`, `MaxAbsScaler`, `RobustScaler`) are
-    registered at import of `cadw.steps` / `cadw.scalers`.
+    registered at import of `cadw.steps` / `cadw.prep.scalers`.
 
     Usage:
         >>> from cadw.pipeline import register_step_type
@@ -1706,7 +1706,7 @@ def unregister_step_type(name: str) -> None:
     """Remove custom step type from registry (for tests / cleanup).
 
     Built-in types (`CompositeStep`, `ColumnTransformer`, scalers) cannot
-    be unregistered (re-registered on import of `cadw.steps` / `cadw.scalers`).
+    be unregistered (re-registered on import of `cadw.steps` / `cadw.prep.scalers`).
     """
     _BUILTINS = ("CompositeStep", "ColumnTransformer",
                  "StandardScaler", "MinMaxScaler", "MaxAbsScaler",
@@ -1714,7 +1714,7 @@ def unregister_step_type(name: str) -> None:
     if name in _BUILTINS:
         raise ValueError(
             f"unregister_step_type: cannot unregister built-in type "
-            f"{name!r} (re-registered on import of cadw.steps / cadw.scalers)"
+            f"{name!r} (re-registered on import of cadw.steps / cadw.prep.scalers)"
         )
     _STEP_REGISTRY.pop(name, None)
 

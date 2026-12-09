@@ -12,7 +12,7 @@ import pytest
 from cadw.dataset import Dataset
 from cadw.dataframe import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard
-from cadw.scalers import StandardScaler, MinMaxScaler, MaxAbsScaler, RobustScaler
+from cadw.prep.scalers import StandardScaler, MinMaxScaler, MaxAbsScaler, RobustScaler
 from cadw.ml.linear import LinearRegressor
 from cadw.ml.pca import PCAProjector
 

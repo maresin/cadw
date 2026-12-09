@@ -50,7 +50,7 @@ HIGH_RISK_ATTRS = {
 
 # Whitelisted call sites with verified bound.
 # Key: "{path relative to repo root}:{qualname}" — e.g.
-# "cadw/ops/join.py:hash_join" or "cadw/scalers.py:RobustScaler.fit".
+# "cadw/ops/join.py:hash_join" or "cadw/prep/scalers.py:RobustScaler.fit".
 # Qualname is Class.method / Class.method.nested_func; module-level
 # helpers have no dots. Never a bare method name (K1.1, §13.4/170).
 # Value: rationale string (shown in violation message).
@@ -180,7 +180,7 @@ WHITELISTED_FUNCS = {
     "cadw/indexers.py:_ILocIndexer._empty_view":
         "empty schema table, zero rows",
     # --- scalers.py (now audited; K1.1 surfaced this) ---
-    "cadw/scalers.py:RobustScaler.fit":
+    "cadw/prep/scalers.py:RobustScaler.fit":
         "per-column df.quantile — quantile op self-guards (§9.2.N)",
     # --- dataframe.py qcut (v0.9.25j) ---
     "cadw/dataframe/_transformers_reshape.py:_TransformersReshapeMixin.qcut":
@@ -203,7 +203,7 @@ AUDITED_FILES = (
     + [
         CADW_ROOT / "dataframe" / "_core.py",
         CADW_ROOT / "indexers.py",
-        CADW_ROOT / "scalers.py",
+        CADW_ROOT / "prep" / "scalers.py",
         CADW_ROOT / "pipeline.py",
         CADW_ROOT / "cv.py",
     ]
@@ -486,12 +486,12 @@ def test_robust_scaler_fit_is_detected_when_unwhitelisted(monkeypatch):
     removing its entry makes the scan flag `df.quantile` in that method.
     (Guards against a regression where the method is silently exempted
     by a bare-name whitelist again — §13.4/170.)"""
-    key = "cadw/scalers.py:RobustScaler.fit"
+    key = "cadw/prep/scalers.py:RobustScaler.fit"
     assert key in WHITELISTED_FUNCS, key
     monkeypatch.delitem(WHITELISTED_FUNCS, key)
-    scalers = CADW_ROOT / "scalers.py"
+    scalers = CADW_ROOT / "prep" / "scalers.py"
     violations = _violations_for_source(
-        scalers.read_text(), "cadw/scalers.py",
+        scalers.read_text(), "cadw/prep/scalers.py",
     )
     hits = [v for v in violations if "RobustScaler.fit" in v]
     assert hits, (

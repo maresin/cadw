@@ -1,7 +1,7 @@
 """G3: models only call verified CadwDataFrame methods.
 
 Checks that any `df.<method>(...)` call inside cadw/ml/, cadw/ts/,
-cadw/scalers.py uses a method with status="verified" in
+cadw/prep/scalers.py uses a method with status="verified" in
 docs/df_operations.yaml.
 
 - verified      -> OK

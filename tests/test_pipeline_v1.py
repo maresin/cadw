@@ -19,7 +19,7 @@ from cadw.pipeline import Pipeline
 from cadw.steps import FrameMethod, Step, Transformer, Model
 from cadw.ml.linear import LinearRegressor
 from cadw.ml.pca import PCAProjector
-from cadw.scalers import StandardScaler
+from cadw.prep.scalers import StandardScaler
 from tests._helpers._report import report, pipeline_trace
 
 
@@ -487,7 +487,7 @@ def test_df_cols_view():
     assert all(names == ["x1"] for names in batch_names), (
         f"df[cols] batches not projected: {batch_names[:2]}")
 
-    from cadw.scalers import StandardScaler
+    from cadw.prep.scalers import StandardScaler
     ss = StandardScaler(["x1"])
     ss.fit(df)
     out_ss = ss.transform(sub)

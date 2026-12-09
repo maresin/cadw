@@ -3,7 +3,7 @@
 **Version:** 1.0 (2026-10-27, v0.9.87)
 **Status:** normative; any new ML model MUST pass §8 gates before
 `verified_in_cadw: true`.
-**Scope:** all of `cadw/ml/`, `cadw/ts/`, `cadw/ops/`, `cadw/scalers.py`,
+**Scope:** all of `cadw/ml/`, `cadw/ts/`, `cadw/ops/`, `cadw/prep/scalers.py`,
 `cadw/pipeline.py`, `cadw/cv.py`. Plus any future ML section (DU-1,
 D2, D4).
 

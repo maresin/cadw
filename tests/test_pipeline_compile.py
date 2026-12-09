@@ -11,7 +11,7 @@ from cadw.ml.linear import LinearRegressor
 from cadw.prep.one_hot_encoder import OneHotEncoder
 from cadw.ml.pca import PCAProjector
 from cadw.pipeline import Pipeline
-from cadw.scalers import StandardScaler
+from cadw.prep.scalers import StandardScaler
 
 
 def _num_df(n=20, seed=0):

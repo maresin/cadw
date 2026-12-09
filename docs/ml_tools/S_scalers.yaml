@@ -20,10 +20,10 @@ subtypes:
       verified_in_cadw: true
       status: verified
     architecture_pattern: A
-    cadw_function: cadw.scalers.StandardScaler
+    cadw_function: cadw.prep.scalers.StandardScaler
     state_formula: "2 * d * 200 + 512"
     state_formula_notes: "v0.9.242 measured: 2 dicts (_mean,_std), ~200 B/entry"
-    cadw_module: cadw.scalers
+    cadw_module: cadw.prep.scalers
     purpose: (x - mean) / std. Population std (ddof=0, sklearn parity).
     ram_formula: "batch * row_size + 5 * d * f64 + 512"
     min_ram_formula: "1 * row_size + 5 * d * f64 + 512"
@@ -41,10 +41,10 @@ subtypes:
       verified_in_cadw: true
       status: verified
     architecture_pattern: A
-    cadw_function: cadw.scalers.MinMaxScaler
+    cadw_function: cadw.prep.scalers.MinMaxScaler
     state_formula: "4 * d * 200 + 1024"
     state_formula_notes: "v0.9.242 measured: 4 dicts, ~200 B/entry"
-    cadw_module: cadw.scalers
+    cadw_module: cadw.prep.scalers
     purpose: (x - min) * range / (max - min) + low.
     ram_formula: "batch * row_size + 5 * d * f64 + 512"
     min_ram_formula: "1 * row_size + 5 * d * f64 + 512"
@@ -61,10 +61,10 @@ subtypes:
       verified_in_cadw: true
       status: verified
     architecture_pattern: A
-    cadw_function: cadw.scalers.MaxAbsScaler
+    cadw_function: cadw.prep.scalers.MaxAbsScaler
     state_formula: "1 * d * 200 + 256"
     state_formula_notes: "v0.9.242 measured: 1 dict"
-    cadw_module: cadw.scalers
+    cadw_module: cadw.prep.scalers
     purpose: x / max(|min|, |max|). Result in [-1, 1].
     ram_formula: "batch * row_size + 5 * d * f64 + 512"
     min_ram_formula: "1 * row_size + 5 * d * f64 + 512"
@@ -81,8 +81,8 @@ subtypes:
       verified_in_cadw: true
       status: verified
     architecture_pattern: A
-    cadw_function: cadw.scalers.RobustScaler
-    cadw_module: cadw.scalers
+    cadw_function: cadw.prep.scalers.RobustScaler
+    cadw_module: cadw.prep.scalers
     state_formula: "2 * d * 200 + 512"
     state_formula_notes: "v0.9.242 measured: 2 dicts (_median,_iqr), ~200 B/entry"
     purpose: (x - median) / IQR. Outlier-robust.

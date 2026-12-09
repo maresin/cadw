@@ -10,7 +10,7 @@ from cadw.dataframe import CadwDataFrame
 from cadw.ml.linear import LinearRegressor
 from cadw.ml.pca import PCAProjector
 from cadw.pipeline import Pipeline
-from cadw.scalers import StandardScaler
+from cadw.prep.scalers import StandardScaler
 
 
 def _num_df(n=20, seed=0):
@@ -109,7 +109,7 @@ def test_compile_est_seconds_sum():
     df = _num_df(n=100)
     p = Pipeline(memory_guard=df._memory_guard)
     # Monkeypatch estimate_seconds_per_row for the pipeline's steps
-    from cadw.scalers import StandardScaler as SS
+    from cadw.prep.scalers import StandardScaler as SS
 
     class FastScaler(SS):
         def estimate_seconds_per_row(self):

@@ -11,7 +11,7 @@ from cadw.dataframe import CadwDataFrame
 from cadw.ml.linear import LinearRegressor
 from cadw.prep.one_hot_encoder import OneHotEncoder
 from cadw.ml.pca import PCAProjector
-from cadw.scalers import (StandardScaler, MinMaxScaler,
+from cadw.prep.scalers import (StandardScaler, MinMaxScaler,
                           MaxAbsScaler, RobustScaler)
 from cadw.steps.feature_select import FeatureSelect
 

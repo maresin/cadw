@@ -128,7 +128,7 @@ def test_ohe_drop_first_roundtrip(cat_df):
 
 def test_scalers_are_steps():
     """Unification: scalers now inherit steps.base.Step."""
-    from cadw.scalers import (StandardScaler, MinMaxScaler,
+    from cadw.prep.scalers import (StandardScaler, MinMaxScaler,
                               MaxAbsScaler, RobustScaler)
     from cadw.steps.base import Step
     for c in (StandardScaler, MinMaxScaler, MaxAbsScaler, RobustScaler):

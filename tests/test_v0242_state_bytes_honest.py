@@ -3,7 +3,7 @@ import sys, numpy as np, pyarrow as pa, pytest
 from cadw.core.memory_guard import MemoryGuard
 from cadw.dataset import Dataset
 from cadw.dataframe import CadwDataFrame
-from cadw.scalers import StandardScaler, MinMaxScaler, MaxAbsScaler, RobustScaler
+from cadw.prep.scalers import StandardScaler, MinMaxScaler, MaxAbsScaler, RobustScaler
 
 
 def _actual(obj, seen=None):

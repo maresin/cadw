@@ -9,7 +9,7 @@ from cadw.dataset import Dataset
 from cadw.dataframe import CadwDataFrame
 from cadw.ml.linear import LinearRegressor
 from cadw.pipeline import Pipeline
-from cadw.scalers import StandardScaler
+from cadw.prep.scalers import StandardScaler
 
 
 def _df(n=20, extra_cols=()):
@@ -62,7 +62,7 @@ def test_predict_structure_change_raises():
     df = _df()
     p = _pipe(df)
     p.fit(df, target="y")
-    from cadw.scalers import StandardScaler as _SS
+    from cadw.prep.scalers import StandardScaler as _SS
     p._steps.insert(0, _SS(["x1"]))
     p._step_names.insert(0, "extra")
     p._step_inputs.insert(0, [])
@@ -74,7 +74,7 @@ def test_transform_structure_change_raises():
     df = _df()
     p = _pipe(df)
     p.fit(df, target="y")
-    from cadw.scalers import StandardScaler as _SS
+    from cadw.prep.scalers import StandardScaler as _SS
     p._steps.insert(0, _SS(["x1"]))
     p._step_names.insert(0, "extra")
     p._step_inputs.insert(0, [])
@@ -108,7 +108,7 @@ def test_refit_after_change_allowed():
     df = _df()
     p = _pipe(df)
     p.fit(df, target="y")
-    from cadw.scalers import StandardScaler as _SS
+    from cadw.prep.scalers import StandardScaler as _SS
     p._steps.insert(0, _SS(["x1"]))
     p._step_names.insert(0, "extra")
     p._step_inputs.insert(0, [])

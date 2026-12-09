@@ -222,7 +222,7 @@ class StandardScaler(StatefulTransformer):
     def estimate_state_bytes(self, dc):
         from cadw.core.yaml_formula_model import estimate_card_state_bytes
         d = len(self._columns) if self._columns is not None else len(dc.schema)
-        return estimate_card_state_bytes('cadw.scalers.StandardScaler', dc, d_override=d)
+        return estimate_card_state_bytes('cadw.prep.scalers.StandardScaler', dc, d_override=d)
 
     def state_bytes(self):
         if self._mean is None:
@@ -352,7 +352,7 @@ class MinMaxScaler(StatefulTransformer):
     def estimate_state_bytes(self, dc):
         from cadw.core.yaml_formula_model import estimate_card_state_bytes
         d = len(self._columns) if self._columns is not None else len(dc.schema)
-        return estimate_card_state_bytes('cadw.scalers.MinMaxScaler', dc, d_override=d)
+        return estimate_card_state_bytes('cadw.prep.scalers.MinMaxScaler', dc, d_override=d)
 
     def state_bytes(self):
         if self._scale is None:
@@ -445,7 +445,7 @@ class MaxAbsScaler(StatefulTransformer):
     def estimate_state_bytes(self, dc):
         from cadw.core.yaml_formula_model import estimate_card_state_bytes
         d = len(self._columns) if self._columns is not None else len(dc.schema)
-        return estimate_card_state_bytes('cadw.scalers.MaxAbsScaler', dc, d_override=d)
+        return estimate_card_state_bytes('cadw.prep.scalers.MaxAbsScaler', dc, d_override=d)
 
     def state_bytes(self):
         if self._max_abs is None:
@@ -533,7 +533,7 @@ class RobustScaler(StatefulTransformer):
     def estimate_state_bytes(self, dc):
         from cadw.core.yaml_formula_model import estimate_card_state_bytes
         d = len(self._columns) if self._columns is not None else len(dc.schema)
-        return estimate_card_state_bytes('cadw.scalers.RobustScaler', dc, d_override=d)
+        return estimate_card_state_bytes('cadw.prep.scalers.RobustScaler', dc, d_override=d)
 
     def state_bytes(self):
         if self._median is None:

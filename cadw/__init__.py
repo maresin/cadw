@@ -46,7 +46,7 @@ from .cv import (
     cv_score,
 )
 
-from .scalers import (
+from cadw.prep.scalers import (
     StandardScaler,
     MinMaxScaler,
     MaxAbsScaler,

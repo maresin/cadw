@@ -479,12 +479,12 @@ class HistogramOp(ReduceOp):
     def state_nbytes(self, state: State) -> int:
         return self.bins * 8
 
-# v0.9.242: moved from cadw.scalers._NumericStatsOp (was private-in-model)
+# v0.9.242: moved from cadw.prep.scalers._NumericStatsOp (was private-in-model)
 class NumericStatsOp(ReduceOp):
     """Per-column Welford + min/max in one pass. State = 5 × d.
 
     Consumers: StandardScaler, MinMaxScaler, MaxAbsScaler.
-    Compat: cadw.scalers._NumericStatsOp = NumericStatsOp (alias).
+    Compat: cadw.prep.scalers._NumericStatsOp = NumericStatsOp (alias).
     """
     def __init__(self, columns):
         self.columns = list(columns)
