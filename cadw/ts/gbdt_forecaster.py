@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pyarrow as pa
 from .ts_features import _BATCH, _check, make_features
-from .forecaster_base import ForecasterBase, _check_df, _extract_series
+from .forecaster_base import ForecasterBase, _bind_memory_guard, _check_df, _extract_series
 
 # ==================== GBDTForecaster ====================
 
@@ -80,11 +80,64 @@ class _NumpyReg:
         return 0
 
     def predict(self, X):
-        # GBDTRegressor.predict expects X numpy (n, d).
         return self.model.predict(X)
 
+    def to_dict(self) -> dict:
+        if self.model is None:
+            return {"feature_names": self.feature_names, "model": None}
+
+        def _ser_val(v):
+            if isinstance(v, np.ndarray):
+                return {"__ndarray__": v.tolist(), "dtype": str(v.dtype)}
+            if isinstance(v, (np.floating, np.integer)):
+                return v.item()
+            if isinstance(v, list):
+                return [_ser_val(x) for x in v]
+            if hasattr(v, "__dict__"):
+                return {"__obj__": {k: _ser_val(val) for k, val in v.__dict__.items()}}
+            return v
+
+        return {
+            "feature_names": self.feature_names,
+            "model": {k: _ser_val(v) for k, v in self.model.__dict__.items()},
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "_NumpyReg":
+        from types import SimpleNamespace
+        from cadw.ml.gbdt import GBDTRegressor
+
+        def _deser_val(v):
+            if isinstance(v, dict):
+                if "__ndarray__" in v:
+                    return np.asarray(v["__ndarray__"], dtype=v.get("dtype", "float64"))
+                if "__obj__" in v:
+                    ns = SimpleNamespace()
+                    for k, val in v["__obj__"].items():
+                        setattr(ns, k, _deser_val(val))
+                    return ns
+                if v and all(isinstance(dk, str) and dk.isdigit() for dk in v):
+                    return {int(dk): _deser_val(dv) for dk, dv in v.items()}
+                return {dk: _deser_val(dv) for dk, dv in v.items()}
+            if isinstance(v, list):
+                return [_deser_val(x) for x in v]
+            return v
+
+        obj = cls()
+        obj.feature_names = data.get("feature_names")
+        m_data = data.get("model")
+        if m_data is not None:
+            m = GBDTRegressor.__new__(GBDTRegressor)
+            for k, v in m_data.items():
+                setattr(m, k, _deser_val(v))
+            obj.model = m
+        else:
+            obj.model = None
+        return obj
 
 class GBDTForecaster(ForecasterBase):
+    cadw_function = "GBDTForecaster"
+
     """Gradient-boosted trees forecaster (three modes).
 
     Parameters:
@@ -116,9 +169,13 @@ class GBDTForecaster(ForecasterBase):
         self, mode="direct", lags=(1, 2, 3), seasonal_periods=(),
         n_estimators=50, max_depth=3, learning_rate=0.1,
         differencing="none", decompose="none",
-        decompose_periods=None,
+        decompose_periods=None, *, output_col: str = "forecast",
     ):
-        super().__init__()
+        super().__init__(output_col=output_col)
+        if isinstance(lags, list):
+            lags = tuple(lags)
+        if isinstance(seasonal_periods, list):
+            seasonal_periods = tuple(seasonal_periods)
         if mode not in ("direct", "recursive", "multi_output"):
             raise ValueError(
                 f"GBDTForecaster: mode must be 'direct', 'recursive', "
@@ -221,9 +278,13 @@ class GBDTForecaster(ForecasterBase):
         return TransformedTargetForecaster(transformers, inner)
 
     def fit(
-        self, df, target_col, *, time_col=None, group_col=None,
-        horizons=None,
+        self, df, target_col=None, *, target=None, time_col=None, group_col=None,
+        horizons=None, memory_guard=None,
     ):
+        target_col = target_col if target_col is not None else target
+        if target_col is None:
+            raise ValueError("GBDTForecaster.fit: target_col (or target) is required")
+        df = _bind_memory_guard(df, memory_guard)
         # v0.9.83: if transforms configured, delegate to inner pipeline
         if (self.differencing not in ("none", None)
                 or self.decompose not in ("none", None)):
@@ -306,20 +367,15 @@ class GBDTForecaster(ForecasterBase):
         arr[-1] = float(len(y_hist))
         return arr
 
-    def predict(self, steps):
-        # v0.9.83: in transform mode, delegate to inner pipeline (which
-        # holds fit state on the inner GBDT copy); naked mode calls
-        # self._predict (existing code path).
-        # v0.9.84-fix1: explicit _is_fitted and steps > 0 validation
-        # (original GBDTForecaster.predict did NOT validate; tests
-        # test_predict_before_fit_raises and test_steps_validation
-        # exercise this via the base-class contract).
+    def predict(self, steps=None, *, horizon=None):
+        if steps is not None and not isinstance(steps, (int, bool)):
+            return super().predict(steps, horizon=horizon)
         if self._inner_pipeline is not None:
             return self._inner_pipeline.predict(steps)
         if not getattr(self, "_is_fitted", False):
             raise RuntimeError(
                 f"{type(self).__name__}.predict called before fit")
-        if not isinstance(steps, int):
+        if not isinstance(steps, int) or isinstance(steps, bool):
             raise TypeError(
                 f"GBDTForecaster.predict: steps must be int, "
                 f"got {type(steps).__name__}")
@@ -328,6 +384,33 @@ class GBDTForecaster(ForecasterBase):
                 f"GBDTForecaster.predict: steps must be >= 1, "
                 f"got {steps}")
         return self._predict(steps)
+
+    def _get_state(self) -> dict:
+        state = super()._get_state()
+        if not state:
+            return state
+        for arr_attr in ("_y", "_X", "_idx", "_tail_features"):
+            val = getattr(self, arr_attr, None)
+            if val is not None:
+                arr = np.asarray(val)
+                state[arr_attr] = {"__ndarray__": arr.tolist(), "dtype": str(arr.dtype)}
+        for plain_attr in ("_all_lags", "_feature_names", "_n_horizons"):
+            if hasattr(self, plain_attr):
+                state[plain_attr] = getattr(self, plain_attr)
+        models = getattr(self, "_models", None)
+        if isinstance(models, list):
+            state["_models"] = [m.to_dict() for m in models]
+        return state
+
+    def _set_state(self, state: dict) -> None:
+        if not state:
+            return
+        models_l = state.pop("_models", None)
+        super()._set_state(state)
+        if isinstance(getattr(self, "_all_lags", None), list):
+            self._all_lags = tuple(self._all_lags)
+        if isinstance(models_l, list):
+            self._models = [_NumpyReg.from_dict(m) for m in models_l]
 
     def predict_in_sample(self):
         # v0.9.83: pipeline predict_in_sample has a length mismatch
@@ -416,3 +499,13 @@ class GBDTForecaster(ForecasterBase):
 
 
 
+
+
+def _register_gbdt_forecaster() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(GBDTForecaster.__name__, GBDTForecaster)
+    except Exception:
+        pass
+
+_register_gbdt_forecaster()

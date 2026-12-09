@@ -35,6 +35,7 @@ import numpy as np
 
 from cadw.core.approximation import ApproximationInfo
 from cadw.ts._decomposition import stl_decompose
+from cadw.ts.forecaster_base import _bind_memory_guard
 from cadw.ts.forecaster_base import (
     ForecasterBase, _check_df, _extract_series, _iter_target_batches,
     _collect_last_w,
@@ -65,6 +66,8 @@ def _ses(y: np.ndarray, alpha: float) -> tuple[float, np.ndarray]:
 # ── OTMThetaForecaster ───────────────────────────────────────────
 
 class OTMThetaForecaster(ForecasterBase):
+    cadw_function = "OTMThetaForecaster"
+
     """OTM: weight-optimized STM (theta=2 fixed, (w2, alpha) optimized).
 
     Parameters
@@ -81,8 +84,8 @@ class OTMThetaForecaster(ForecasterBase):
     W2_GRID = tuple(i / 10.0 for i in range(1, 10))   # 0.1 .. 0.9
     ALPHA_GRID = tuple(i / 20.0 for i in range(1, 20))  # 0.05 .. 0.95
 
-    def __init__(self, seasonal_period: int = 1, *, n_iter: int = 2):
-        super().__init__()
+    def __init__(self, seasonal_period: int = 1, *, n_iter: int = 2, output_col: str = "forecast"):
+        super().__init__(output_col=output_col)
         if seasonal_period < 1:
             raise ValueError(
                 "OTMThetaForecaster: seasonal_period must be >= 1")
@@ -104,10 +107,11 @@ class OTMThetaForecaster(ForecasterBase):
         self.time_col_ = None
         self._saved_y_ = None
 
-    def fit(self, df, target_col, *, time_col=None, group_col=None,
+    def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None,
             save_y=False,
             max_window: "str | int | None" = "auto",
-            strict: bool = False):
+            strict: bool = False,
+            memory_guard=None):
         """Fit OTM Theta forecast.
 
         v0.9.183 OOC state (lvl_, season_cycle_, params).
@@ -121,6 +125,10 @@ class OTMThetaForecaster(ForecasterBase):
         save_y: True forces full path (legacy no-df predict_in_sample).
         strict: True -> refuse when auto-adjust would lose data.
         """
+        target_col = target_col if target_col is not None else target
+        if target_col is None:
+            raise ValueError('OTMThetaForecaster.fit: target_col (or target) is required')
+        df = _bind_memory_guard(df, memory_guard)
         _check_df(df, target_col, time_col, group_col)
         self.target_col_ = target_col
         self.time_col_ = time_col
@@ -265,7 +273,7 @@ class OTMThetaForecaster(ForecasterBase):
         self._is_fitted = True
         return self
 
-    def predict(self, steps):
+    def _predict(self, steps):
         """v0.9.183 OOC: uses stored lvl_ (O(1)), not full y_ (was O(n))."""
         n = self.n_train_
         a, b = self.trend_, self.slope_
@@ -350,3 +358,13 @@ class OTMThetaForecaster(ForecasterBase):
             sz += self._saved_y_.nbytes
         return int(sz)
 
+
+
+def _register_otm_forecaster() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(OTMThetaForecaster.__name__, OTMThetaForecaster)
+    except Exception:
+        pass
+
+_register_otm_forecaster()
