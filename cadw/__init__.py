@@ -112,3 +112,6 @@ __all__ = [
     # v0.9.2f scalers
     "StandardScaler", "MinMaxScaler", "MaxAbsScaler", "RobustScaler",
 ]
+
+from cadw._family_imports import install as _install_family_imports
+_install_family_imports()
