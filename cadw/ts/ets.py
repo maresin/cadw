@@ -16,6 +16,8 @@ from the in-sample residual sigma. RAM is O(n + s), no extra state.
 """
 from __future__ import annotations
 
+from cadw.ts.forecaster_base import _bind_memory_guard
+
 import time
 import warnings
 from typing import Optional
@@ -110,6 +112,8 @@ def _grid_search(y, s, seasonal, damped, phi_fixed=False):
 
 
 class ETSForecaster(ForecasterBase):
+    cadw_function = "ETSForecaster"
+
     """Additive-error ETS(A,A,A) / ETS(A,A,N) with optional damping."""
 
     handles_trend: bool = True
@@ -120,8 +124,9 @@ class ETSForecaster(ForecasterBase):
                  trend=True, damped=False,
                  params: str = "manual",
                  warn_slow_fit: bool = True,
-                 slow_fit_threshold_s: float = 30.0):
-        super().__init__()
+                 slow_fit_threshold_s: float = 30.0,
+                 output_col: str = "forecast"):
+        super().__init__(output_col=output_col)
         if seasonal_period < 1:
             raise ValueError("ETSForecaster: seasonal_period must be >= 1")
         if seasonal not in ("additive", "multiplicative"):
@@ -156,9 +161,9 @@ class ETSForecaster(ForecasterBase):
         self.time_col_ = None
         self._saved_y_ = None
 
-    def fit(self, df, target_col, *, time_col=None, group_col=None,
+    def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None,
             save_y=False, max_window: "str | int | None" = "auto",
-            strict: bool = False):
+            strict: bool = False, memory_guard=None):
         """Fit ETS (v0.9.190: merged ETS + AutoETS).
 
         params="manual" (default): single-config fit (this class's
@@ -175,6 +180,10 @@ class ETSForecaster(ForecasterBase):
           - int W: W_eff = min(W, n); strict=True -> refuse if W < n.
           - None: full fit (bounded_by_domain fallback; no truncation).
         """
+        target_col = target_col if target_col is not None else target
+        if target_col is None:
+            raise ValueError('ETSForecaster.fit: target_col (or target) is required')
+        df = _bind_memory_guard(df, memory_guard)
         if self.params == "auto":
             return self._fit_auto(
                 df, target_col, time_col=time_col, group_col=group_col,
@@ -546,3 +555,13 @@ class ETSForecaster(ForecasterBase):
         h = np.arange(1, steps + 1, dtype=np.float64)
         band = z * sig * np.sqrt(h)
         return f - band, f + band
+
+
+def _register_ets_forecaster() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(ETSForecaster.__name__, ETSForecaster)
+    except Exception:
+        pass
+
+_register_ets_forecaster()

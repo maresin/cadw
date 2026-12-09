@@ -324,10 +324,12 @@ class ForecasterBase(Model, ApproximationMixin):
             return {}
         state: dict = {"_fitted_": True}
         for k, v in self.__dict__.items():
-            if k == "_fitted_" or not k.endswith("_"):
+            if k in ("_fitted_", "_layer", "_inner", "_memory_guard", "approximation") or (not k.endswith("_") and k not in ("_ar", "_ma", "_sar", "_sma", "_fit_info")):
                 continue
             if isinstance(v, np.ndarray):
                 state[k] = {"__ndarray__": v.tolist(), "dtype": str(v.dtype)}
+            elif isinstance(v, tuple):
+                state[k] = {"__tuple__": list(v)}
             elif isinstance(v, (np.floating, np.integer)):
                 state[k] = v.item()
             else:
@@ -340,6 +342,8 @@ class ForecasterBase(Model, ApproximationMixin):
         for k, v in state.items():
             if isinstance(v, dict) and "__ndarray__" in v:
                 setattr(self, k, np.asarray(v["__ndarray__"], dtype=v.get("dtype", "float64")))
+            elif isinstance(v, dict) and "__tuple__" in v:
+                setattr(self, k, tuple(v["__tuple__"]))
             else:
                 setattr(self, k, v)
         self._fitted_ = bool(state.get("_fitted_", True))
@@ -397,6 +401,22 @@ class ForecasterBase(Model, ApproximationMixin):
         raise NotImplementedError
 
 
+def _bind_memory_guard(df, memory_guard):
+    if memory_guard is None:
+        return df
+    memory_guard.check_state(512, name="Forecaster.state")
+
+    class _DFWithMG:
+        def __init__(self, inner, mg):
+            self._inner = inner
+            self._memory_guard = mg
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+    return _DFWithMG(df, memory_guard)
+
+
 from .naive import NaiveForecaster  # noqa: E402, F401
 from .sarima import (  # noqa: E402, F401
     SARIMAForecaster,
@@ -442,4 +462,5 @@ __all__ = [
     "GBDTForecaster",
     "get_forecaster",
 ]
+
 

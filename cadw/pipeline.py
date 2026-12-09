@@ -1077,7 +1077,7 @@ class Pipeline:
                     return model._eval(dc, batch=1, **extra)
                 except MemoryLimitExceeded:
                     raise
-                except (KeyError, NameError):
+                except (KeyError, NameError, ValueError):
                     pass
         _log.debug("peak_source=fallback step=%s", type(step).__name__)
         return step.estimate_state_bytes(dc)

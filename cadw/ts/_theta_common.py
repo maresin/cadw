@@ -203,3 +203,9 @@ class _MultiplicativeWrapper(ForecasterBase):
             sz += self._saved_y_.nbytes
         return int(sz)
 
+
+
+def _mase(y_true: np.ndarray, y_pred: np.ndarray, denom: float) -> float:
+    if not np.isfinite(denom) or denom <= 0.0:
+        return float('nan')
+    return float(np.mean(np.abs(np.asarray(y_true) - np.asarray(y_pred))) / denom)

@@ -41,6 +41,9 @@ Pure numpy (no sklearn/statsmodels/scipy/torch in this module).
 """
 from __future__ import annotations
 
+from cadw.ts.forecaster_base import _bind_memory_guard
+from cadw.ts._theta_common import _mase  # noqa: F401
+
 import math
 import numpy as np
 
@@ -129,6 +132,8 @@ def _best_alpha(y: np.ndarray) -> float:
 # ── ThetaForecaster (STM) ─────────────────────────────────────────
 
 class ThetaForecaster(ForecasterBase):
+    cadw_function = "ThetaForecaster"
+
     """Standard Theta Method (STM) with STL decomposition.
 
     Parameters
@@ -145,7 +150,7 @@ class ThetaForecaster(ForecasterBase):
 
     def __init__(self, seasonal_period: int = 1, *,
                  n_iter: int = 2, params: str = "manual",
-                 val_steps=None):
+                 val_steps=None, output_col: str = "forecast"):
         """v0.9.194: merged Theta+AutoTheta.
 
         params:
@@ -154,7 +159,7 @@ class ThetaForecaster(ForecasterBase):
           - "auto": CV-selected STM/OTM x additive/multiplicative
             (was AutoThetaForecaster; now Theta(params="auto")).
         """
-        super().__init__()
+        super().__init__(output_col=output_col)
         if seasonal_period < 1:
             raise ValueError(
                 "ThetaForecaster: seasonal_period must be >= 1")
@@ -185,9 +190,13 @@ class ThetaForecaster(ForecasterBase):
         self.cv_scores_ = []
         self.best_mase_ = float("inf")
 
-    def fit(self, df, target_col, *, time_col=None, group_col=None,
-            save_y=False, max_window="auto", strict=False):
+    def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None,
+            save_y=False, max_window="auto", strict=False, memory_guard=None):
         """v0.9.194 dispatcher: manual vs auto."""
+        target_col = target_col if target_col is not None else target
+        if target_col is None:
+            raise ValueError('ThetaForecaster.fit: target_col (or target) is required')
+        df = _bind_memory_guard(df, memory_guard)
         _check_df(df, target_col, time_col, group_col)
         self.target_col_ = target_col
         self.time_col_ = time_col
@@ -337,20 +346,14 @@ class ThetaForecaster(ForecasterBase):
         self._is_fitted = True
         return self
 
-    def predict(self, steps):
-        """v0.9.194 dispatcher."""
-        if not self._is_fitted:
-            raise RuntimeError(
-                f"{type(self).__name__}.predict called before fit")
-        if not isinstance(steps, int):
-            raise TypeError(
-                f"{type(self).__name__}.predict: steps must be int")
-        if steps < 1:
-            raise ValueError(
-                f"{type(self).__name__}.predict: steps must be >= 1")
+    def _predict(self, steps: int) -> np.ndarray:
         if self.params == "auto":
             return self.best_model_.predict(steps)
         return self._predict_manual(steps)
+
+    def predict(self, steps=None, *, horizon=None):
+        """v0.9.194 dispatcher (supports int steps and CadwDataFrame Pipeline)."""
+        return super().predict(steps, horizon=horizon)
 
     def predict_in_sample(self, df=None):
         """v0.9.194 dispatcher."""
@@ -729,3 +732,13 @@ class ThetaForecaster(ForecasterBase):
             sz += self._saved_y_.nbytes
         return int(sz)
 
+
+
+def _register_theta_forecaster() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(ThetaForecaster.__name__, ThetaForecaster)
+    except Exception:
+        pass
+
+_register_theta_forecaster()

@@ -13,6 +13,8 @@ from cadw.ts.ets import ETSForecaster
 
 
 class AutoETSForecaster(ETSForecaster):
+    cadw_function = "AutoETS"
+
     """DEPRECATED: use ETSForecaster(params="auto")."""
 
     def __init__(self, seasonal_period: int = 1, *,
@@ -34,3 +36,13 @@ class AutoETSForecaster(ETSForecaster):
 
 
 __all__ = ["AutoETSForecaster"]
+
+
+def _register_auto_ets_forecaster() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(AutoETSForecaster.__name__, AutoETSForecaster)
+    except Exception:
+        pass
+
+_register_auto_ets_forecaster()

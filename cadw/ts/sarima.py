@@ -2,7 +2,7 @@
 from __future__ import annotations
 import numpy as np
 from .ts_features import _check
-from .forecaster_base import ForecasterBase, _check_df, _collect_last_w, _extract_series
+from .forecaster_base import ForecasterBase, _bind_memory_guard, _check_df, _collect_last_w, _extract_series
 
 # ==================== SARIMA (CSS / Hannan-Rissanen) ====================
 
@@ -206,6 +206,8 @@ def _arma_forecast(y, ar, ma, sigma2, steps, in_sample=False):
 
 
 class SARIMAForecaster(ForecasterBase):
+    cadw_function = "SARIMAForecaster"
+
     """SARIMA(p,d,q)(P,D,Q,s) via CSS Hannan-Rissanen.
 
     - order=(p,d,q); seasonal_order=(P,D,Q) or None; s=int or None.
@@ -237,7 +239,7 @@ class SARIMAForecaster(ForecasterBase):
 
     def __init__(
         self, order=None, seasonal_order=None, s=None, auto=None,
-        params: str = "auto",
+        params: str = "auto", *, output_col: str = "forecast",
     ):
         """SARIMA forecaster (v0.9.195: params dispatch).
 
@@ -248,7 +250,15 @@ class SARIMAForecaster(ForecasterBase):
             in fit() (O(W_eff), bounded_by_window).
         auto: bool | None (deprecated; maps to params).
         """
-        super().__init__()
+        super().__init__(output_col=output_col)
+        if isinstance(order, list):
+            order = tuple(order)
+        if isinstance(seasonal_order, list):
+            seasonal_order = tuple(seasonal_order)
+        if isinstance(order, list):
+            order = tuple(order)
+        if isinstance(seasonal_order, list):
+            seasonal_order = tuple(seasonal_order)
         # v0.9.195: back-compat `auto=` -> `params=`.
         if auto is not None:
             import warnings as _w
@@ -296,9 +306,9 @@ class SARIMAForecaster(ForecasterBase):
         self._y_levels_ = None
         self._seas_last_ = None
 
-    def fit(self, df, target_col, *, time_col=None, group_col=None,
+    def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None,
             save_y=False, max_window: "str | int | None" = "auto",
-            strict: bool = False):
+            strict: bool = False, memory_guard=None):
         """Fit SARIMA (v0.9.195: params dispatch).
 
         params="auto" (default): AICc grid over (p,d,q)(P,D,Q). Full y
@@ -308,6 +318,10 @@ class SARIMAForecaster(ForecasterBase):
           - int W: W_eff = min(W, n); strict=True -> refuse if W < n.
           - None: full fit (bounded_by_domain fallback; no truncation).
         """
+        target_col = target_col if target_col is not None else target
+        if target_col is None:
+            raise ValueError('SARIMAForecaster.fit: target_col (or target) is required')
+        df = _bind_memory_guard(df, memory_guard)
         _check_df(df, target_col, time_col, group_col)
         self.target_col_ = target_col
         self.time_col_ = time_col
@@ -592,6 +606,9 @@ class SARIMAForecaster(ForecasterBase):
         self._seasonal_order_ = best_info["seasonal_order"]
         self._fit_info = best_info
 
+    def _formula_extras(self) -> dict:
+        return {'s': int(self.s) if self.s is not None else 1}
+
     def state_nbytes(self):
         """v0.9.196: O(model) honest.
 
@@ -684,3 +701,13 @@ class SARIMAForecaster(ForecasterBase):
         return out
 
 
+
+
+def _register_sarima_forecaster() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(SARIMAForecaster.__name__, SARIMAForecaster)
+    except Exception:
+        pass
+
+_register_sarima_forecaster()

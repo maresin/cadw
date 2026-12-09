@@ -16,10 +16,12 @@ from cadw.ts._theta_common import (  # noqa: F401
     _mk_log_df,
     _MultiplicativeWrapper,
 )
-from cadw.ts.theta import ThetaForecaster
+from cadw.ts.theta import ThetaForecaster, _mase
 
 
 class AutoThetaForecaster(ThetaForecaster):
+    cadw_function = "AutoTheta"
+
     """DEPRECATED in v0.9.194.
 
     Alias for ThetaForecaster(params="auto"). Emits DeprecationWarning
@@ -38,3 +40,13 @@ class AutoThetaForecaster(ThetaForecaster):
             seasonal_period=seasonal_period, n_iter=n_iter,
             params="auto", val_steps=val_steps,
         )
+
+
+def _register_auto_theta_forecaster() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(AutoThetaForecaster.__name__, AutoThetaForecaster)
+    except Exception:
+        pass
+
+_register_auto_theta_forecaster()
