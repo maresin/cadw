@@ -317,7 +317,7 @@ def drop_duplicates(
 
 
 # ====================================================================
-# v0.9.254: unique_column_stream — extracted from cadw.ml.one_hot_encoder
+# v0.9.254: unique_column_stream — extracted from cadw.prep.one_hot_encoder
 # _collect_unique_column (was private-in-model). Sort + streaming unique.
 # ====================================================================
 

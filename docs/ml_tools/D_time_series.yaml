@@ -1798,7 +1798,7 @@ subtypes:
       described_only: false
     architecture_pattern: C
     step_class: ZMS
-    step_module: cadw.ml.zms
+    step_module: cadw.ts.zms
     roles:
     - local_structure
     purpose: Rolling-window z-score threshold; simplest detector.
@@ -1807,7 +1807,7 @@ subtypes:
     config:
       window: int
       threshold: float
-    cadw_module: cadw.ml.zms
+    cadw_module: cadw.ts.zms
     cadw_function: fit_zms
     input_api: dual
     fit_batched: true
@@ -1849,8 +1849,8 @@ subtypes:
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/zms.json
-      algorithm: cadw.ml.zms.fit_zms
-      algorithm_source_url: cadw/ml/zms.py
+      algorithm: cadw.ts.zms.fit_zms
+      algorithm_source_url: cadw/ts/zms.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -1883,7 +1883,7 @@ subtypes:
     - strided_view
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state w:1, batch:1; independent of n. Module:
-      cadw.ml.zms.'
+      cadw.ts.zms.'
   - name: IForest
     tier: baseline
     tier_level: tier1_core
@@ -1980,7 +1980,7 @@ subtypes:
       verified_by_agent: true
     architecture_pattern: C
     step_class: MatrixProfile
-    step_module: cadw.ml.matrix_profile
+    step_module: cadw.ts.matrix_profile
     bounded_state: true
     measurement:
       matrix:
@@ -2005,7 +2005,7 @@ subtypes:
     - ECG anomaly detection
     config:
       window: int
-    cadw_module: cadw.ml.matrix_profile
+    cadw_module: cadw.ts.matrix_profile
     cadw_function: fit_matrix_profile
     input_api: df
     fit_batched: true
@@ -2026,8 +2026,8 @@ subtypes:
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/matrix_profile.json
-      algorithm: cadw.ml.matrix_profile.fit_matrix_profile
-      algorithm_source_url: cadw/ml/matrix_profile.py
+      algorithm: cadw.ts.matrix_profile.fit_matrix_profile
+      algorithm_source_url: cadw/ts/matrix_profile.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -2059,7 +2059,7 @@ subtypes:
     - strided_view
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state S:1, w:1; independent of n. Module:
-      cadw.ml.matrix_profile.'
+      cadw.ts.matrix_profile.'
   - name: DWT-MLEAD
     tier: sota
     tier_level: tier1_core
@@ -2088,7 +2088,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: DwtMlead
-    step_module: cadw.ml.dwt_mlead
+    step_module: cadw.ts.dwt_mlead
     roles:
     - temporal_dynamics
     purpose: Multilevel Haar DWT on subsequences; Mahalanobis distance in each level;
@@ -2096,7 +2096,7 @@ subtypes:
     real_life_examples:
     - Sensor drift, ECG morphology
     config: {}
-    cadw_module: cadw.ml.dwt_mlead
+    cadw_module: cadw.ts.dwt_mlead
     cadw_function: fit_dwt_mlead
     input_api: dual
     fit_batched: true
@@ -2105,8 +2105,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/dwt_mlead.json
-      algorithm: cadw.ml.dwt_mlead.fit_dwt_mlead
-      algorithm_source_url: cadw/ml/dwt_mlead.py
+      algorithm: cadw.ts.dwt_mlead.fit_dwt_mlead
+      algorithm_source_url: cadw/ts/dwt_mlead.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -2190,7 +2190,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: SubPCA
-    step_module: cadw.ml.sub_pca
+    step_module: cadw.ts.sub_pca
     roles:
     - representation
     purpose: PCA reconstruction error on sliding windows; small k for point anomalies;
@@ -2198,7 +2198,7 @@ subtypes:
     real_life_examples:
     - Server metric anomaly, IoT sensor
     config: {}
-    cadw_module: cadw.ml.sub_pca
+    cadw_module: cadw.ts.sub_pca
     cadw_function: fit_sub_pca
     input_api: dual
     fit_batched: true
@@ -2207,8 +2207,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/sub_pca.json
-      algorithm: cadw.ml.sub_pca.fit_sub_pca
-      algorithm_source_url: cadw/ml/sub_pca.py
+      algorithm: cadw.ts.sub_pca.fit_sub_pca
+      algorithm_source_url: cadw/ts/sub_pca.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -2308,7 +2308,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: KShapeAD
-    step_module: cadw.ml.kshape
+    step_module: cadw.ts.kshape
     roles:
     - local_structure
     purpose: k-Shape clustering with SBD (FFT-based cross-correlation, z-norm, shift
@@ -2316,7 +2316,7 @@ subtypes:
     real_life_examples:
     - ECG morphology, gesture recognition
     config: {}
-    cadw_module: cadw.ml.kshape
+    cadw_module: cadw.ts.kshape
     cadw_function: fit_kshape
     input_api: dual
     fit_batched: true
@@ -2325,8 +2325,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/kshape.json
-      algorithm: cadw.ml.kshape.fit_kshape
-      algorithm_source_url: cadw/ml/kshape.py
+      algorithm: cadw.ts.kshape.fit_kshape
+      algorithm_source_url: cadw/ts/kshape.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -2528,7 +2528,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: HampelDetector
-    step_module: cadw.ml.hampel
+    step_module: cadw.ts.hampel
     roles:
     - local_structure
     purpose: Rolling median plus MAD filter; sigma equals 1.4826 times MAD; simple
@@ -2536,7 +2536,7 @@ subtypes:
     real_life_examples:
     - Sensor threshold alarms
     config: {}
-    cadw_module: cadw.ml.hampel
+    cadw_module: cadw.ts.hampel
     cadw_function: fit_hampel
     input_api: dual
     fit_batched: true
@@ -2545,8 +2545,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/hampel.json
-      algorithm: cadw.ml.hampel.fit_hampel
-      algorithm_source_url: cadw/ml/hampel.py
+      algorithm: cadw.ts.hampel.fit_hampel
+      algorithm_source_url: cadw/ts/hampel.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -2604,7 +2604,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: ZMS
-    step_module: cadw.ml.zms
+    step_module: cadw.ts.zms
     roles:
     - local_structure
     purpose: Trailing rolling z-score based on abs(x minus mu) over sigma; threshold
@@ -2612,7 +2612,7 @@ subtypes:
     real_life_examples:
     - Server metric anomaly
     config: {}
-    cadw_module: cadw.ml.zms
+    cadw_module: cadw.ts.zms
     cadw_function: fit_zms
     input_api: dual
     fit_batched: true
@@ -2642,8 +2642,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/zms.json
-      algorithm: cadw.ml.zms.fit_zms
-      algorithm_source_url: cadw/ml/zms.py
+      algorithm: cadw.ts.zms.fit_zms
+      algorithm_source_url: cadw/ts/zms.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -2687,7 +2687,7 @@ subtypes:
     - strided_view
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state w:1, batch:1; independent of n. Module:
-      cadw.ml.zms.'
+      cadw.ts.zms.'
   - name: STRAY
     tier: baseline
     tier_level: tier1_core
@@ -3047,7 +3047,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: PatchMemoryAD
-    step_module: cadw.ml.patch_memory_ad
+    step_module: cadw.ts.patch_memory_ad
     roles:
     - representation
     purpose: PaAno-inspired patch splitting plus MLP encoder plus memory bank with
@@ -3055,7 +3055,7 @@ subtypes:
     real_life_examples:
     - Generic tabular anomaly (patch-based)
     config: {}
-    cadw_module: cadw.ml.patch_memory_ad
+    cadw_module: cadw.ts.patch_memory_ad
     cadw_function: fit_patch_memory_ad
     input_api: dual
     fit_batched: true
@@ -3067,8 +3067,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/patch_memory_ad.json
-      algorithm: cadw.ml.patch_memory_ad.fit_patch_memory_ad
-      algorithm_source_url: cadw/ml/patch_memory_ad.py
+      algorithm: cadw.ts.patch_memory_ad.fit_patch_memory_ad
+      algorithm_source_url: cadw/ts/patch_memory_ad.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -3239,7 +3239,7 @@ subtypes:
       described_only: false
     architecture_pattern: C
     step_class: BinarySegmentation
-    step_module: cadw.ml.binseg
+    step_module: cadw.ts.binseg
     roles:
     - temporal_dynamics
     purpose: Greedy top-down recursive splitting on L2 cost.
@@ -3247,7 +3247,7 @@ subtypes:
     - Simple regime detection
     config:
       n_bkps: int
-    cadw_module: cadw.ml.binseg
+    cadw_module: cadw.ts.binseg
     cadw_function: fit_binseg
     migration_target: v0.9.185
     input_api: series
@@ -3269,8 +3269,8 @@ subtypes:
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/binseg.json
-      algorithm: cadw.ml.binseg.fit_binseg
-      algorithm_source_url: cadw/ml/binseg.py
+      algorithm: cadw.ts.binseg.fit_binseg
+      algorithm_source_url: cadw/ts/binseg.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series change-point detection
@@ -3325,7 +3325,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: BOCPD
-    step_module: cadw.ml.bocpd
+    step_module: cadw.ts.bocpd
     roles:
     - probabilistic
     purpose: 'Bayesian online change-point detection with Student-t predictive likelihood
@@ -3343,7 +3343,7 @@ subtypes:
       alpha0: float
       beta0: float
       burn_in: int
-    cadw_module: cadw.ml.bocpd
+    cadw_module: cadw.ts.bocpd
     cadw_function: fit_bocpd
     input_api: dual
     fit_batched: true
@@ -3381,8 +3381,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/bocpd.json
-      algorithm: cadw.ml.bocpd.fit_bocpd
-      algorithm_source_url: cadw/ml/bocpd.py
+      algorithm: cadw.ts.bocpd.fit_bocpd
+      algorithm_source_url: cadw/ts/bocpd.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series change-point detection
@@ -3437,7 +3437,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: PELT
-    step_module: cadw.ml.pelt
+    step_module: cadw.ts.pelt
     roles:
     - temporal_dynamics
     purpose: Pruned exact linear time; exact O(n) with early pruning.
@@ -3446,7 +3446,7 @@ subtypes:
     config:
       penalty: float
       model: str
-    cadw_module: cadw.ml.pelt
+    cadw_module: cadw.ts.pelt
     cadw_function: fit_pelt
     input_api: df
     fit_batched: false
@@ -3496,7 +3496,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: TSPQ
-    step_module: cadw.ml.tspq
+    step_module: cadw.ts.tspq
     roles:
     - representation
     purpose: Hotelling T^2 (PCA score-space) plus Q (SPE residual); OR-threshold;
@@ -3506,7 +3506,7 @@ subtypes:
     real_life_examples:
     - Industrial SPC, sensor calibration shift
     config: {}
-    cadw_module: cadw.ml.tspq
+    cadw_module: cadw.ts.tspq
     cadw_function: fit_t2q
     input_api: series
     fit_batched: true
@@ -3516,8 +3516,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/tspq.json
-      algorithm: cadw.ml.tspq.fit_t2q
-      algorithm_source_url: cadw/ml/tspq.py
+      algorithm: cadw.ts.tspq.fit_t2q
+      algorithm_source_url: cadw/ts/tspq.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series change-point detection
@@ -3626,7 +3626,7 @@ subtypes:
       verified_by_agent: false
     architecture_pattern: C
     step_class: CUSUM
-    step_module: cadw.ml.cusum
+    step_module: cadw.ts.cusum
     roles:
     - temporal_dynamics
     purpose: Two-sided CUSUM with reset after alarm; cumulative deviation from mean
@@ -3634,7 +3634,7 @@ subtypes:
     real_life_examples:
     - Quality control, finance
     config: {}
-    cadw_module: cadw.ml.cusum
+    cadw_module: cadw.ts.cusum
     cadw_function: fit_cusum
     input_api: dual
     fit_batched: true
@@ -3664,8 +3664,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/cusum.json
-      algorithm: cadw.ml.cusum.fit_cusum
-      algorithm_source_url: cadw/ml/cusum.py
+      algorithm: cadw.ts.cusum.fit_cusum
+      algorithm_source_url: cadw/ts/cusum.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series change-point detection
@@ -3708,7 +3708,7 @@ subtypes:
     - spill_array
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state batch:1; independent of n. Module:
-      cadw.ml.cusum.'
+      cadw.ts.cusum.'
   metrics:
   - name: auprc
     combination: anchor
@@ -3796,7 +3796,7 @@ subtypes:
       described_only: false
     architecture_pattern: C
     step_class: ZMS
-    step_module: cadw.ml.zms
+    step_module: cadw.ts.zms
     roles:
     - local_structure
     purpose: Rolling-window z-score threshold; simplest baseline for shape-agnostic
@@ -3806,7 +3806,7 @@ subtypes:
     config:
       window: int
       threshold: float
-    cadw_module: cadw.ml.zms
+    cadw_module: cadw.ts.zms
     cadw_function: fit_zms
     input_api: dual
     fit_batched: true
@@ -3848,8 +3848,8 @@ subtypes:
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/zms.json
-      algorithm: cadw.ml.zms.fit_zms
-      algorithm_source_url: cadw/ml/zms.py
+      algorithm: cadw.ts.zms.fit_zms
+      algorithm_source_url: cadw/ts/zms.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -3883,7 +3883,7 @@ subtypes:
     - strided_view
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state w:1, batch:1; independent of n. Module:
-      cadw.ml.zms.'
+      cadw.ts.zms.'
   - name: MatrixProfile_discord
     tier: sota
     tier_level: tier1_core
@@ -3893,7 +3893,7 @@ subtypes:
       verified_by_agent: true
     architecture_pattern: C
     step_class: MatrixProfile
-    step_module: cadw.ml.matrix_profile
+    step_module: cadw.ts.matrix_profile
     bounded_state: true
     measurement:
       matrix:
@@ -3918,7 +3918,7 @@ subtypes:
     config:
       window: int
       top_k: int
-    cadw_module: cadw.ml.matrix_profile
+    cadw_module: cadw.ts.matrix_profile
     cadw_function: fit_matrix_profile
     input_api: df
     fit_batched: true
@@ -3959,7 +3959,7 @@ subtypes:
     - strided_view
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state S:1, w:1; independent of n. Module:
-      cadw.ml.matrix_profile.'
+      cadw.ts.matrix_profile.'
   - name: MiniRocket_embedding
     tier: baseline
     tier_level: tier1_core
@@ -3969,7 +3969,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: MiniRocket
-    step_module: cadw.ml.minirocket
+    step_module: cadw.ts.minirocket
     roles:
     - representation
     purpose: Random convolutional kernel projection; then outlier score in embedding
@@ -3978,7 +3978,7 @@ subtypes:
     - ECG morphology (UCR)
     config:
       num_kernels: int
-    cadw_module: cadw.ml.minirocket
+    cadw_module: cadw.ts.minirocket
     cadw_function: fit_minirocket
     input_api: df
     fit_batched: true
@@ -4032,7 +4032,7 @@ subtypes:
     - strided_view
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state num_kernels:1; independent of n.
-      Module: cadw.ml.minirocket.'
+      Module: cadw.ts.minirocket.'
   - name: EIF
     tier: baseline
     tier_level: tier1_core
@@ -4187,7 +4187,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: SubPCA
-    step_module: cadw.ml.sub_pca
+    step_module: cadw.ts.sub_pca
     roles:
     - representation
     purpose: 'Windowed PCA reconstruction error (same fit_sub_pca as D3.1). v0.9.73:
@@ -4200,7 +4200,7 @@ subtypes:
     config:
       window_size: int
       n_components: int
-    cadw_module: cadw.ml.sub_pca
+    cadw_module: cadw.ts.sub_pca
     cadw_function: fit_sub_pca
     input_api: dual
     fit_batched: true
@@ -4209,8 +4209,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/sub_pca.json
-      algorithm: cadw.ml.sub_pca.fit_sub_pca
-      algorithm_source_url: cadw/ml/sub_pca.py
+      algorithm: cadw.ts.sub_pca.fit_sub_pca
+      algorithm_source_url: cadw/ts/sub_pca.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -4222,8 +4222,8 @@ subtypes:
         (n=100000).'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/multi_shape.json
-      algorithm: cadw.ml.sub_pca.fit_sub_pca
-      algorithm_source_url: cadw/ml/sub_pca.py
+      algorithm: cadw.ts.sub_pca.fit_sub_pca
+      algorithm_source_url: cadw/ts/sub_pca.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -4563,7 +4563,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: S2G
-    step_module: cadw.ml.s2g
+    step_module: cadw.ts.s2g
     roles:
     - local_structure
     purpose: 'Series2Graph: local convolution plus PCA 3D plus rotation plus angle
@@ -4571,7 +4571,7 @@ subtypes:
     real_life_examples:
     - ECG, gesture, subsequence motif
     config: {}
-    cadw_module: cadw.ml.s2g
+    cadw_module: cadw.ts.s2g
     cadw_function: fit_s2g
     input_api: dual
     fit_batched: true
@@ -4580,8 +4580,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/s2g.json
-      algorithm: cadw.ml.s2g.fit_s2g
-      algorithm_source_url: cadw/ml/s2g.py
+      algorithm: cadw.ts.s2g.fit_s2g
+      algorithm_source_url: cadw/ts/s2g.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series anomaly detection
@@ -4787,7 +4787,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: MiniRocket
-    step_module: cadw.ml.minirocket
+    step_module: cadw.ts.minirocket
     roles:
     - representation
     purpose: Random convolutional kernels; near-SOTA with 1/1000 of the compute.
@@ -4795,7 +4795,7 @@ subtypes:
     - UCR activity recognition
     config:
       num_kernels: int
-    cadw_module: cadw.ml.minirocket
+    cadw_module: cadw.ts.minirocket
     cadw_function: fit_minirocket
     input_api: df
     fit_batched: true
@@ -4850,7 +4850,7 @@ subtypes:
     - reduce
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state num_kernels:1; independent of n.
-      Module: cadw.ml.minirocket.'
+      Module: cadw.ts.minirocket.'
   - name: HIVE-COTE
     tier: sota
     depends_on: []
@@ -4921,7 +4921,7 @@ subtypes:
       described_only: false
     architecture_pattern: C
     step_class: BinarySegmentation
-    step_module: cadw.ml.binseg
+    step_module: cadw.ts.binseg
     roles:
     - temporal_dynamics
     purpose: Greedy top-down recursive splitting on L2 cost; simplest change-point
@@ -4930,7 +4930,7 @@ subtypes:
     - Simple regime detection
     config:
       n_bkps: int
-    cadw_module: cadw.ml.binseg
+    cadw_module: cadw.ts.binseg
     cadw_function: fit_binseg
     migration_target: v0.9.185
     input_api: series
@@ -4952,8 +4952,8 @@ subtypes:
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/binseg.json
-      algorithm: cadw.ml.binseg.fit_binseg
-      algorithm_source_url: cadw/ml/binseg.py
+      algorithm: cadw.ts.binseg.fit_binseg
+      algorithm_source_url: cadw/ts/binseg.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: time series change-point detection
@@ -5007,7 +5007,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: PELT
-    step_module: cadw.ml.pelt
+    step_module: cadw.ts.pelt
     roles:
     - temporal_dynamics
     purpose: See D3.2.
@@ -5015,7 +5015,7 @@ subtypes:
     - See D3.2
     config:
       penalty: float
-    cadw_module: cadw.ml.pelt
+    cadw_module: cadw.ts.pelt
     cadw_function: fit_pelt
     input_api: df
     fit_batched: false

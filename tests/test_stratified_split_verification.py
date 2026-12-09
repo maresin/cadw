@@ -1,4 +1,4 @@
-"""v0.9.143-batch5: verification for cadw.ml.stratified_split (DEC-033).
+"""v0.9.143-batch5: verification for cadw.prep.stratified_split (DEC-033).
 
 Thin wrapper over verified KFold. State = O(1) = 128 B.
 CW-1: state_nbytes exact
@@ -11,7 +11,7 @@ import pytest
 
 from cadw import CadwDataFrame, KFold
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ml.stratified_split import fit_stratified_split, StratifiedSplitModel
+from cadw.prep.stratified_split import fit_stratified_split, StratifiedSplitModel
 
 
 def _make_df(n, n_classes=3, seed=0):

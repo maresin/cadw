@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cadw.ml.hampel import HampelResult, fit_hampel
+from cadw.ts.hampel import HampelResult, fit_hampel
 
 ROOT = Path(__file__).parent.parent
 
@@ -94,7 +94,7 @@ def test_fit_hampel_memory_guard_logic():
 def test_hampel_no_bench_deps_in_source():
     """AST-based check: no forbidden imports in actual import statements."""
     import ast
-    src = (ROOT / "cadw/ml/hampel.py").read_text()
+    src = (ROOT / "cadw/ts/hampel.py").read_text()
     tree = ast.parse(src)
     forbidden = ("sktime", "sklearn", "scipy", "torch", "pyod",
                  "aeon", "merlion", "kats", "paddle")

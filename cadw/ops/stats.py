@@ -15,7 +15,7 @@ History:
 - v0.9.148: added normalize_weights (L17, P1). Consumers: ML-kNN,
   SMOTE (weighted sampling), +2 in O_eda.
 - v0.9.153: moved ks_2samp, psi, chi2_categorical here from
-  cadw.ml.drift (canonical home, DEC-054 §5.1). Added ks_2sample
+  cadw.ops.drift (canonical home, DEC-054 §5.1). Added ks_2sample
   alias (YAML card refs use 'ple'). Consumers: EvidentlyDrift,
   ADWIN, SequentialTest + fit_drift internal + fit_ab_test internal.
 """
@@ -221,13 +221,13 @@ def normalize_weights(
 
 
 # ============================================================================
-# Drift statistics (v0.9.153, moved from cadw.ml.drift)
+# Drift statistics (v0.9.153, moved from cadw.ops.drift)
 # ============================================================================
 
 def ks_2samp(a, b):
     """Two-sample Kolmogorov-Smirnov statistic and asymptotic p-value.
 
-    Moved from cadw.ml.drift (v0.9.153). scipy required for p-value.
+    Moved from cadw.ops.drift (v0.9.153). scipy required for p-value.
     """
     from scipy.stats import ks_2samp as _ks
     a = np.asarray(a, dtype=np.float64)
@@ -245,7 +245,7 @@ ks_2sample = ks_2samp
 def psi(expected, actual, n_bins=10):
     """Population Stability Index between two numeric samples.
 
-    Moved from cadw.ml.drift (v0.9.153).
+    Moved from cadw.ops.drift (v0.9.153).
     """
     e = np.asarray(expected, dtype=np.float64)
     a = np.asarray(actual, dtype=np.float64)
@@ -277,7 +277,7 @@ def psi(expected, actual, n_bins=10):
 def chi2_categorical(a, b):
     """Chi-square homogeneity test on two categorical samples.
 
-    Moved from cadw.ml.drift (v0.9.153). scipy required.
+    Moved from cadw.ops.drift (v0.9.153). scipy required.
     """
     from scipy.stats import chi2_contingency
     a = np.asarray(a); b = np.asarray(b)

@@ -17,7 +17,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ml.drift import fit_ab_test, DriftABModel
+from cadw.ops.drift import fit_ab_test, DriftABModel
 
 
 def _make_df(n: int, seed: int = 0, diff: float = 0.3) -> CadwDataFrame:

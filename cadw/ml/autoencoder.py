@@ -26,7 +26,7 @@ from typing import Optional
 import numpy as np
 import pyarrow as pa
 
-from .sub_pca import _map_max, _map_mean, _prepare_windows
+from cadw.ts.sub_pca import _map_max, _map_mean, _prepare_windows
 
 from cadw.core.memory_guard import MemoryGuard, probe_limit_mb as _probe_memory_limit_mb
 from cadw.dataset import Dataset

@@ -25,7 +25,7 @@ from cadw.core.memory_guard import MemoryGuard
 from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
 from cadw.steps.base import Model
-from .sub_pca import _map_max, _map_mean, _prepare_windows
+from cadw.ts.sub_pca import _map_max, _map_mean, _prepare_windows
 
 
 

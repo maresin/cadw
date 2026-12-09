@@ -5,7 +5,7 @@ numpy only.
 
 History:
 - v0.9.134: created. Moved ols_fit from cadw.ops.numeric; extracted
-  sq_dists from cadw.ml.patch_memory_ad (forward extraction, AP10
+  sq_dists from cadw.ts.patch_memory_ad (forward extraction, AP10
   exception per DEC-056: 12+ prospective consumers — kmeans, kmeans_ad,
   kshape, tspq, iforest, eif, DBSCAN, HDBSCAN, LOF, bisecting,
   minibatch, spectral).

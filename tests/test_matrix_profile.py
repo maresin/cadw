@@ -6,8 +6,8 @@ import pyarrow as pa
 import pytest
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ml import matrix_profile as mp
-from cadw.ml.matrix_profile import fit_matrix_profile, MatrixProfileModel, _znorm_rows, _sliding_view
+from cadw.ts import matrix_profile as mp
+from cadw.ts.matrix_profile import fit_matrix_profile, MatrixProfileModel, _znorm_rows, _sliding_view
 
 def _df(x):
     return CadwDataFrame.from_table(pa.table({"v": pa.array(np.asarray(x, dtype=float))}))

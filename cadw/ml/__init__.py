@@ -4,7 +4,7 @@ from .linear import (
     fit_lasso, fit_elasticnet, LinearRegressor,
 )
 from .pca import PCAProjector
-from .one_hot_encoder import OneHotEncoder
+from cadw.prep.one_hot_encoder import OneHotEncoder
 from .quantile_linear import (
     QuantileLinearModel, fit_linear_quantile,
 )
@@ -32,7 +32,7 @@ from .gbdt import (
     GBDTMulticlassClassifier, fit_gbdt_multiclass,
 )
 from .gmm import GMMModel, fit_gmm
-from .importance import permutation_importance
+from cadw.ops.importance import permutation_importance
 from .iforest import IsolationForestModel, fit_isolation_forest
 from .lof import LOFResult, fit_lof
 from .kernel_pca import (KernelPCAResult, fit_kernel_pca)
@@ -46,22 +46,22 @@ from .bimax import BimaxResult, fit_bimax
 from .plaid_model import PlaidResult, PlaidLayer, fit_plaid_model
 from .dbscan import DBSCANResult, fit_dbscan
 from .kmeans_only import KMeansOnlyResult, fit_kmeans_only
-from .euclidean_kmeans_z import (EuclideanKMeansZResult, fit_euclidean_kmeans_z)
+from cadw.ts.euclidean_kmeans_z import (EuclideanKMeansZResult, fit_euclidean_kmeans_z)
 from .agglomerative import (AgglomerativeResult, fit_agglomerative)
-from .knn_imputer import (KNNImputerResult, fit_knn_imputer)
+from cadw.prep.knn_imputer import (KNNImputerResult, fit_knn_imputer)
 from .naive_bayes import (
     GaussianNB, fit_gaussian_nb,
     MultinomialNB, fit_multinomial_nb,
     BernoulliNB, fit_bernoulli_nb,
 )
 
-from cadw.ml.stratified_split import (  # noqa: E402
+from cadw.prep.stratified_split import (  # noqa: E402
     StratifiedSplitModel, fit_stratified_split,
 )
-from cadw.ml.one_hot_encoder import (  # noqa: E402
+from cadw.prep.one_hot_encoder import (  # noqa: E402
     OneHotEncoderModel, fit_one_hot_encoder,
 )
-from cadw.ml.reservoir_sample import (  # noqa: E402
+from cadw.prep.reservoir_sample import (  # noqa: E402
     ReservoirSampleModel, fit_reservoir_sample,
 )
 from cadw.ml.kernel_density import (  # noqa: E402
@@ -126,43 +126,43 @@ __all__ = [
     "AgglomerativeResult",
 ]
 # v0.9.52: DWT-MLEAD (Thill, Konen, Baeck 2017)
-from .dwt_mlead import DwtMleadResult, fit_dwt_mlead  # noqa: E402,F401
+from cadw.ts.dwt_mlead import DwtMleadResult, fit_dwt_mlead  # noqa: E402,F401
 # v0.9.53: KShapeAD (Paparrizos & Gravano 2015)
-from .kshape import KShapeResult, fit_kshape  # noqa: E402,F401
+from cadw.ts.kshape import KShapeResult, fit_kshape  # noqa: E402,F401
 # v0.9.54: Sub-PCA (windowed PCA reconstruction error)
-from .sub_pca import SubPCAResult, fit_sub_pca  # noqa: E402,F401
+from cadw.ts.sub_pca import SubPCAResult, fit_sub_pca  # noqa: E402,F401
 # v0.9.55: Extended Isolation Forest (Hariri et al. 2019)
 from .eif import EIFResult, fit_eif  # noqa: E402,F401
 # v0.9.56: T-squared + Q (Hotelling SPC on PCA)
-from .tspq import T2QResult, fit_t2q  # noqa: E402,F401
+from cadw.ts.tspq import T2QResult, fit_t2q  # noqa: E402,F401
 # v0.9.57: Hampel filter + ZMS (rolling baselines)
-from .hampel import HampelResult, fit_hampel  # noqa: E402,F401
-from .zms import ZMSResult, fit_zms  # noqa: E402,F401
+from cadw.ts.hampel import HampelResult, fit_hampel  # noqa: E402,F401
+from cadw.ts.zms import ZMSResult, fit_zms  # noqa: E402,F401
 # v0.9.58: CUSUM (cumulative sum control chart)
-from .cusum import CUSUMResult, fit_cusum  # noqa: E402,F401
+from cadw.ts.cusum import CUSUMResult, fit_cusum  # noqa: E402,F401
 # v0.9.59: STRAY (Talagala et al. 2021)
 from .stray import STRAYResult, fit_stray  # noqa: E402,F401
 # v0.9.60: S2G (Series2Graph, Boniol & Palpanas 2020)
-from .s2g import S2GResult, fit_s2g  # noqa: E402,F401
+from cadw.ts.s2g import S2GResult, fit_s2g  # noqa: E402,F401
 # v0.9.61: Autoencoder MLP (reconstruction-based DL)
 from .autoencoder import AutoencoderResult, fit_autoencoder  # noqa: E402,F401
 # v0.9.62: KMeansAD (k-means clustering on windows)
 from .kmeans_ad import KMeansADResult, fit_kmeans_ad  # noqa: E402,F401
 # v0.9.63: PatchMemoryAD (PaAno-inspired patch+memory+triplet)
-from .patch_memory_ad import (  # noqa: E402,F401
+from cadw.ts.patch_memory_ad import (  # noqa: E402,F401
     PatchMemoryADResult, fit_patch_memory_ad,
 )
 # v0.9.70: BinarySegmentation (greedy top-down L2 splitting)
-from .binseg import BinSegResult, fit_binseg  # noqa: E402,F401
+from cadw.ts.binseg import BinSegResult, fit_binseg  # noqa: E402,F401
 # v0.9.72: BOCPD (Bayesian online change-point, Student-t)
-from .bocpd import BOCPDResult, fit_bocpd  # noqa: E402,F401
+from cadw.ts.bocpd import BOCPDResult, fit_bocpd  # noqa: E402,F401
 # v0.9.84: AnomalyPipeline (contextual/structural)
 from .anomaly_pipeline import (  # noqa: E402,F401
     AnomalyPipeline,
     AnomalyPipelineResult,
 )
 
-from cadw.ml.rocket import fit_rocket, RocketModel  # noqa: E402
+from cadw.ts.rocket import fit_rocket, RocketModel  # noqa: E402
 
 # v0.9.166 (DEC-061): stacking infrastructure
 from cadw.ml.stacking import fit_stacking, StackingModel

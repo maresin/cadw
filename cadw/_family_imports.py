@@ -27,7 +27,7 @@ SCHEME["classification"] = [
 SCHEME["clustering"] = [
     ("cadw.ml.kmeans", "KMeansModel", "KMeans"),
     ("cadw.ml.kmeans_only", "KMeansOnly", "KMeansOnly"),
-    ("cadw.ml.euclidean_kmeans_z", "EuclideanKMeansZ", "EuclideanKMeansZ"),
+    ("cadw.ts.euclidean_kmeans_z", "EuclideanKMeansZ", "EuclideanKMeansZ"),
     ("cadw.ml.minibatch", "MiniBatchKMeansModel", "MiniBatchKMeans"),
     ("cadw.ml.dbscan", "DBSCAN", "DBSCAN"),
     ("cadw.ml.agglomerative", "AgglomerativeClustering", "AgglomerativeClustering"),
@@ -45,34 +45,34 @@ SCHEME["anomaly"] = [
     ("cadw.ml.eif", "ExtendedIsolationForest", "ExtendedIsolationForest"),
     ("cadw.ml.lof", "LOF", "LOF"),
     ("cadw.ml.kmeans_ad", "KMeansAD", "KMeansAD"),
-    ("cadw.ml.kshape", "KShapeAD", "KShapeAD"),
-    ("cadw.ml.patch_memory_ad", "PatchMemoryAD", "PatchMemoryAD"),
-    ("cadw.ml.hampel", "HampelDetector", "HampelDetector"),
+    ("cadw.ts.kshape", "KShapeAD", "KShapeAD"),
+    ("cadw.ts.patch_memory_ad", "PatchMemoryAD", "PatchMemoryAD"),
+    ("cadw.ts.hampel", "HampelDetector", "HampelDetector"),
     ("cadw.ml.stray", "STRAY", "STRAY"),
-    ("cadw.ml.dwt_mlead", "DwtMlead", "DwtMlead"),
-    ("cadw.ml.s2g", "S2G", "S2G"),
-    ("cadw.ml.tspq", "TSPQ", "TSPQ"),
-    ("cadw.ml.zms", "ZMS", "ZMS"),
-    ("cadw.ml.matrix_profile", "MatrixProfileModel", "MatrixProfile"),
-    ("cadw.ml.bocpd", "BOCPD", "BOCPD"),
-    ("cadw.ml.pelt", "PELTModel", "PELT"),
-    ("cadw.ml.binseg", "BinarySegmentation", "BinarySegmentation"),
-    ("cadw.ml.cusum", "CUSUM", "CUSUM"),
-    ("cadw.ml.drift", "DriftDetector", "DriftDetector"),
-    ("cadw.ml.drift", "ABTest", "ABTest"),
+    ("cadw.ts.dwt_mlead", "DwtMlead", "DwtMlead"),
+    ("cadw.ts.s2g", "S2G", "S2G"),
+    ("cadw.ts.tspq", "TSPQ", "TSPQ"),
+    ("cadw.ts.zms", "ZMS", "ZMS"),
+    ("cadw.ts.matrix_profile", "MatrixProfileModel", "MatrixProfile"),
+    ("cadw.ts.bocpd", "BOCPD", "BOCPD"),
+    ("cadw.ts.pelt", "PELTModel", "PELT"),
+    ("cadw.ts.binseg", "BinarySegmentation", "BinarySegmentation"),
+    ("cadw.ts.cusum", "CUSUM", "CUSUM"),
+    ("cadw.ops.drift", "DriftDetector", "DriftDetector"),
+    ("cadw.ops.drift", "ABTest", "ABTest"),
 ]
 
 SCHEME["dim_reduction"] = [
     ("cadw.ml.pca", "PCAProjector", "PCA"),
     ("cadw.ml.kernel_pca", "KernelPCA", "KernelPCA"),
-    ("cadw.ml.sub_pca", "SubPCA", "SubPCA"),
+    ("cadw.ts.sub_pca", "SubPCA", "SubPCA"),
     ("cadw.ml.truncated_svd", "TruncatedSVD", "TruncatedSVD"),
     ("cadw.ml.randsvd", "RandomizedSVDModel", "RandomizedSVD"),
     ("cadw.ml.nmf", "NMFModel", "NMF"),
     ("cadw.ml.nystroem", "Nystroem", "Nystroem"),
     ("cadw.ml.autoencoder", "Autoencoder", "Autoencoder"),
-    ("cadw.ml.rocket", "RocketModel", "ROCKET"),
-    ("cadw.ml.minirocket", "MiniRocketModel", "MiniRocket"),
+    ("cadw.ts.rocket", "RocketModel", "ROCKET"),
+    ("cadw.ts.minirocket", "MiniRocketModel", "MiniRocket"),
 ]
 
 SCHEME["regression"] = [
@@ -116,7 +116,7 @@ SCHEME["density"] = [
 ]
 
 SCHEME["uncertainty"] = [
-    ("cadw.ml.calibration", "CalibratedModel", "ProbabilityCalibrator"),
+    ("cadw.prep.calibration", "CalibratedModel", "ProbabilityCalibrator"),
 ]
 
 SCHEME["probabilistic"] = [

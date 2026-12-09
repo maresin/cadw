@@ -7,7 +7,7 @@ from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 from cadw.core.models import DataChars
 from cadw.dataframe import CadwDataFrame
 from cadw.dataset import Dataset
-from cadw.ml.calibration import ProbabilityCalibrator
+from cadw.prep.calibration import ProbabilityCalibrator
 from cadw.pipeline import Pipeline
 
 

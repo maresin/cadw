@@ -3,8 +3,8 @@ from __future__ import annotations
 import inspect, numpy as np, pyarrow as pa, pytest
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ml import geo as gmod
-from cadw.ml.geo import haversine, bearing, hex_cell, fit_geo_agg, EARTH_RADIUS_M
+from cadw.prep import geo as gmod
+from cadw.prep.geo import haversine, bearing, hex_cell, fit_geo_agg, EARTH_RADIUS_M
 
 
 def test_haversine_analytic_reference():

@@ -243,7 +243,7 @@ def _is_string_method(call: ast.Call) -> bool:
 # that materialize unbounded memory. np.quantile/np.percentile/np.median
 # partition in-place on a copy of an existing numpy array — O(n) time,
 # no Arrow materialization. Guard was flagging np.quantile as
-# false-positive (v0.9.52 DWT-MLEAD cadw/ml/dwt_mlead.py:264).
+# false-positive (v0.9.52 DWT-MLEAD cadw/ts/dwt_mlead.py:264).
 _SAFE_NUMPY_MODULES = frozenset({"np", "numpy", "math", "scipy"})
 
 
@@ -621,7 +621,7 @@ def test_np_quantile_not_flagged():
     """np.quantile(arr, q) is in-place partition on a copy — not a
     pyarrow/pandas allocation. Guard must not flag it.
 
-    Regression: v0.9.52 DWT-MLEAD (cadw/ml/dwt_mlead.py:264) was
+    Regression: v0.9.52 DWT-MLEAD (cadw/ts/dwt_mlead.py:264) was
     flagged as 'unguarded quantile()' but uses np.quantile, not
     pc.quantile / df.quantile."""
     import ast
@@ -667,10 +667,10 @@ def f(x):
 
 
 def test_dwt_mlead_guard_now_passes():
-    """End-to-end: current cadw/ml/dwt_mlead.py has no violations."""
+    """End-to-end: current cadw/ts/dwt_mlead.py has no violations."""
     from pathlib import Path as _P
     root = _P(__file__).parent.parent
-    files = [root / "cadw/ml/dwt_mlead.py"]
+    files = [root / "cadw/ts/dwt_mlead.py"]
     violations = _collect_violations(files)
     assert not violations, (
         "dwt_mlead.py still flagged: " + "\n".join(violations))

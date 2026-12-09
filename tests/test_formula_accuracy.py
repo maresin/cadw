@@ -42,7 +42,7 @@ def test_matrix_profile_formula_accuracy(S, w):
     if not _has_formula("fit_matrix_profile"):
         pytest.skip("fit_matrix_profile: no ram_formula")
 
-    from cadw.ml.matrix_profile import fit_matrix_profile
+    from cadw.ts.matrix_profile import fit_matrix_profile
 
     n = 10**5
     df = _make_ts_df(n)
@@ -70,7 +70,7 @@ def test_matrix_profile_ooc():
     if not _has_formula("fit_matrix_profile"):
         pytest.skip("fit_matrix_profile: no ram_formula")
 
-    from cadw.ml.matrix_profile import fit_matrix_profile
+    from cadw.ts.matrix_profile import fit_matrix_profile
 
     S, w = 4096, 32
     peaks = []

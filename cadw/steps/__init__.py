@@ -18,8 +18,8 @@ FrameMethod.__serialization_name__ = "FrameMethod"
 # cadw.pipeline -> cadw.steps -> cadw.ml -> cadw.steps.base (submodule).
 from cadw.ml.linear import LinearRegressor  # noqa: E402
 from cadw.ml.pca import PCAProjector  # noqa: E402
-from cadw.ml.one_hot_encoder import OneHotEncoder  # noqa: E402
-from cadw.ml.simple_imputer import SimpleImputer  # noqa: E402
+from cadw.prep.one_hot_encoder import OneHotEncoder  # noqa: E402
+from cadw.prep.simple_imputer import SimpleImputer  # noqa: E402
 
 _STEP_REGISTRY["LinearRegressor"] = LinearRegressor
 LinearRegressor.__serialization_name__ = "LinearRegressor"

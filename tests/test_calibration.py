@@ -6,8 +6,8 @@ import pyarrow as pa
 import pytest
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ml import calibration as cal
-from cadw.ml.calibration import (
+from cadw.prep import calibration as cal
+from cadw.prep.calibration import (
     fit_calibration, brier_score, expected_calibration_error,
     _fit_platt, _fit_isotonic, _apply_isotonic, CalibratedModel,
 )

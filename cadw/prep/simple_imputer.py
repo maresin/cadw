@@ -26,7 +26,7 @@ import pyarrow.compute as pc
 
 from cadw.steps.base import StatefulTransformer
 
-_log = logging.getLogger("cadw.ml.simple_imputer")
+_log = logging.getLogger("cadw.prep.simple_imputer")
 
 _STREAMABLE_STRATEGIES = frozenset({"mean", "constant"})
 _VALID_STRATEGIES = frozenset({

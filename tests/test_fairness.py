@@ -6,7 +6,7 @@ import pyarrow as pa
 import pytest
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ml.fairness import FairnessReport, fairness_metrics
+from cadw.ops.fairness import FairnessReport, fairness_metrics
 
 def _df(sens, yt, yp):
     return CadwDataFrame.from_table(pa.table({
@@ -144,7 +144,7 @@ def test_errors_non_binary_and_missing():
         _fm(empty, sensitive_col="g", y_true_col="yt", y_pred_col="yp")
 
 def test_ast_guard_no_pandas_no_unguarded_to_pylist():
-    import cadw.ml.fairness as fm
+    import cadw.ops.fairness as fm
     src = inspect.getsource(fm)
     tree = ast.parse(src)
     for node in ast.walk(tree):
@@ -164,7 +164,7 @@ def test_ast_guard_no_pandas_no_unguarded_to_pylist():
                     assert val >= 2.0
 
 def test_source_contract():
-    import cadw.ml.fairness as fm
+    import cadw.ops.fairness as fm
     src = inspect.getsource(fm)
     assert "Hardt" in src
     assert "demographic_parity_difference" in src

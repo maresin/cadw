@@ -129,12 +129,12 @@ def test_chi2_empty_raises():
 
 
 # ============================================================================
-# backward compat: cadw.ml.drift re-exports
+# backward compat: cadw.ops.drift re-exports
 # ============================================================================
 
 def test_drift_reexports():
-    """Old imports from cadw.ml.drift still work."""
-    from cadw.ml.drift import ks_2samp as old_ks, psi as old_psi
+    """Old imports from cadw.ops.drift still work."""
+    from cadw.ops.drift import ks_2samp as old_ks, psi as old_psi
     # identity check
     assert old_ks is ks_2samp
     assert old_psi is psi

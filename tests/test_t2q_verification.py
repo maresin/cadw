@@ -18,7 +18,7 @@ from cadw import CadwDataFrame
 from cadw.core.memory_guard import (
     MemoryGuard, MemoryLimitExceeded, measure_peak_traced,
 )
-from cadw.ml.tspq import fit_t2q
+from cadw.ts.tspq import fit_t2q
 
 
 def _make_series(n, seed=0):

@@ -15,7 +15,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ml.pelt import fit_pelt
+from cadw.ts.pelt import fit_pelt
 
 
 def _make_df(n, seed=0):

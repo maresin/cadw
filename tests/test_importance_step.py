@@ -7,7 +7,7 @@ from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 from cadw.core.models import DataChars
 from cadw.dataframe import CadwDataFrame
 from cadw.dataset import Dataset
-from cadw.ml.importance import PermutationImportance
+from cadw.ops.importance import PermutationImportance
 from cadw.ml.linear import LinearRegressor
 from cadw.pipeline import Pipeline
 

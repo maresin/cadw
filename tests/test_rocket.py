@@ -6,8 +6,8 @@ import pyarrow as pa
 import pytest
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ml import rocket as rk
-from cadw.ml.rocket import fit_rocket, make_kernels, _rocket_features_series
+from cadw.ts import rocket as rk
+from cadw.ts.rocket import fit_rocket, make_kernels, _rocket_features_series
 
 
 def _binary_dataset(n_series=20, length=200, seed=0):

@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cadw.ml.s2g import (S2GResult, _aggregate_to_timestamps,
+from cadw.ts.s2g import (S2GResult, _aggregate_to_timestamps,
                         _angles_from_points, _build_graph,
                         _compute_degrees, _embed_shape,
                         _local_convolution, _path_normalcy,
@@ -273,7 +273,7 @@ def test_fit_s2g_memory_guard_logic():
 def test_s2g_no_bench_deps_in_source():
     """AST-based check: no forbidden imports in actual statements."""
     import ast
-    src = (ROOT / "cadw/ml/s2g.py").read_text()
+    src = (ROOT / "cadw/ts/s2g.py").read_text()
     tree = ast.parse(src)
     forbidden = ("sktime", "sklearn", "scipy", "torch", "pyod", "aeon")
     for node in ast.walk(tree):
@@ -293,7 +293,7 @@ def test_fit_s2g_guard_raises_before_streaming(monkeypatch):
     _score_queries. Spy _stream_embed_to_nodes; tight guard; expect
     raise AND spy untouched.
     """
-    from cadw.ml import s2g as s2g_mod
+    from cadw.ts import s2g as s2g_mod
     from cadw.core.memory_guard import MemoryLimitExceeded
 
     called = {"n": 0}
@@ -317,7 +317,7 @@ def test_fit_s2g_guard_raises_before_streaming(monkeypatch):
 
 def test_streaming_embed_matches_batch():
     """P4c: streaming embed = batch reference within float precision."""
-    from cadw.ml import s2g as s2g_mod
+    from cadw.ts import s2g as s2g_mod
     rng = np.random.default_rng(42)
     x = rng.standard_normal(3000)
     w, lam, nn = 32, 11, 50
@@ -343,7 +343,7 @@ def test_streaming_embed_matches_batch():
 
 def test_fit_s2g_streaming_no_dense_windows(monkeypatch):
     """P4c: verify chunks are bounded (no full (n_w, w) alloc)."""
-    from cadw.ml import s2g as s2g_mod
+    from cadw.ts import s2g as s2g_mod
 
     max_chunk = [0]
     orig = s2g_mod._iter_x_window_chunks

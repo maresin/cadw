@@ -1,4 +1,4 @@
-"""v0.9.143-batch5: verification tests for cadw.ml.reservoir_sample (DEC-033).
+"""v0.9.143-batch5: verification tests for cadw.prep.reservoir_sample (DEC-033).
 
 State = k'*d*f64 + 256. CW-1..5 + correctness + reservoir_sample primitive.
 """
@@ -11,7 +11,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ml.reservoir_sample import fit_reservoir_sample, ReservoirSampleModel
+from cadw.prep.reservoir_sample import fit_reservoir_sample, ReservoirSampleModel
 from cadw.ops.sampling import reservoir_sample
 
 

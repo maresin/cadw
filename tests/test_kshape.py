@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cadw.ml.kshape import (KShapeResult, _compute_centroid, _sbd,
+from cadw.ts.kshape import (KShapeResult, _compute_centroid, _sbd,
                             _shift_align, _znormalize, fit_kshape)
 
 ROOT = Path(__file__).parent.parent
@@ -151,7 +151,7 @@ def test_fit_kshape_memory_guard_real_smoke():
 
 
 def test_kshape_no_bench_deps_in_source():
-    src = (ROOT / "cadw/ml/kshape.py").read_text()
+    src = (ROOT / "cadw/ts/kshape.py").read_text()
     for f in ("import sklearn", "import pyod", "import torch",
               "import scipy", "from sklearn", "from pyod",
               "from torch", "from scipy"):
@@ -181,7 +181,7 @@ def test_fit_kshape_guard_raises_before_streaming(monkeypatch):
     and streams via _iter_x_window_chunks_ks. Spy on that generator;
     tight guard; expect raise AND no chunks yielded.
     """
-    from cadw.ml import kshape as ks_mod
+    from cadw.ts import kshape as ks_mod
     from cadw.core.memory_guard import MemoryLimitExceeded
 
     chunks_seen = [0]
@@ -207,7 +207,7 @@ def test_fit_kshape_guard_raises_before_streaming(monkeypatch):
 
 def test_fit_kshape_streaming_no_dense_windows(monkeypatch):
     """P3: verify chunks bounded (no full (n_w, w) alloc)."""
-    from cadw.ml import kshape as ks_mod
+    from cadw.ts import kshape as ks_mod
 
     max_chunk = [0]
     orig = ks_mod._iter_x_window_chunks_ks
@@ -227,7 +227,7 @@ def test_fit_kshape_streaming_no_dense_windows(monkeypatch):
 
 def test_fit_kshape_spilldir_cleanup(monkeypatch):
     """P3: SpillDir used + tempdir deleted on success."""
-    from cadw.ml import kshape as ks_mod
+    from cadw.ts import kshape as ks_mod
     from cadw.core import spill as spill_mod
 
     paths_created = []

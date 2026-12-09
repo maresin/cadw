@@ -22,7 +22,7 @@ from cadw.core.memory_guard import (
     MemoryLimitExceeded,
     measure_peak_traced,
 )
-from cadw.ml.patch_memory_ad import fit_patch_memory_ad
+from cadw.ts.patch_memory_ad import fit_patch_memory_ad
 
 
 def _make_series(n, seed=0):

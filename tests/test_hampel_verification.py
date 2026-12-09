@@ -18,7 +18,7 @@ from cadw.core.memory_guard import (
     MemoryLimitExceeded,
     measure_peak_traced,
 )
-from cadw.ml.hampel import fit_hampel
+from cadw.ts.hampel import fit_hampel
 
 
 

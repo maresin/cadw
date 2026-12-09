@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cadw.ml.cusum import CUSUMResult, fit_cusum
+from cadw.ts.cusum import CUSUMResult, fit_cusum
 
 ROOT = Path(__file__).parent.parent
 
@@ -111,7 +111,7 @@ def test_fit_cusum_memory_guard_logic():
 def test_cusum_no_bench_deps_in_source():
     """AST-based check: no forbidden imports in actual import statements."""
     import ast
-    src = (ROOT / "cadw/ml/cusum.py").read_text()
+    src = (ROOT / "cadw/ts/cusum.py").read_text()
     tree = ast.parse(src)
     forbidden = ("sktime", "sklearn", "scipy", "torch", "pyod",
                  "aeon", "merlion", "kats", "paddle")

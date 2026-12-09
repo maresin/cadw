@@ -6,8 +6,8 @@ import pyarrow as pa
 import pytest
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ml import pelt as pelt_mod
-from cadw.ml.pelt import fit_pelt, pelt, PELTModel
+from cadw.ts import pelt as pelt_mod
+from cadw.ts.pelt import fit_pelt, pelt, PELTModel
 
 
 def _three_regimes(seed=0, n=100):

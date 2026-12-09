@@ -12,13 +12,13 @@ Do not invent. Copy the snippet, adapt to your function.
 | **SpillArray** (numpy output) | `cadw/core/spill.py::SpillArray` | O(batch·K) | `test_spill_buffer.py` |
 | **AutoResult** (unified view) | `cadw/core/spill.py::AutoResult` | — | `test_spill_buffer.py` |
 | **Facade unwrap** | `cadw/dataframe/_core.py::_wrap_result_table` | — | `test_default_auto.py` |
-| **Chunked strided** (sliding window) | `cadw/ml/hampel.py::fit_hampel` | O(chunk·w) | `test_hampel.py` |
-| **Chunked multi-pass** (mean→cov→score) | `cadw/ml/tspq.py::fit_t2q` | O(chunk·d) | `test_tspq.py` |
+| **Chunked strided** (sliding window) | `cadw/ts/hampel.py::fit_hampel` | O(chunk·w) | `test_hampel.py` |
+| **Chunked multi-pass** (mean→cov→score) | `cadw/ts/tspq.py::fit_t2q` | O(chunk·d) | `test_tspq.py` |
 | **Chunked SGD** (epoch permutation) | `cadw/ml/autoencoder.py::fit_autoencoder` | O(n) int64 | `test_autoencoder.py` |
 | **Pre-sample + chunked build** | `cadw/ml/eif.py::fit_eif` | O(n_est·psi·d) | `test_eif.py` |
 | **Reservoir + chunked Lloyd** | `cadw/ml/kmeans_ad.py::fit_kmeans_ad` | O(S·d) | `test_kmeans_ad.py` |
 | **Two-path** (real vs duck guard) | `cadw/ml/kmeans_ad.py::fit_kmeans_ad` | — | `test_kmeans_ad.py` |
-| **Refuse-at-guard** (documented) | `cadw/ml/binseg.py::fit_binseg` | O(n) | `test_binseg.py` |
+| **Refuse-at-guard** (documented) | `cadw/ts/binseg.py::fit_binseg` | O(n) | `test_binseg.py` |
 | **Streaming SGD** (linear head) | `cadw/ops/optim.py::sgd_streaming` | O(d·K) | `test_rocket.py` |
 | **distinct_count via HashShuffle** | *backlog v0.9.95* | O(n/P) | — |
 | **Component-wise verification** (DEC-033) | `tests/test_linucb_verification.py` + `tests/test_iforest_verification.py` | state_nbytes + coef isolated | STABILITY_PROTOCOL §4.1.1, EXAMPLE_VERIFIED_CARD Example 2 |

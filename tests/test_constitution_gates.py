@@ -424,8 +424,8 @@ G9_WHITELIST: set[tuple[str, str]] = {
     # through the public entry points fit_zms / fit_cusum. AST scan
     # only sees direct-by-name calls, not calls made inside a public
     # producer's body, so private helpers need explicit whitelist.
-    ("cadw/ml/zms.py", "_fit_zms_df"),
-    ("cadw/ml/cusum.py", "_fit_cusum_df"),
+    ("cadw/ts/zms.py", "_fit_zms_df"),
+    ("cadw/ts/cusum.py", "_fit_cusum_df"),
 }
 
 TESTS_DIR = ROOT / "tests"

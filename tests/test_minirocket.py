@@ -6,8 +6,8 @@ import pyarrow as pa
 import pytest
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ml import minirocket as mr
-from cadw.ml.minirocket import fit_minirocket, make_kernels, _ppv_series, KERNEL_LEN
+from cadw.ts import minirocket as mr
+from cadw.ts.minirocket import fit_minirocket, make_kernels, _ppv_series, KERNEL_LEN
 
 
 def _single(n=300):
@@ -116,17 +116,17 @@ def test_multi_batch_consistent(tmp_path):
 
 
 def test_source_contract_guard_and_log_fit():
-    # v0.9.89-D4-refactor: iter_series extracted to cadw.ml._series.
+    # v0.9.89-D4-refactor: iter_series extracted to cadw.ts._series.
     # Guard contract (check_batch, extra_factor=3.0, check_state) now
     # lives in _series.py; minirocket must delegate, not duplicate.
-    from cadw.ml import _series as sr
+    from cadw.ts import _series as sr
     src = inspect.getsource(mr)
     ssrc = inspect.getsource(sr)
     # Guard contract present in shared module:
     assert "check_batch" in ssrc and "extra_factor=3.0" in ssrc
     assert "check_state" in ssrc
     # minirocket delegates (single source of truth):
-    assert "from cadw.ml._series import iter_series" in src
+    assert "from cadw.ts._series import iter_series" in src
     # Direct-call state guard remains in minirocket (fit + transform);
     # check_batch lives only in _series.py now (checked above).
     assert "check_state" in src

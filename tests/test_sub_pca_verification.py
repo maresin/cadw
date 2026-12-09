@@ -17,7 +17,7 @@ from cadw.core.memory_guard import (
     MemoryLimitExceeded,
     measure_peak_traced,
 )
-from cadw.ml.sub_pca import fit_sub_pca
+from cadw.ts.sub_pca import fit_sub_pca
 
 
 def _make_series(n, seed=0):

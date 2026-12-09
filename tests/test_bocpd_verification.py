@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded, measure_peak_traced
-from cadw.ml.bocpd import fit_bocpd
+from cadw.ts.bocpd import fit_bocpd
 
 
 def _sine(n, seed=0, n_cp=5):
@@ -165,7 +165,7 @@ def test_streaming_vs_memory_bitexact():
     """Streaming bit-identical to memory (scores/labels/argmax/cp)."""
     import numpy as np
     from cadw.core.memory_guard import MemoryGuard
-    from cadw.ml.bocpd import fit_bocpd
+    from cadw.ts.bocpd import fit_bocpd
     rng = np.random.RandomState(0)
     x = np.concatenate([rng.normal(0, 1, 100), rng.normal(5, 1, 100)])
     df = _make_df_bocpd(x)
@@ -186,7 +186,7 @@ def test_streaming_state_spilled_o1():
     """state_nbytes = 256 + posterior only (OOC in n) when spilled."""
     import numpy as np
     from cadw.core.memory_guard import MemoryGuard
-    from cadw.ml.bocpd import fit_bocpd
+    from cadw.ts.bocpd import fit_bocpd
     rng = np.random.RandomState(1)
     x = rng.normal(size=200)
     df = _make_df_bocpd(x)
@@ -202,7 +202,7 @@ def test_streaming_contamination_refuses():
     import numpy as np
     import pytest
     from cadw.core.memory_guard import MemoryGuard
-    from cadw.ml.bocpd import fit_bocpd
+    from cadw.ts.bocpd import fit_bocpd
     rng = np.random.RandomState(2)
     x = rng.normal(size=100)
     df = _make_df_bocpd(x)
@@ -217,7 +217,7 @@ def test_streaming_full_posterior_refuses():
     import numpy as np
     import pytest
     from cadw.core.memory_guard import MemoryGuard
-    from cadw.ml.bocpd import fit_bocpd
+    from cadw.ts.bocpd import fit_bocpd
     rng = np.random.RandomState(3)
     x = rng.normal(size=100)
     df = _make_df_bocpd(x)
@@ -230,7 +230,7 @@ def test_streaming_disk_forced_spill():
     """output='disk' -> SpillArray spill_ratio=0.0 forced."""
     import numpy as np
     from cadw.core.memory_guard import MemoryGuard
-    from cadw.ml.bocpd import fit_bocpd
+    from cadw.ts.bocpd import fit_bocpd
     rng = np.random.RandomState(4)
     x = rng.normal(size=100)
     df = _make_df_bocpd(x)
@@ -249,7 +249,7 @@ def test_streaming_ndarray_disk_raises():
     import numpy as np
     import pytest
     from cadw.core.memory_guard import MemoryGuard
-    from cadw.ml.bocpd import fit_bocpd
+    from cadw.ts.bocpd import fit_bocpd
     rng = np.random.RandomState(5)
     x = rng.normal(size=100)
     with pytest.raises(NotImplementedError, match="requires df input"):

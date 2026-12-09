@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cadw.ml.patch_memory_ad import (PatchMemoryADResult,
+from cadw.ts.patch_memory_ad import (PatchMemoryADResult,
                                      _encode, _encode_backward,
                                      _extract_patches, _sq_dists,
                                      _znormalize_rows,
@@ -270,7 +270,7 @@ def test_fit_patch_memory_ad_memory_guard_logic():
 
 def test_patch_memory_ad_no_bench_deps_in_source():
     import ast
-    src = (ROOT / "cadw/ml/patch_memory_ad.py").read_text()
+    src = (ROOT / "cadw/ts/patch_memory_ad.py").read_text()
     tree = ast.parse(src)
     forbidden = ("sktime", "sklearn", "scipy", "torch", "pyod",
                  "aeon", "merlion", "kats", "tensorflow")
@@ -285,7 +285,7 @@ def test_patch_memory_ad_no_bench_deps_in_source():
 
 def test_fit_patch_memory_ad_streaming_no_dense_windows(monkeypatch):
     """P4d: verify chunks bounded (no full (n_w, w) alloc)."""
-    from cadw.ml import patch_memory_ad as pma
+    from cadw.ts import patch_memory_ad as pma
 
     max_chunk = [0]
     orig = pma._iter_x_window_chunks_pma
@@ -305,7 +305,7 @@ def test_fit_patch_memory_ad_streaming_no_dense_windows(monkeypatch):
 
 def test_fit_patch_memory_ad_spilldir_cleanup(monkeypatch):
     """P4d: SpillDir temp dir is created and cleaned up on success."""
-    from cadw.ml import patch_memory_ad as pma
+    from cadw.ts import patch_memory_ad as pma
     from cadw.core import spill as spill_mod
 
     paths_created = []

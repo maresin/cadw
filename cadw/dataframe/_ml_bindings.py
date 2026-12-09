@@ -620,9 +620,9 @@ class _MLBindingsMixin:
         DP / equal-opportunity (TPR gap) / FPR gap / disparate impact
         from a single pass; state O(K) groups.
 
-        See cadw.ml.fairness.fairness_metrics.
+        See cadw.ops.fairness.fairness_metrics.
         """
-        from cadw.ml.fairness import fairness_metrics
+        from cadw.ops.fairness import fairness_metrics
         return fairness_metrics(
             self,
             sensitive_col=sensitive_col,
@@ -645,7 +645,7 @@ class _MLBindingsMixin:
         STOMP over the sample. State O(max_samples * window), independent
         of N. Discord scores: 1 - mP/sqrt(2w).
         """
-        from cadw.ml.matrix_profile import fit_matrix_profile
+        from cadw.ts.matrix_profile import fit_matrix_profile
         return fit_matrix_profile(
             self, value_col, window=window, max_samples=max_samples,
             random_state=random_state, memory_guard=self._memory_guard,
@@ -827,7 +827,7 @@ class _MLBindingsMixin:
         max_dilation: int = 32,
     ):
         """MiniRocket random-conv features (v0.9.37, D.4.1)."""
-        from cadw.ml.minirocket import fit_minirocket as _f
+        from cadw.ts.minirocket import fit_minirocket as _f
         return _f(
             self, value_col, id_col=id_col, num_kernels=num_kernels,
             seed=seed, max_dilation=max_dilation,
@@ -843,7 +843,7 @@ class _MLBindingsMixin:
         max_window: "int | None" = None,
     ):
         """PELT change-point detection (v0.9.38, D.4.2)."""
-        from cadw.ml.pelt import fit_pelt as _f
+        from cadw.ts.pelt import fit_pelt as _f
         return _f(self, value_col, id_col=id_col, penalty=penalty,
                   min_size=min_size, max_window=max_window)
 
@@ -904,7 +904,7 @@ class _MLBindingsMixin:
         n_bins: int = 256,
     ):
         """Platt / isotonic probability calibration (v0.9.39, D.4.6)."""
-        from cadw.ml.calibration import fit_calibration as _f
+        from cadw.prep.calibration import fit_calibration as _f
         return _f(self, X_cols, y_col, method=method,
                   n_estimators=n_estimators, max_depth=max_depth,
                   learning_rate=learning_rate, n_bins=n_bins)
@@ -980,20 +980,20 @@ class _MLBindingsMixin:
                            task: str = "classification", variance_threshold: float = 0.0,
                            max_iter: int = 20, n_estimators: int = 50, seed: int = 0):
         """Feature selection: mutual_info / variance / Boruta (v0.9.40, D.6.1)."""
-        from cadw.ml.feature_select import fit_feature_select as _f
+        from cadw.prep.feature_select import fit_feature_select as _f
         return _f(self, X_cols, y_col, method=method, task=task,
                   variance_threshold=variance_threshold, max_iter=max_iter,
                   n_estimators=n_estimators, seed=seed)
 
     def fit_drift(self, col: str, reference_col: str, *, method: str = "ks", n_bins: int = 10):
         """Drift estimator (v0.9.40, D.6.2)."""
-        from cadw.ml.drift import fit_drift as _f
+        from cadw.ops.drift import fit_drift as _f
         return _f(self, col, reference_col, method=method, n_bins=n_bins)
 
     def fit_ab_test(self, outcome_col: str, treatment_col: str, *,
                     covariate_col: "str | None" = None, method: str = "t"):
         """A/B test container (v0.9.40, D.6.2)."""
-        from cadw.ml.drift import fit_ab_test as _f
+        from cadw.ops.drift import fit_ab_test as _f
         return _f(self, outcome_col, treatment_col,
                   covariate_col=covariate_col, method=method)
 
@@ -1008,7 +1008,7 @@ class _MLBindingsMixin:
                     origin_lat: "float | None" = None,
                     origin_lon: "float | None" = None):
         """Geo-aggregation config (v0.9.40, D.6.5)."""
-        from cadw.ml.geo import fit_geo_agg as _f
+        from cadw.prep.geo import fit_geo_agg as _f
         return _f(self, lat_col, lon_col, cell_size_m=cell_size_m,
                   origin_lat=origin_lat, origin_lon=origin_lon)
 

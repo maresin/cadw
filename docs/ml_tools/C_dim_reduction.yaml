@@ -640,7 +640,7 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - calibration
-    purpose: 'Breiman 2001: feature importance by permuting each feature and measuring score drop. Model-agnostic; honest (unlike in-sample impurity). Canonical CADW: cadw.ml.importance.permutation_importance (verified in O_eda.O8).'
+    purpose: 'Breiman 2001: feature importance by permuting each feature and measuring score drop. Model-agnostic; honest (unlike in-sample impurity). Canonical CADW: cadw.ops.importance.permutation_importance (verified in O_eda.O8).'
     real_life_examples:
     - Feature ranking post-hoc
     - Model-agnostic importance

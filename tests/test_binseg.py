@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cadw.ml.binseg import (BinSegResult, _best_split, _segment_cost,
+from cadw.ts.binseg import (BinSegResult, _best_split, _segment_cost,
                             fit_binseg)
 
 ROOT = Path(__file__).parent.parent
@@ -127,7 +127,7 @@ def test_fit_binseg_memory_guard_logic():
 def test_binseg_no_bench_deps_in_source():
     """AST-based check."""
     import ast
-    src = (ROOT / "cadw/ml/binseg.py").read_text()
+    src = (ROOT / "cadw/ts/binseg.py").read_text()
     tree = ast.parse(src)
     forbidden = ("sktime", "sklearn", "scipy", "torch", "pyod",
                  "aeon", "merlion", "kats", "ruptures")

@@ -7,7 +7,7 @@ from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 from cadw.core.models import DataChars
 from cadw.dataframe import CadwDataFrame
 from cadw.dataset import Dataset
-from cadw.ml.matrix_profile import MatrixProfile
+from cadw.ts.matrix_profile import MatrixProfile
 from cadw.pipeline import Pipeline
 
 

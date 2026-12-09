@@ -794,7 +794,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: EuclideanKMeansZ
-    step_module: cadw.ml.euclidean_kmeans_z
+    step_module: cadw.ts.euclidean_kmeans_z
     roles:
     - local_structure
     - temporal_dynamics
@@ -820,7 +820,7 @@ subtypes:
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer (fit_kmeans) + SpillDir memmap for X_zn. state O(k*d + n).'
     cadw_function: fit_euclidean_kmeans_z
-    cadw_module: cadw.ml.euclidean_kmeans_z
+    cadw_module: cadw.ts.euclidean_kmeans_z
     input_api: df
     bounded_state: false
     n_scalability: linear

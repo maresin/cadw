@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cadw.ml.bocpd import (BOCPDResult, _posterior_params,
+from cadw.ts.bocpd import (BOCPDResult, _posterior_params,
                            _student_t_logpdf, fit_bocpd)
 
 ROOT = Path(__file__).parent.parent
@@ -185,7 +185,7 @@ def test_fit_bocpd_memory_guard_logic():
 
 def test_bocpd_no_bench_deps_in_source():
     import ast
-    src = (ROOT / "cadw/ml/bocpd.py").read_text()
+    src = (ROOT / "cadw/ts/bocpd.py").read_text()
     tree = ast.parse(src)
     forbidden = ("sktime", "sklearn", "scipy", "torch", "pyod",
                  "aeon", "merlion", "kats", "ruptures")

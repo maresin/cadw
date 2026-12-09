@@ -7,7 +7,7 @@ from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 from cadw.core.models import DataChars
 from cadw.dataframe import CadwDataFrame
 from cadw.dataset import Dataset
-from cadw.ml.feature_select import FeatureSelector
+from cadw.prep.feature_select import FeatureSelector
 from cadw.pipeline import Pipeline
 
 

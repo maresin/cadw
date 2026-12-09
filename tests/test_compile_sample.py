@@ -8,7 +8,7 @@ from cadw.core.memory_guard import MemoryGuard
 from cadw.dataset import Dataset
 from cadw.dataframe import CadwDataFrame
 from cadw.ml.linear import LinearRegressor
-from cadw.ml.one_hot_encoder import OneHotEncoder
+from cadw.prep.one_hot_encoder import OneHotEncoder
 from cadw.pipeline import Pipeline
 from cadw.scalers import StandardScaler
 

@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from cadw.ml.binseg import (
+from cadw.ts.binseg import (
     fit_binseg, _best_split, _best_split_from_cs, _segment_cost,
 )
 

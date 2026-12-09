@@ -7,7 +7,7 @@ from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 from cadw.core.models import DataChars
 from cadw.dataframe import CadwDataFrame
 from cadw.dataset import Dataset
-from cadw.ml.euclidean_kmeans_z import EuclideanKMeansZ
+from cadw.ts.euclidean_kmeans_z import EuclideanKMeansZ
 from cadw.pipeline import Pipeline
 
 

@@ -24,7 +24,7 @@ import pyarrow as pa
 from cadw.core.memory_guard import MemoryGuard
 from cadw.dataset import Dataset
 from cadw.ml._logging import log_fit
-from cadw.ml._series import iter_series as _iter_series
+from cadw.ts._series import iter_series as _iter_series
 from cadw.steps.base import StatefulTransformer
 
 KERNEL_LEN = 9

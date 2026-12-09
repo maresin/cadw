@@ -18,7 +18,7 @@ from cadw.core.memory_guard import (
     MemoryLimitExceeded,
     measure_peak_traced,
 )
-from cadw.ml.kshape import fit_kshape
+from cadw.ts.kshape import fit_kshape
 
 
 def _make_series(n, seed=0):

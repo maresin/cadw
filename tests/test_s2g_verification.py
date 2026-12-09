@@ -16,7 +16,7 @@ from cadw.core.memory_guard import (
     MemoryLimitExceeded,
     measure_peak_traced,
 )
-from cadw.ml.s2g import fit_s2g
+from cadw.ts.s2g import fit_s2g
 
 
 def _make_series(n, seed=0):

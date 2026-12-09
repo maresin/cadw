@@ -18,7 +18,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded, measure_peak_traced
-from cadw.ml.minirocket import fit_minirocket, KERNEL_LEN
+from cadw.ts.minirocket import fit_minirocket, KERNEL_LEN
 
 
 def _make_df(n, seed=0):

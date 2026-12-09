@@ -7,7 +7,7 @@ from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 from cadw.core.models import DataChars
 from cadw.dataframe import CadwDataFrame
 from cadw.dataset import Dataset
-from cadw.ml.patch_memory_ad import PatchMemoryAD
+from cadw.ts.patch_memory_ad import PatchMemoryAD
 from cadw.pipeline import Pipeline
 
 

@@ -296,8 +296,8 @@ primitives:
 
 
 - name: _pelt_streaming_batches
-  cadw_function: cadw.ml.pelt._pelt_streaming_batches
-  module: cadw.ml.pelt
+  cadw_function: cadw.ts.pelt._pelt_streaming_batches
+  module: cadw.ts.pelt
   layer: batch
   status: verified
   bounded_state: true
@@ -314,8 +314,8 @@ primitives:
     Bit-identical to full-series pelt() for state outputs (v0.9.179).
 
 - name: _iter_series_batches
-  cadw_function: cadw.ml.pelt._iter_series_batches
-  module: cadw.ml.pelt
+  cadw_function: cadw.ts.pelt._iter_series_batches
+  module: cadw.ts.pelt
   layer: batch
   status: verified
   bounded_state: true
@@ -386,8 +386,8 @@ primitives:
 # --- B. Leaf layer (draft, intrinsic_bound n<=1e6) — 18 ---
 
 - name: _collect_series
-  cadw_function: cadw.ml.pelt._collect_series
-  module: cadw.ml.pelt
+  cadw_function: cadw.ts.pelt._collect_series
+  module: cadw.ts.pelt
   layer: leaf
   status: draft
   bounded_state: false
@@ -406,8 +406,8 @@ primitives:
 
 
 - name: _best_split_from_cs
-  cadw_function: cadw.ml.binseg._best_split_from_cs
-  module: cadw.ml.binseg
+  cadw_function: cadw.ts.binseg._best_split_from_cs
+  module: cadw.ts.binseg
   layer: leaf
   status: draft
   bounded_state: false
@@ -426,8 +426,8 @@ primitives:
 
 
 - name: _segment_cost
-  cadw_function: cadw.ml.binseg._segment_cost
-  module: cadw.ml.binseg
+  cadw_function: cadw.ts.binseg._segment_cost
+  module: cadw.ts.binseg
   layer: leaf
   status: draft
   bounded_state: false

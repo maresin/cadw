@@ -14,7 +14,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, measure_peak_traced
-from cadw.ml.cusum import fit_cusum
+from cadw.ts.cusum import fit_cusum
 
 
 def _make_df(x):

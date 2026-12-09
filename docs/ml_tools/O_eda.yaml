@@ -312,7 +312,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: KNNImputer
-    step_module: cadw.ml.knn_imputer
+    step_module: cadw.prep.knn_imputer
     roles:
     - local_structure
     purpose: 'Impute from k nearest neighbours in feature space. Inductive bias: local
@@ -338,7 +338,7 @@ subtypes:
       note: 'no_public_benchmark: KNNImputer docs example numbers are illustrative,
         not a benchmark ranking.'
     cadw_function: fit_knn_imputer
-    cadw_module: cadw.ml.knn_imputer
+    cadw_module: cadw.prep.knn_imputer
     input_api: df
     bounded_state: true
     n_scalability: constant
@@ -388,7 +388,7 @@ subtypes:
       d/n_common scaling (sklearn parity, P6/P8b).'
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module:
-      cadw.ml.knn_imputer.'
+      cadw.prep.knn_imputer.'
   - name: IterativeImputer
     tier: sota
     depends_on: []
@@ -463,7 +463,7 @@ subtypes:
   models:
   - name: OneHotEncoder
     cadw_function: fit_one_hot_encoder
-    cadw_module: cadw.ml.one_hot_encoder
+    cadw_module: cadw.prep.one_hot_encoder
     input_api: df
     n_scalability: constant
     bounded_state: true
@@ -490,15 +490,15 @@ subtypes:
     ram_formula: total_categories * 200 + n_cats_cols * 128 + 256 + batch * total_categories
       * f64 + 4.0 * batch * row_size
     formula_evidence:
-      vocab: 'cadw/ml/one_hot_encoder.py -- _collect_unique_column: Python list of
+      vocab: 'cadw/prep/one_hot_encoder.py -- _collect_unique_column: Python list of
         unique categories; sys.getsizeof per item 28-80 B, budget 200 B/cat upper
         bound'
-      pointer_arrays: cadw/ml/one_hot_encoder.py -- OneHotEncoderModel.categories_[c]
+      pointer_arrays: cadw/prep/one_hot_encoder.py -- OneHotEncoderModel.categories_[c]
         = np.ndarray(object, len(cats))
-      header: cadw/ml/one_hot_encoder.py -- _HEADER_BYTES=256
-      transform: 'cadw/ml/one_hot_encoder.py -- transform_batches: np.zeros((n, total))
+      header: cadw/prep/one_hot_encoder.py -- _HEADER_BYTES=256
+      transform: 'cadw/prep/one_hot_encoder.py -- transform_batches: np.zeros((n, total))
         f64'
-      batch_term: cadw/ml/one_hot_encoder.py -- to_pylist per cat col + per-row dict
+      batch_term: cadw/prep/one_hot_encoder.py -- to_pylist per cat col + per-row dict
         lookup
     min_ram_formula: total_categories * 200 + n_cats_cols * 128 + 256 + 1 * total_categories
       * f64 + 4.0 * 1 * row_size
@@ -524,7 +524,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: OneHotEncoder
-    step_module: cadw.ml.one_hot_encoder
+    step_module: cadw.prep.one_hot_encoder
     roles:
     - representation
     purpose: 'Expand a categorical column to one binary indicator per category. Inductive
@@ -552,7 +552,7 @@ subtypes:
         rank full pipelines, not encoders alone.'
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state total_categories:1, n_cats_cols:1;
-      independent of n. Module: cadw.ml.one_hot_encoder.'
+      independent of n. Module: cadw.prep.one_hot_encoder.'
   - name: KBinsDiscretizer
     tier: baseline
     depends_on: []
@@ -726,7 +726,7 @@ subtypes:
       to external accuracy.
   models:
   - name: MutualInfoSelect
-    cadw_module: cadw.ml.feature_select
+    cadw_module: cadw.prep.feature_select
     cadw_function: fit_feature_select
     input_api: df
     fit_batched: true
@@ -768,7 +768,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: FeatureSelector
-    step_module: cadw.ml.feature_select
+    step_module: cadw.prep.feature_select
     roles:
     - linear_signal
     - probabilistic
@@ -785,8 +785,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/feature_select.json
-      algorithm: cadw.ml.feature_select.fit_feature_select (mutual_info)
-      algorithm_source_url: cadw/ml/feature_select.py
+      algorithm: cadw.prep.feature_select.fit_feature_select (mutual_info)
+      algorithm_source_url: cadw/prep/feature_select.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: feature_selection
@@ -797,8 +797,8 @@ subtypes:
         NOT comparable to external.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/feature_select.json
-      algorithm: cadw.ml.feature_select.fit_feature_select (mutual_info)
-      algorithm_source_url: cadw/ml/feature_select.py
+      algorithm: cadw.prep.feature_select.fit_feature_select (mutual_info)
+      algorithm_source_url: cadw/prep/feature_select.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: feature_selection
@@ -823,9 +823,9 @@ subtypes:
     transient_factor: 1.0
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state n:1, d:1; independent of n. Module:
-      cadw.ml.feature_select.'
+      cadw.prep.feature_select.'
   - name: VarianceThreshold
-    cadw_module: cadw.ml.feature_select
+    cadw_module: cadw.prep.feature_select
     cadw_function: fit_feature_select
     input_api: df
     fit_batched: true
@@ -866,7 +866,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: FeatureSelector
-    step_module: cadw.ml.feature_select
+    step_module: cadw.prep.feature_select
     roles:
     - linear_signal
     purpose: 'Drop features whose variance is below a threshold. Inductive bias: low
@@ -880,8 +880,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/feature_select.json
-      algorithm: cadw.ml.feature_select.fit_feature_select (variance)
-      algorithm_source_url: cadw/ml/feature_select.py
+      algorithm: cadw.prep.feature_select.fit_feature_select (variance)
+      algorithm_source_url: cadw/prep/feature_select.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: feature_selection
@@ -894,9 +894,9 @@ subtypes:
     transient_factor: 1.0
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state n:1, d:1; independent of n. Module:
-      cadw.ml.feature_select.'
+      cadw.prep.feature_select.'
   - name: BorutaSelect
-    cadw_module: cadw.ml.feature_select
+    cadw_module: cadw.prep.feature_select
     cadw_function: fit_feature_select
     input_api: df
     fit_batched: true
@@ -941,7 +941,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: FeatureSelector
-    step_module: cadw.ml.feature_select
+    step_module: cadw.prep.feature_select
     roles:
     - nonlinear_interactions
     purpose: 'Shadow-feature wrapper: repeated GBDT fits compare real vs shuffled
@@ -957,8 +957,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/feature_select.json
-      algorithm: cadw.ml.feature_select.fit_feature_select (boruta)
-      algorithm_source_url: cadw/ml/feature_select.py
+      algorithm: cadw.prep.feature_select.fit_feature_select (boruta)
+      algorithm_source_url: cadw/prep/feature_select.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: feature_selection
@@ -971,7 +971,7 @@ subtypes:
     transient_factor: 1.0
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state n:1, d:1; independent of n. Module:
-      cadw.ml.feature_select.'
+      cadw.prep.feature_select.'
   metrics:
   - name: accuracy
     combination: anchor
@@ -1097,7 +1097,7 @@ subtypes:
   models:
   - name: StratifiedSplit
     cadw_function: fit_stratified_split
-    cadw_module: cadw.ml.stratified_split
+    cadw_module: cadw.prep.stratified_split
     input_api: df
     n_scalability: constant
     bounded_state: true
@@ -1120,8 +1120,8 @@ subtypes:
     predict_batched: false
     ram_formula: 128 + 4.0 * batch * row_size
     formula_evidence:
-      params: 'cadw/ml/stratified_split.py -- StratifiedSplitModel: 3 dataclass fields'
-      header: cadw/ml/stratified_split.py -- _HEADER_BYTES=128
+      params: 'cadw/prep/stratified_split.py -- StratifiedSplitModel: 3 dataclass fields'
+      header: cadw/prep/stratified_split.py -- _HEADER_BYTES=128
       batch_term: 'cadw/cv.py -- KFold.split: per-batch filter(_iter_filtered_batches)
         + splitmix64'
     min_ram_formula: 128 + 4.0 * 1 * row_size + 512
@@ -1145,7 +1145,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: StratifiedSplit
-    step_module: cadw.ml.stratified_split
+    step_module: cadw.prep.stratified_split
     roles:
     - probabilistic
     purpose: 'Split preserving class proportions in each fold. Inductive bias: class
@@ -1173,10 +1173,10 @@ subtypes:
         on the downstream estimator.'
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state n_splits:1; independent of n. Module:
-      cadw.ml.stratified_split.'
+      cadw.prep.stratified_split.'
   - name: ReservoirSample
     cadw_function: fit_reservoir_sample
-    cadw_module: cadw.ml.reservoir_sample
+    cadw_module: cadw.prep.reservoir_sample
     input_api: df
     n_scalability: constant
     bounded_state: true
@@ -1201,7 +1201,7 @@ subtypes:
     ram_formula: k * d * f64 + 256 + 4.0 * batch * row_size
     formula_evidence:
       sample: 'cadw/ops/sampling.py -- reservoir_sample: np.empty((k, d)) f64'
-      header: 'cadw/ml/reservoir_sample.py -- ReservoirSampleModel.state_nbytes():
+      header: 'cadw/prep/reservoir_sample.py -- ReservoirSampleModel.state_nbytes():
         +256'
       batch_term: 'cadw/ops/sampling.py -- reservoir_sample: column_stack + mask +
         rng draws'
@@ -1225,7 +1225,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: ReservoirSample
-    step_module: cadw.ml.reservoir_sample
+    step_module: cadw.prep.reservoir_sample
     roles:
     - probabilistic
     purpose: 'Uniform sample of k items from a stream in one pass, O(k) state. Inductive
@@ -1252,7 +1252,7 @@ subtypes:
         is proven analytically.'
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module:
-      cadw.ml.reservoir_sample.'
+      cadw.prep.reservoir_sample.'
   - name: SMOTE
     tier: sota
     depends_on:
@@ -1488,7 +1488,7 @@ subtypes:
       verified_in_cadw: true
     architecture_pattern: C
     step_class: PermutationImportance
-    step_module: cadw.ml.importance
+    step_module: cadw.ops.importance
     roles:
     - calibration
     purpose: 'Shuffle one feature at a time and measure the drop in a chosen metric.
@@ -1514,9 +1514,9 @@ subtypes:
       value: null
       note: 'no_public_benchmark + cadw_measured_without_bench: sklearn docs page
         has usage but no cross-dataset fidelity leaderboard; CADW implements permutation_importance
-        (cadw.ml.importance) but no .pingis/benches/importance.json exists — reproduce
+        (cadw.ops.importance) but no .pingis/benches/importance.json exists — reproduce
         before ranking.'
-    cadw_module: cadw.ml.importance
+    cadw_module: cadw.ops.importance
     cadw_function: permutation_importance
     input_api: df
     depends_on: []
@@ -1646,7 +1646,7 @@ subtypes:
       verified_in_cadw: true
     architecture_pattern: C
     step_class: FairnessAudit
-    step_module: cadw.ml.fairness
+    step_module: cadw.ops.fairness
     roles:
     - calibration
     purpose: 'Group-wise TPR/FPR and positive-rate disparities via Reduce. Inductive
@@ -1662,8 +1662,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/fairness.json
-      algorithm: cadw.ml.fairness.fairness_metrics
-      algorithm_source_url: cadw/ml/fairness.py
+      algorithm: cadw.ops.fairness.fairness_metrics
+      algorithm_source_url: cadw/ops/fairness.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: fairness
@@ -1674,8 +1674,8 @@ subtypes:
         NOT comparable to external.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/fairness.json
-      algorithm: cadw.ml.fairness.fairness_metrics
-      algorithm_source_url: cadw/ml/fairness.py
+      algorithm: cadw.ops.fairness.fairness_metrics
+      algorithm_source_url: cadw/ops/fairness.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: fairness
@@ -1686,8 +1686,8 @@ subtypes:
         to external.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/fairness.json
-      algorithm: cadw.ml.fairness.fairness_metrics
-      algorithm_source_url: cadw/ml/fairness.py
+      algorithm: cadw.ops.fairness.fairness_metrics
+      algorithm_source_url: cadw/ops/fairness.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: fairness
@@ -1696,7 +1696,7 @@ subtypes:
       value: 0.098
       note: 'CADW-native: fairness metrics time_s=0.029 @n=100k, 0.098 @n=1M (fairness.json).
         NOT comparable to external.'
-    cadw_module: cadw.ml.fairness
+    cadw_module: cadw.ops.fairness
     cadw_function: fairness_metrics
     input_api: df
     depends_on: []
@@ -1797,7 +1797,7 @@ subtypes:
     note: CADW measured PSI/KS/chi2 on synthetic frames; NOT comparable to external.
   models:
   - name: DriftStats
-    cadw_module: cadw.ml.drift
+    cadw_module: cadw.ops.drift
     cadw_function: fit_drift
     input_api: df
     fit_batched: true
@@ -1837,7 +1837,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: DriftDetector
-    step_module: cadw.ml.drift
+    step_module: cadw.ops.drift
     roles:
     - calibration
     purpose: 'KS, chi2, PSI per feature computed with Reduce stats. Inductive bias:
@@ -1852,8 +1852,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/drift.json
-      algorithm: cadw.ml.drift.fit_drift
-      algorithm_source_url: cadw/ml/drift.py
+      algorithm: cadw.ops.drift.fit_drift
+      algorithm_source_url: cadw/ops/drift.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: drift_detection
@@ -1864,8 +1864,8 @@ subtypes:
         NOT comparable to external.'
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/drift.json
-      algorithm: cadw.ml.drift.fit_drift
-      algorithm_source_url: cadw/ml/drift.py
+      algorithm: cadw.ops.drift.fit_drift
+      algorithm_source_url: cadw/ops/drift.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: drift_detection
@@ -1878,7 +1878,7 @@ subtypes:
     transient_factor: 1.0
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state O(model); independent of n. Module:
-      cadw.ml.drift.'
+      cadw.ops.drift.'
   - name: EvidentlyDrift
     tier: sota
     depends_on:
@@ -2007,7 +2007,7 @@ subtypes:
       verified_by_agent: true
     architecture_pattern: C
     step_class: ABTest
-    step_module: cadw.ml.drift
+    step_module: cadw.ops.drift
     roles:
     - probabilistic
     purpose: 'Two-proportion z-test on the conversion rate. Inductive bias: normal
@@ -2022,8 +2022,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/drift.json
-      algorithm: cadw.ml.drift.fit_ab_test (welch_t)
-      algorithm_source_url: cadw/ml/drift.py
+      algorithm: cadw.ops.drift.fit_ab_test (welch_t)
+      algorithm_source_url: cadw/ops/drift.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: ab_test
@@ -2044,7 +2044,7 @@ subtypes:
       value: null
       note: 'no_public_benchmark: proportions_ztest is a reference implementation;
         no cross-dataset leaderboard exists.'
-    cadw_module: cadw.ml.drift
+    cadw_module: cadw.ops.drift
     cadw_function: fit_ab_test
     input_api: df
     fit_batched: true
@@ -2087,7 +2087,7 @@ subtypes:
         Component-wise per DEC-033.
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state O(model); independent of n. Module:
-      cadw.ml.drift.'
+      cadw.ops.drift.'
   - name: MannWhitneyU
     tier: baseline
     tier_level: tier1_core
@@ -2097,7 +2097,7 @@ subtypes:
       verified_by_agent: true
     architecture_pattern: C
     step_class: ABTest
-    step_module: cadw.ml.drift
+    step_module: cadw.ops.drift
     roles:
     - probabilistic
     purpose: 'Rank-based two-sample test; robust to non-normal revenue/conversion
@@ -2112,8 +2112,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/drift.json
-      algorithm: cadw.ml.drift.fit_ab_test (mann_whitney)
-      algorithm_source_url: cadw/ml/drift.py
+      algorithm: cadw.ops.drift.fit_ab_test (mann_whitney)
+      algorithm_source_url: cadw/ops/drift.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: ab_test
@@ -2133,7 +2133,7 @@ subtypes:
       metric: p_value
       value: null
       note: 'no_public_benchmark: scipy reference docs; no cross-dataset leaderboard.'
-    cadw_module: cadw.ml.drift
+    cadw_module: cadw.ops.drift
     cadw_function: fit_ab_test
     input_api: df
     fit_batched: true
@@ -2176,7 +2176,7 @@ subtypes:
         n. state O(1).
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module:
-      cadw.ml.drift.'
+      cadw.ops.drift.'
   - name: CUPED
     tier: sota
     tier_level: tier1_core
@@ -2186,7 +2186,7 @@ subtypes:
       verified_by_agent: true
     architecture_pattern: C
     step_class: ABTest
-    step_module: cadw.ml.drift
+    step_module: cadw.ops.drift
     roles:
     - calibration
     - probabilistic
@@ -2202,8 +2202,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/drift.json
-      algorithm: cadw.ml.drift.fit_ab_test (cuped)
-      algorithm_source_url: cadw/ml/drift.py
+      algorithm: cadw.ops.drift.fit_ab_test (cuped)
+      algorithm_source_url: cadw/ops/drift.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: ab_test
@@ -2212,7 +2212,7 @@ subtypes:
       value: 0.8
       note: 'CADW-native: cuped_theta=0.7978 @n=10k, 0.7999 @n=100k, 0.8 @n=1M (drift.json;
         synthetic covariate correlated with metric). NOT comparable to external.'
-    cadw_module: cadw.ml.drift
+    cadw_module: cadw.ops.drift
     cadw_function: fit_ab_test
     input_api: df
     fit_batched: true
@@ -2254,7 +2254,7 @@ subtypes:
       note: Per-arm 6-tuple state (n,sy,sy2,sx,sxy,sx2) is O(1) in n. Not O(d^2) —
         XTX model is per-arm scalars, not covariance matrix.
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state d:2; independent of n. Module: cadw.ml.drift.'
+    ooc_strategy: 'Pattern #1 batch-layer. state d:2; independent of n. Module: cadw.ops.drift.'
   - name: SequentialTest
     tier: sota
     depends_on:

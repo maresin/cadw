@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cadw.ml.tspq import T2QResult, fit_t2q
+from cadw.ts.tspq import T2QResult, fit_t2q
 
 ROOT = Path(__file__).parent.parent
 
@@ -140,7 +140,7 @@ def test_fit_t2q_memory_guard_real_smoke():
 def test_tspq_no_bench_deps_in_source():
     """AST-based check: no forbidden imports in actual import statements."""
     import ast
-    src = (ROOT / "cadw/ml/tspq.py").read_text()
+    src = (ROOT / "cadw/ts/tspq.py").read_text()
     tree = ast.parse(src)
     forbidden = ("sktime", "sklearn", "scipy", "torch", "pyod",
                  "aeon", "merlion", "kats", "paddle")
@@ -164,7 +164,7 @@ def test_fit_t2q_chunked_does_not_call_make_windows(monkeypatch):
     tight budget) is superseded by chunked OOC. Duck-typed guards
     still hit old path via fallback (see test_fit_t2q_memory_guard_logic).
     """
-    from cadw.ml import tspq as tspq_mod
+    from cadw.ts import tspq as tspq_mod
     from cadw.core.memory_guard import MemoryGuard
 
     called = {"n": 0}

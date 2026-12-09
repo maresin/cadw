@@ -64,11 +64,11 @@ _SKIP: dict[str, str] = {
     # fit() is a thin wrapper; module-level _fit_drift uses external_sort
     # (KS) / ReduceOp (t/cuped). G2 AST is single-function; inter-procedural
     # check deferred. No actual primitive debt.
-    "cadw/ml/drift.py::fit": "verified: _fit_drift uses external_sort/Reduce (inter-proc)",
+    "cadw/ops/drift.py::fit": "verified: _fit_drift uses external_sort/Reduce (inter-proc)",
     # fit() is thin wrapper; fit_stratified_split delegates to
     # cadw.cv.KFold (streaming splitmix64, O(batch) RAM, no
     # persistent n-sized state). G2 AST is single-function.
-    "cadw/ml/stratified_split.py::fit": "verified: KFold streaming (inter-proc)",
+    "cadw/prep/stratified_split.py::fit": "verified: KFold streaming (inter-proc)",
 }
 
 

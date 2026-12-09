@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cadw.ml.dwt_mlead import DwtMleadResult, fit_dwt_mlead
+from cadw.ts.dwt_mlead import DwtMleadResult, fit_dwt_mlead
 
 ROOT = Path(__file__).parent.parent
 
@@ -98,7 +98,7 @@ def test_dwt_mlead_memory_guard_logic():
     This test verifies the check itself (est_bytes > limit -> raise).
     """
     from cadw.core.memory_guard import MemoryLimitExceeded
-    from cadw.ml.dwt_mlead import _probe_memory_limit_mb
+    from cadw.ts.dwt_mlead import _probe_memory_limit_mb
 
     class _FakeGuardMB:
         max_memory_mb = 0.001
@@ -132,13 +132,13 @@ def test_dwt_mlead_memory_guard_real_api_smoke():
 
 
 def test_dwt_mlead_no_bench_deps_in_source():
-    """cadw/ml/dwt_mlead.py must not import sklearn/aeon/torch/scipy."""
-    src = (ROOT / "cadw/ml/dwt_mlead.py").read_text()
+    """cadw/ts/dwt_mlead.py must not import sklearn/aeon/torch/scipy."""
+    src = (ROOT / "cadw/ts/dwt_mlead.py").read_text()
     forbidden = ["import sklearn", "import aeon", "import torch",
                  "import scipy",
                  "from sklearn", "from aeon", "from torch", "from scipy"]
     for f in forbidden:
-        assert f not in src, f"forbidden import in cadw/ml/dwt_mlead.py: {f}"
+        assert f not in src, f"forbidden import in cadw/ts/dwt_mlead.py: {f}"
 
 
 def test_dwt_mlead_reference_aeon_smoke():
@@ -166,7 +166,7 @@ def test_fit_dwt_mlead_guard_fires_before_streaming(monkeypatch):
     and uses _stream_mahalanobis. Spy the latter; tight guard; expect
     raise AND spy untouched.
     """
-    from cadw.ml import dwt_mlead as dm
+    from cadw.ts import dwt_mlead as dm
     from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 
     called = {"n": 0}
@@ -188,7 +188,7 @@ def test_fit_dwt_mlead_guard_fires_before_streaming(monkeypatch):
 
 def test_streaming_mahalanobis_matches_batch():
     """P4b: _stream_mahalanobis bit-identical to batch reference."""
-    from cadw.ml.dwt_mlead import (
+    from cadw.ts.dwt_mlead import (
         _mahalanobis_distances, _stream_mahalanobis,
     )
     # Build small 2D windows array as reference source
@@ -206,7 +206,7 @@ def test_streaming_mahalanobis_matches_batch():
 
 def test_streaming_mahalanobis_no_dense_windows(monkeypatch):
     """P4b: verify per-level chunks bounded, not full (n_w, w)."""
-    from cadw.ml import dwt_mlead as dm
+    from cadw.ts import dwt_mlead as dm
 
     max_chunk = [0]
     orig = dm._iter_detail_window_chunks

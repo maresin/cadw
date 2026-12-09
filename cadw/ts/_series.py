@@ -1,6 +1,6 @@
 """Shared streaming series iterator for D4 TS classification models.
 
-Extracted from cadw/ml/minirocket.py::_iter_series (v0.9.89-D4 refactor).
+Extracted from cadw/ts/minirocket.py::_iter_series (v0.9.89-D4 refactor).
 One series at a time; memory O(longest series length). Input must be
 grouped/sorted by id_col (dataset contract for exported batches).
 

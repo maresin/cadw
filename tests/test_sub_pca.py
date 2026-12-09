@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cadw.ml.sub_pca import (SubPCAResult, _map_max, _map_mean,
+from cadw.ts.sub_pca import (SubPCAResult, _map_max, _map_mean,
                              fit_sub_pca)
 
 ROOT = Path(__file__).parent.parent
@@ -198,7 +198,7 @@ def test_fit_sub_pca_memory_guard_real_smoke():
 
 
 def test_sub_pca_no_bench_deps_in_source():
-    src = (ROOT / "cadw/ml/sub_pca.py").read_text()
+    src = (ROOT / "cadw/ts/sub_pca.py").read_text()
     for f in ("import sklearn", "import pyod", "import torch",
               "import scipy", "from sklearn", "from pyod",
               "from torch", "from scipy"):
@@ -242,7 +242,7 @@ def test_fit_sub_pca_guard_raises_before_allocation(monkeypatch):
     with _stream_mean_cov. Spy on _stream_mean_cov — must not be
     called when guard raises.
     """
-    from cadw.ml import sub_pca
+    from cadw.ts import sub_pca
     from cadw.core.memory_guard import MemoryLimitExceeded
 
     called = {"n": 0}
@@ -266,7 +266,7 @@ def test_fit_sub_pca_guard_raises_before_allocation(monkeypatch):
 
 def test_fit_sub_pca_streaming_no_dense_windows(monkeypatch):
     """P4a: verify no full (n_w, d) alloc — chunks bounded."""
-    from cadw.ml import sub_pca as sp
+    from cadw.ts import sub_pca as sp
 
     max_chunk = [0]
     n_calls = [0]

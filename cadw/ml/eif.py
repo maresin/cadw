@@ -37,7 +37,7 @@ from cadw.ml._logging import log_fit
 from cadw.ops.batch import batch_to_float64_matrix as _batch_to_X
 from cadw.steps.base import Model
 
-from .sub_pca import _map_max, _map_mean
+from cadw.ts.sub_pca import _map_max, _map_mean
 
 
 @dataclass

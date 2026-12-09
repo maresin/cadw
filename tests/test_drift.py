@@ -1,8 +1,8 @@
 """Tests for D.6.2 drift / A-B (v0.9.40)."""
 from __future__ import annotations
 import inspect, numpy as np, pytest
-from cadw.ml import drift as dmod
-from cadw.ml.drift import (ks_2samp, psi, chi2_categorical, welch_t,
+from cadw.ops import drift as dmod
+from cadw.ops.drift import (ks_2samp, psi, chi2_categorical, welch_t,
                            mann_whitney, cuped, fit_drift, fit_ab_test)
 
 

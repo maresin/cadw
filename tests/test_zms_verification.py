@@ -13,7 +13,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, measure_peak_traced
-from cadw.ml.zms import fit_zms
+from cadw.ts.zms import fit_zms
 
 
 def _make_df(x):

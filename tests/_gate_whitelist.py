@@ -5,7 +5,7 @@ readable block:
 
     <!-- gate-whitelist
     G1: cadw/ml/gbdt.py::fit_gbdt_multiclass
-    G3: cadw/ml/sub_pca.py::_prepare_windows
+    G3: cadw/ts/sub_pca.py::_prepare_windows
     G4: A.*
     -->
 

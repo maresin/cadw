@@ -13,7 +13,7 @@ def df_3cats(tmp_path):
     return CadwDataFrame.from_dataset(ds, memory_guard=MemoryGuard(max_memory_mb=200))
 
 def test_ohe_drop_first_reference_level(df_3cats):
-    from cadw.ml.one_hot_encoder import OneHotEncoder
+    from cadw.prep.one_hot_encoder import OneHotEncoder
     ohe = OneHotEncoder(["c0"], drop_first=True); ohe.fit(df_3cats)
     dropped = ohe._model.dropped_categories_.get("c0", set())
     assert len(dropped) == 1, f"got {dropped}"
@@ -35,7 +35,7 @@ def test_ohe_drop_first_reference_level(df_3cats):
     assert sum(oh1) == 1.0, f"'b' -> one-hot; got {oh1}"
 
 def test_ohe_feature_names_in_batches(df_3cats):
-    from cadw.ml.one_hot_encoder import OneHotEncoder
+    from cadw.prep.one_hot_encoder import OneHotEncoder
     ohe = OneHotEncoder(["c0"]); ohe.fit(df_3cats)
     batches = list(ohe._model.transform_batches(df_3cats))
     assert batches[0].schema.names == ohe._model.feature_names_
@@ -43,7 +43,7 @@ def test_ohe_feature_names_in_batches(df_3cats):
         assert not n.startswith("oh"), f"legacy ohN leaked: {n!r}"
 
 def test_ohe_drop_first_roundtrip(df_3cats):
-    from cadw.ml.one_hot_encoder import OneHotEncoder
+    from cadw.prep.one_hot_encoder import OneHotEncoder
     ohe = OneHotEncoder(["c0"], drop_first=True); ohe.fit(df_3cats)
     ohe2 = OneHotEncoder.from_dict(ohe.to_dict())
     assert ohe._model.dropped_categories_ == ohe2._model.dropped_categories_

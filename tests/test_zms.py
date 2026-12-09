@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cadw.ml.zms import ZMSResult, fit_zms
+from cadw.ts.zms import ZMSResult, fit_zms
 
 ROOT = Path(__file__).parent.parent
 
@@ -82,7 +82,7 @@ def test_fit_zms_memory_guard_logic():
 def test_zms_no_bench_deps_in_source():
     """AST-based check: no forbidden imports in actual import statements."""
     import ast
-    src = (ROOT / "cadw/ml/zms.py").read_text()
+    src = (ROOT / "cadw/ts/zms.py").read_text()
     tree = ast.parse(src)
     forbidden = ("sktime", "sklearn", "scipy", "torch", "pyod",
                  "aeon", "merlion", "kats", "paddle")

@@ -31,7 +31,7 @@ subtypes:
       reference_impl_ready: true
     roles:
     - calibration
-    purpose: 'Platt 1999: logistic sigmoid fit on scores. Simple, 2 parameters; preserves ranking; standard calibration baseline. CADW impl exists (cadw.ml.calibration.fit_calibration, Platt default).'
+    purpose: 'Platt 1999: logistic sigmoid fit on scores. Simple, 2 parameters; preserves ranking; standard calibration baseline. CADW impl exists (cadw.prep.calibration.fit_calibration, Platt default).'
     real_life_examples:
     - Calibrate SVM/logistic scores
     - Rank-preserving calibration
@@ -40,8 +40,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/calibration.json
-      algorithm: cadw.ml.calibration (platt)
-      algorithm_source_url: cadw/ml/calibration.py
+      algorithm: cadw.prep.calibration (platt)
+      algorithm_source_url: cadw/prep/calibration.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: uncertainty_quantification
@@ -99,8 +99,8 @@ subtypes:
     benchmark_results:
     - benchmark: cadw_internal
       benchmark_url: .pingis/benches/calibration.json
-      algorithm: cadw.ml.calibration (isotonic)
-      algorithm_source_url: cadw/ml/calibration.py
+      algorithm: cadw.prep.calibration (isotonic)
+      algorithm_source_url: cadw/prep/calibration.py
       algorithm_source_kind: code
       attribution: cadw_measured
       task_type: uncertainty_quantification

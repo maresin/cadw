@@ -9,7 +9,7 @@ CADW design (v0.9.89, OOC in n_kernels):
 Kernel bank (state O(model), seeded): n_kernels random (weight ~ N(0,1),
 bias ~ U(-1,1), dilation ∈ {1,2,4,...,max_dilation}).
 
-Feature extraction (per series, streaming via cadw.ml._series.iter_series):
+Feature extraction (per series, streaming via cadw.ts._series.iter_series):
   For each dilation group, vectorized conv via strided windows:
       idx     = arange(n_out)[:, None] + arange(kernel_len)[None, :] * d
       windows = x[idx]                          (n_out, kernel_len)
@@ -40,7 +40,7 @@ from cadw.dataset import Dataset
 from cadw.io.batch_reader import ArrowIPCBatchReader
 from cadw.io.batch_writer import ArrowIPCBatchWriter
 from cadw.ml._logging import log_fit
-from cadw.ml._series import iter_series
+from cadw.ts._series import iter_series
 from cadw.ops.optim import sgd_streaming
 from cadw.steps.base import Model
 

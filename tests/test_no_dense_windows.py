@@ -5,11 +5,11 @@ cadw/. The result is a full O(n*w) dense array. Instead: keep the
 strided view (0 bytes) and consume in chunks (O(chunk*w) RAM).
 
 Whitelisted today (refactor pending — see plan gate-whitelist):
-  cadw/ml/sub_pca.py::_prepare_windows     (P4 strided)
-  cadw/ml/s2g.py::_score_queries           (P4 strided)
-  cadw/ml/kshape.py::_sliding_windows      (P3 2-pass)
-  cadw/ml/dwt_mlead.py::_sliding_windows   (P4 strided)
-  cadw/ml/patch_memory_ad.py::fit_patch_memory_ad  (P4 inline)
+  cadw/ts/sub_pca.py::_prepare_windows     (P4 strided)
+  cadw/ts/s2g.py::_score_queries           (P4 strided)
+  cadw/ts/kshape.py::_sliding_windows      (P3 2-pass)
+  cadw/ts/dwt_mlead.py::_sliding_windows   (P4 strided)
+  cadw/ts/patch_memory_ad.py::fit_patch_memory_ad  (P4 inline)
 
 Audit prototype (FINNEGAN; see internal audit):
   45.7 MB dense -> 4.9 MB strided, 5.4x faster, identical output.

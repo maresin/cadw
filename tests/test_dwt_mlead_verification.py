@@ -18,7 +18,7 @@ from cadw.core.memory_guard import (
     MemoryLimitExceeded,
     measure_peak_traced,
 )
-from cadw.ml.dwt_mlead import fit_dwt_mlead
+from cadw.ts.dwt_mlead import fit_dwt_mlead
 
 
 def _make_series(n, seed=0):

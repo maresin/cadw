@@ -62,8 +62,8 @@ def test_all_module_helpers_registered_or_exempt():
     # full cadw/ml, cadw/ts is gradual — register when next touching the
     # module (backlog v0.9.188+).
     SESSION_FILES = [
-        "cadw/ml/pelt.py",
-        "cadw/ml/binseg.py",
+        "cadw/ts/pelt.py",
+        "cadw/ts/binseg.py",
         "cadw/ml/coxph.py",
         "cadw/ts/models.py",
         "cadw/ts/theta.py",
