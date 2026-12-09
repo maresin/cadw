@@ -1488,7 +1488,7 @@ subtypes:
       verified_in_cadw: true
     architecture_pattern: C
     step_class: PermutationImportance
-    step_module: cadw.ops.importance
+    step_module: cadw.prep.importance
     roles:
     - calibration
     purpose: 'Shuffle one feature at a time and measure the drop in a chosen metric.
@@ -1514,9 +1514,9 @@ subtypes:
       value: null
       note: 'no_public_benchmark + cadw_measured_without_bench: sklearn docs page
         has usage but no cross-dataset fidelity leaderboard; CADW implements permutation_importance
-        (cadw.ops.importance) but no .pingis/benches/importance.json exists — reproduce
+        (cadw.prep.importance) but no .pingis/benches/importance.json exists — reproduce
         before ranking.'
-    cadw_module: cadw.ops.importance
+    cadw_module: cadw.prep.importance
     cadw_function: permutation_importance
     input_api: df
     depends_on: []

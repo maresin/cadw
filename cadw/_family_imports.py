@@ -58,8 +58,6 @@ SCHEME["anomaly"] = [
     ("cadw.ts.pelt", "PELTModel", "PELT"),
     ("cadw.ts.binseg", "BinarySegmentation", "BinarySegmentation"),
     ("cadw.ts.cusum", "CUSUM", "CUSUM"),
-    ("cadw.ops.drift", "DriftDetector", "DriftDetector"),
-    ("cadw.ops.drift", "ABTest", "ABTest"),
 ]
 
 SCHEME["dim_reduction"] = [

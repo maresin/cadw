@@ -32,7 +32,7 @@ from .gbdt import (
     GBDTMulticlassClassifier, fit_gbdt_multiclass,
 )
 from .gmm import GMMModel, fit_gmm
-from cadw.ops.importance import permutation_importance
+from cadw.prep.importance import permutation_importance
 from .iforest import IsolationForestModel, fit_isolation_forest
 from .lof import LOFResult, fit_lof
 from .kernel_pca import (KernelPCAResult, fit_kernel_pca)

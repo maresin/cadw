@@ -7,7 +7,7 @@ import pyarrow as pa
 import pytest
 
 from cadw import CadwDataFrame
-from cadw.ops.importance import permutation_importance
+from cadw.prep.importance import permutation_importance
 
 
 class _LinearModel:
