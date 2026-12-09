@@ -2,13 +2,13 @@
 
 See README.md Time series section and DECISIONS.md for design notes.
 """
-from .features import (
+from .ts_features import (
     calendar_features, cyclical_features, diff_features,
     fourier_features, holiday_features, lag_features, lead_features,
     make_features,
 )
-from .stats import rolling_crosscorr, rolling_stats
-from .models import (
+from .rolling_stats import rolling_crosscorr, rolling_stats
+from .forecaster_base import (
     ForecasterBase, GBDTForecaster, NaiveForecaster,
     SARIMAForecaster, get_forecaster,
 )
@@ -42,7 +42,7 @@ __all__ = sorted([
     "ETSForecaster", "ThetaForecaster", "VARModel",
 ])
 # v0.9.79a: Transforms (Differencer, TransformedTargetForecaster)
-from .transforms import (  # noqa: E402,F401
+from .target_transforms import (  # noqa: E402,F401
     AutoForecastPipeline,
     AutoStationarizer,
     BaseTransformer,

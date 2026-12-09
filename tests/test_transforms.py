@@ -6,10 +6,10 @@ import pyarrow as pa
 import pytest
 
 from cadw import CadwDataFrame
-from cadw.ts.transforms import (
+from cadw.ts.target_transforms import (
     BaseTransformer, Differencer, TransformedTargetForecaster,
 )
-from cadw.ts.models import NaiveForecaster
+from cadw.ts.forecaster_base import NaiveForecaster
 
 
 def _df(y):
@@ -194,7 +194,7 @@ def test_pipeline_get_params():
 def test_transforms_no_bench_deps_in_source():
     import ast
     from pathlib import Path
-    src = Path("cadw/ts/transforms.py").read_text()
+    src = Path("cadw/ts/target_transforms.py").read_text()
     tree = ast.parse(src)
     forbidden = ("sklearn", "statsmodels", "torch", "pyod", "aeon",
                  "merlion", "kats", "lifelines", "implicit", "ruptures")
@@ -212,7 +212,7 @@ def test_transforms_no_bench_deps_in_source():
 # ── STLTransformer ──────────────────────────────────────────────
 
 def test_stl_transformer_removes_seasonal():
-    from cadw.ts.transforms import STLTransformer
+    from cadw.ts.target_transforms import STLTransformer
     from cadw.ts._decomposition import stl_decompose
     t = np.arange(120, dtype=np.float64)
     s = 12
@@ -226,7 +226,7 @@ def test_stl_transformer_removes_seasonal():
 
 
 def test_stl_transformer_inverse_roundtrip():
-    from cadw.ts.transforms import STLTransformer
+    from cadw.ts.target_transforms import STLTransformer
     t = np.arange(120, dtype=np.float64)
     s = 12
     y = 10.0 + 0.2 * t + 5.0 * np.sin(2 * np.pi * t / s)
@@ -237,7 +237,7 @@ def test_stl_transformer_inverse_roundtrip():
 
 
 def test_stl_transformer_forecast_continuation():
-    from cadw.ts.transforms import STLTransformer
+    from cadw.ts.target_transforms import STLTransformer
     t = np.arange(120, dtype=np.float64)
     s = 12
     y = 10.0 + 0.2 * t + 5.0 * np.sin(2 * np.pi * t / s)
@@ -249,19 +249,19 @@ def test_stl_transformer_forecast_continuation():
 
 
 def test_stl_transformer_short_series_raises():
-    from cadw.ts.transforms import STLTransformer
+    from cadw.ts.target_transforms import STLTransformer
     with pytest.raises(ValueError, match="at least 2"):
         STLTransformer(period=12).fit(np.arange(10, dtype=np.float64))
 
 
 def test_stl_transformer_bad_period():
-    from cadw.ts.transforms import STLTransformer
+    from cadw.ts.target_transforms import STLTransformer
     with pytest.raises(ValueError, match="period"):
         STLTransformer(period=1)
 
 
 def test_stl_transformer_get_params():
-    from cadw.ts.transforms import STLTransformer
+    from cadw.ts.target_transforms import STLTransformer
     tr = STLTransformer(period=12, n_iter=3)
     p = tr.get_params()
     assert p["period"] == 12 and p["n_iter"] == 3
@@ -270,7 +270,7 @@ def test_stl_transformer_get_params():
 # ── MSTLTransformer ────────────────────────────────────────────
 
 def test_mstl_removes_both_seasonals():
-    from cadw.ts.transforms import MSTLTransformer
+    from cadw.ts.target_transforms import MSTLTransformer
     n = 500
     t = np.arange(n, dtype=np.float64)
     y = (10.0
@@ -282,7 +282,7 @@ def test_mstl_removes_both_seasonals():
 
 
 def test_mstl_inverse_roundtrip():
-    from cadw.ts.transforms import MSTLTransformer
+    from cadw.ts.target_transforms import MSTLTransformer
     n = 300
     t = np.arange(n, dtype=np.float64)
     y = (10.0 + 0.05 * t
@@ -295,7 +295,7 @@ def test_mstl_inverse_roundtrip():
 
 
 def test_mstl_bad_periods():
-    from cadw.ts.transforms import MSTLTransformer
+    from cadw.ts.target_transforms import MSTLTransformer
     with pytest.raises(ValueError, match="at least one"):
         MSTLTransformer(periods=[])
     with pytest.raises(ValueError, match=">= 2"):
@@ -303,13 +303,13 @@ def test_mstl_bad_periods():
 
 
 def test_mstl_short_series_raises():
-    from cadw.ts.transforms import MSTLTransformer
+    from cadw.ts.target_transforms import MSTLTransformer
     with pytest.raises(ValueError, match="at least 2"):
         MSTLTransformer(periods=[30]).fit(np.arange(40, dtype=np.float64))
 
 
 def test_mstl_get_params():
-    from cadw.ts.transforms import MSTLTransformer
+    from cadw.ts.target_transforms import MSTLTransformer
     p = MSTLTransformer(periods=[7, 30], n_iter=3).get_params()
     assert p["periods"] == [7, 30] and p["n_iter"] == 3
 
@@ -317,14 +317,14 @@ def test_mstl_get_params():
 # ── AutoStationarizer ──────────────────────────────────────────
 
 def test_auto_stat_random_noise_d0():
-    from cadw.ts.transforms import AutoStationarizer
+    from cadw.ts.target_transforms import AutoStationarizer
     y = np.random.RandomState(0).normal(5.0, 1.0, 200)
     st = AutoStationarizer().fit(y)
     assert st.chosen_d_ == 0, f"got d={st.chosen_d_}"
 
 
 def test_auto_stat_random_walk_d1():
-    from cadw.ts.transforms import AutoStationarizer
+    from cadw.ts.target_transforms import AutoStationarizer
     rng = np.random.RandomState(1)
     y = np.cumsum(rng.normal(0, 1, 200))
     st = AutoStationarizer().fit(y)
@@ -332,7 +332,7 @@ def test_auto_stat_random_walk_d1():
 
 
 def test_auto_stat_trending_d1():
-    from cadw.ts.transforms import AutoStationarizer
+    from cadw.ts.target_transforms import AutoStationarizer
     y = (5.0 + 0.5 * np.arange(200)
          + np.random.RandomState(2).normal(0, 0.3, 200))
     st = AutoStationarizer().fit(y)
@@ -340,7 +340,7 @@ def test_auto_stat_trending_d1():
 
 
 def test_auto_stat_seasonal_D1():
-    from cadw.ts.transforms import AutoStationarizer
+    from cadw.ts.target_transforms import AutoStationarizer
     n = 200
     t = np.arange(n, dtype=np.float64)
     y = (10.0 + 5.0 * np.sin(2 * np.pi * t / 12)
@@ -351,13 +351,13 @@ def test_auto_stat_seasonal_D1():
 
 
 def test_auto_stat_is_differencer_subclass():
-    from cadw.ts.transforms import AutoStationarizer, Differencer
+    from cadw.ts.target_transforms import AutoStationarizer, Differencer
     st = AutoStationarizer()
     assert isinstance(st, Differencer)
 
 
 def test_auto_stat_transform_after_fit():
-    from cadw.ts.transforms import AutoStationarizer
+    from cadw.ts.target_transforms import AutoStationarizer
     rng = np.random.RandomState(4)
     y = np.cumsum(rng.normal(0, 1, 100))
     st = AutoStationarizer().fit(y)
@@ -366,7 +366,7 @@ def test_auto_stat_transform_after_fit():
 
 
 def test_auto_stat_inverse_after_fit():
-    from cadw.ts.transforms import AutoStationarizer
+    from cadw.ts.target_transforms import AutoStationarizer
     rng = np.random.RandomState(5)
     y = np.cumsum(rng.normal(0, 1, 100))
     st = AutoStationarizer().fit(y)
@@ -377,7 +377,7 @@ def test_auto_stat_inverse_after_fit():
 
 
 def test_auto_stat_bad_params():
-    from cadw.ts.transforms import AutoStationarizer
+    from cadw.ts.target_transforms import AutoStationarizer
     with pytest.raises(ValueError, match="max_d"):
         AutoStationarizer(max_d=-1)
     with pytest.raises(ValueError, match="max_D"):
@@ -388,7 +388,7 @@ def test_auto_stat_bad_params():
 def test_autopipeline_naive_on_trend_applies_differencing():
     """NaiveForecaster has no capability flags -> pipeline must add
     differencing -> trend continues (vs plain naive flat)."""
-    from cadw.ts.transforms import AutoForecastPipeline
+    from cadw.ts.target_transforms import AutoForecastPipeline
     y = 10.0 + 0.5 * np.arange(60)
     pipe = AutoForecastPipeline(
         forecaster=NaiveForecaster(strategy="last"),
@@ -405,7 +405,7 @@ def test_autopipeline_naive_on_trend_applies_differencing():
 def test_autopipeline_naive_on_stationary_no_diff():
     """On white noise, AutoStationarizer chooses d=0 -> pipeline
     effectively identity -> matches plain naive."""
-    from cadw.ts.transforms import AutoForecastPipeline
+    from cadw.ts.target_transforms import AutoForecastPipeline
     rng = np.random.RandomState(0)
     y = rng.normal(5.0, 1.0, 200)
     pipe = AutoForecastPipeline(
@@ -423,7 +423,7 @@ def test_autopipeline_naive_on_stationary_no_diff():
 def test_autopipeline_naive_on_seasonal_applies_stl_and_diff():
     """NaiveForecaster + seasonal data + seasonal_periods -> STL + diff
     -> prediction captures seasonality (vs plain naive flat)."""
-    from cadw.ts.transforms import AutoForecastPipeline
+    from cadw.ts.target_transforms import AutoForecastPipeline
     n = 200
     s = 12
     t = np.arange(n, dtype=np.float64)
@@ -441,8 +441,8 @@ def test_autopipeline_naive_on_seasonal_applies_stl_and_diff():
 
 def test_autopipeline_sarima_naked():
     """SARIMA handles trend+seasonality -> no transforms."""
-    from cadw.ts.transforms import AutoForecastPipeline
-    from cadw.ts.models import SARIMAForecaster
+    from cadw.ts.target_transforms import AutoForecastPipeline
+    from cadw.ts.forecaster_base import SARIMAForecaster
     # SARIMA signature: order=(p,d,q), seasonal_order=(P,D,Q), s=period.
     pipe = AutoForecastPipeline(
         forecaster=SARIMAForecaster(
@@ -455,7 +455,7 @@ def test_autopipeline_sarima_naked():
 
 def test_autopipeline_ets_naked():
     """ETS handles both -> no transforms."""
-    from cadw.ts.transforms import AutoForecastPipeline
+    from cadw.ts.target_transforms import AutoForecastPipeline
     from cadw.ts.ets import ETSForecaster
     pipe = AutoForecastPipeline(
         forecaster=ETSForecaster(seasonal_period=12),
@@ -466,7 +466,7 @@ def test_autopipeline_ets_naked():
 
 def test_autopipeline_autotheta_naked():
     """AutoTheta handles both -> no transforms."""
-    from cadw.ts.transforms import AutoForecastPipeline
+    from cadw.ts.target_transforms import AutoForecastPipeline
     from cadw.ts.auto_theta import AutoThetaForecaster
     pipe = AutoForecastPipeline(
         forecaster=AutoThetaForecaster(seasonal_period=12),
@@ -477,7 +477,7 @@ def test_autopipeline_autotheta_naked():
 
 def test_autopipeline_capability_flags_after_wrap():
     """Pipeline with transforms sets handles_trend/seas True."""
-    from cadw.ts.transforms import AutoForecastPipeline
+    from cadw.ts.target_transforms import AutoForecastPipeline
     pipe = AutoForecastPipeline(
         forecaster=NaiveForecaster(strategy="last"),
         seasonal_periods=[12],
@@ -488,7 +488,7 @@ def test_autopipeline_capability_flags_after_wrap():
 
 def test_autopipeline_multiperiod_mstl():
     """Multiple periods + base handles single -> MSTL."""
-    from cadw.ts.transforms import AutoForecastPipeline, MSTLTransformer
+    from cadw.ts.target_transforms import AutoForecastPipeline, MSTLTransformer
     pipe = AutoForecastPipeline(
         forecaster=NaiveForecaster(strategy="last"),
         seasonal_periods=[7, 30],
@@ -498,13 +498,13 @@ def test_autopipeline_multiperiod_mstl():
 
 
 def test_autopipeline_none_forecaster_raises():
-    from cadw.ts.transforms import AutoForecastPipeline
+    from cadw.ts.target_transforms import AutoForecastPipeline
     with pytest.raises(ValueError, match="forecaster is required"):
         AutoForecastPipeline(forecaster=None)
 
 
 def test_autopipeline_get_params():
-    from cadw.ts.transforms import AutoForecastPipeline
+    from cadw.ts.target_transforms import AutoForecastPipeline
     pipe = AutoForecastPipeline(
         forecaster=NaiveForecaster(strategy="last"),
         seasonal_periods=[12],
@@ -516,7 +516,7 @@ def test_autopipeline_get_params():
 
 
 def test_autopipeline_predict_in_sample_shape():
-    from cadw.ts.transforms import AutoForecastPipeline
+    from cadw.ts.target_transforms import AutoForecastPipeline
     y = 10.0 + 0.5 * np.arange(50)
     df = _df(y)
     pipe = AutoForecastPipeline(
@@ -531,7 +531,7 @@ def test_autopipeline_ast_no_bench_deps():
     """transforms.py AST guard — no forbidden imports after pipeline add."""
     import ast
     from pathlib import Path
-    src = Path("cadw/ts/transforms.py").read_text()
+    src = Path("cadw/ts/target_transforms.py").read_text()
     tree = ast.parse(src)
     forbidden = ("sklearn", "statsmodels", "torch", "pyod", "aeon",
                  "merlion", "kats", "lifelines", "implicit", "ruptures")

@@ -15,7 +15,7 @@ from __future__ import annotations
 import numpy as np
 import pyarrow as pa
 
-from cadw.ts.models import (
+from cadw.ts.forecaster_base import (
     ForecasterBase, _check_df, _extract_series, _iter_target_batches,
 )
 

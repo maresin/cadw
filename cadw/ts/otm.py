@@ -35,7 +35,7 @@ import numpy as np
 
 from cadw.core.approximation import ApproximationInfo
 from cadw.ts._decomposition import stl_decompose
-from cadw.ts.models import (
+from cadw.ts.forecaster_base import (
     ForecasterBase, _check_df, _extract_series, _iter_target_batches,
     _collect_last_w,
 )

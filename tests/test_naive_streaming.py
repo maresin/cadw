@@ -7,7 +7,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, measure_peak_traced
-from cadw.ts.models import NaiveForecaster
+from cadw.ts.forecaster_base import NaiveForecaster
 
 
 def _mk_df(y_list, guard_mb=500):

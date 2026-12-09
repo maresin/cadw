@@ -34,7 +34,7 @@ from typing import Sequence
 import numpy as np
 import pyarrow as pa
 
-from .features import (
+from .ts_features import (
     _BATCH, _PYLIST_FACTOR, _check, _finalize, _new_schema_with_extra,
     _sort_for_groups,
 )

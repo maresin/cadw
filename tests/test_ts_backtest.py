@@ -166,7 +166,7 @@ def test_short_group_skipped():
 def test_clone_independence():
     # Spy forecaster that sets a fitted marker only in fit; each fold
     # must clone fresh -> marker never accumulates.
-    from cadw.ts.models import ForecasterBase
+    from cadw.ts.forecaster_base import ForecasterBase
     class Spy(ForecasterBase):
         counter = 0
         def fit(self, df, target_col, *, time_col=None, group_col=None):

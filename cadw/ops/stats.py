@@ -5,7 +5,7 @@ Per-row normalization + autocorrelation (numpy) + arm statistics
 
 History:
 - v0.9.134: created. Moved znormalize_rows from cadw.ops.numeric;
-  extracted acf from cadw.ts.transforms.AutoStationarizer._acf (forward
+  extracted acf from cadw.ts.target_transforms.AutoStationarizer._acf (forward
   extraction, AP10 exception per DEC-056: 5+ prospective consumers —
   binseg, pelt, bocpd, matrix_profile, stray).
 - v0.9.143: added ArmStatsOp + arm_stats. Moved from

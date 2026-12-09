@@ -7,7 +7,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.ts.ensemble import EnsembleForecaster, _mase, _naive_mae_train
-from cadw.ts.models import NaiveForecaster
+from cadw.ts.forecaster_base import NaiveForecaster
 from cadw.ts.theta import ThetaForecaster
 
 

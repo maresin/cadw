@@ -1,4 +1,4 @@
-"""Tests for cadw.ts.stats.rolling_stats (v0.9.24)."""
+"""Tests for cadw.ts.rolling_stats.rolling_stats (v0.9.24)."""
 import math
 
 import numpy as np

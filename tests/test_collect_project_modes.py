@@ -30,11 +30,11 @@ def test_collect_project_list_phases():
 
 def test_collect_project_module_mode(tmp_path):
     out = tmp_path / "snap.md"
-    r = _run("--module", "cadw/ts/models.py", "--out", str(out))
+    r = _run("--module", "cadw/ts/forecaster_base.py", "--out", str(out))
     assert r.returncode == 0, r.stderr
     assert out.exists()
     text = out.read_text()
-    assert "FILE: cadw/ts/models.py" in text
+    assert "FILE: cadw/ts/forecaster_base.py" in text
     # Should include its test file
     assert "FILE: tests/test_ts_models.py" in text
     # Marker: SARIMA class present
@@ -150,8 +150,8 @@ def test_collect_project_parse_file_spec_brace():
         "cadw/dataframe/_core.py",
         "cadw/ops/rank.py",
         "cadw/ops/shuffle.py",
-        "cadw/ts/features.py",
-        "cadw/ts/stats.py",
+        "cadw/ts/ts_features.py",
+        "cadw/ts/rolling_stats.py",
     ], f"two-brace-block failed: {names}"
 
     # (e) Empty spec.

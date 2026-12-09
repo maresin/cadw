@@ -2,8 +2,8 @@
 from __future__ import annotations
 import numpy as np
 import pyarrow as pa
-from .features import _BATCH, _check, make_features
-from .models import ForecasterBase, _check_df, _extract_series
+from .ts_features import _BATCH, _check, make_features
+from .forecaster_base import ForecasterBase, _check_df, _extract_series
 
 # ==================== GBDTForecaster ====================
 
@@ -188,7 +188,7 @@ class GBDTForecaster(ForecasterBase):
         (transforms.py imports ForecasterBase from models.py).
         Returns None if no transforms configured.
         """
-        from cadw.ts.transforms import (
+        from cadw.ts.target_transforms import (
             AutoStationarizer, Differencer, MSTLTransformer,
             STLTransformer, TransformedTargetForecaster,
         )

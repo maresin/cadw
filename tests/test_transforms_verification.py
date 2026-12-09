@@ -19,8 +19,8 @@ from cadw import CadwDataFrame
 from cadw.core.memory_guard import (
     MemoryGuard, MemoryLimitExceeded, measure_peak_traced,
 )
-from cadw.ts.models import NaiveForecaster
-from cadw.ts.transforms import (
+from cadw.ts.forecaster_base import NaiveForecaster
+from cadw.ts.target_transforms import (
     AutoStationarizer, Differencer, MSTLTransformer,
     STLTransformer, TransformedTargetForecaster,
 )

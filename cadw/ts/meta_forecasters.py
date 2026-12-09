@@ -1,9 +1,9 @@
 """Composite meta-forecasters wrapping target transformers and auto pipelines."""
 from __future__ import annotations
 import numpy as np
-from .features import _check
-from .models import ForecasterBase, _check_df, _extract_series
-from .transforms import AutoStationarizer, BaseTransformer, Differencer, MSTLTransformer, STLTransformer
+from .ts_features import _check
+from .forecaster_base import ForecasterBase, _check_df, _extract_series
+from .target_transforms import AutoStationarizer, BaseTransformer, Differencer, MSTLTransformer, STLTransformer
 
 # ── TransformedTargetForecaster ──────────────────────────────────
 
@@ -260,7 +260,7 @@ class AutoForecastPipeline(ForecasterBase):
             self.forecaster.fit(df, target_col,
                                 time_col=time_col, group_col=group_col)
         # Extract y for state/roundtrip.
-        from cadw.ts.models import _extract_series
+        from cadw.ts.forecaster_base import _extract_series
         self.y_ = _extract_series(df, target_col, time_col=time_col)
         self._is_fitted = True
         return self

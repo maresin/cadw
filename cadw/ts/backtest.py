@@ -286,7 +286,7 @@ def backtest_forecaster(
     # backtest series are typically small enough that the whole target
     # column for one group fits, but we still route extraction through
     # the MemoryGuard in _extract_series via the forecaster's fit).
-    from .models import _extract_series
+    from .forecaster_base import _extract_series
 
     group_values = [None]
     if group_col is not None:

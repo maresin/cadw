@@ -9,7 +9,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ts.models import NaiveForecaster
+from cadw.ts.forecaster_base import NaiveForecaster
 from cadw.ts.theta import ThetaForecaster
 from cadw.ts.ensemble import EnsembleForecaster
 

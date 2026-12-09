@@ -10,7 +10,7 @@ import pytest
 from cadw import CadwDataFrame
 from cadw.ts.auto_ets import AutoETSForecaster
 from cadw.ts.ets import ETSForecaster
-from cadw.ts.models import NaiveForecaster
+from cadw.ts.forecaster_base import NaiveForecaster
 
 # v0.9.191: AutoETSForecaster deprecated (use ETSForecaster(params='auto'));
 # filter DeprecationWarning to keep test output clean.

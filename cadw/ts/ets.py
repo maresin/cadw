@@ -24,7 +24,7 @@ import numpy as np
 
 from cadw.ml._logging import log_fit
 from cadw.core.approximation import ApproximationInfo
-from cadw.ts.models import (
+from cadw.ts.forecaster_base import (
     ForecasterBase, _check_df, _extract_series, _collect_last_w,
     NaiveForecaster,
 )
@@ -363,7 +363,7 @@ class ETSForecaster(ForecasterBase):
         # Enumerate configs uses y.size; need full y briefly for enumeration
         # and AICc (small O(n) transient, guarded). Defer per-config inner
         # fit to ETSForecaster(params="manual") with max_window.
-        from cadw.ts.models import _extract_series
+        from cadw.ts.forecaster_base import _extract_series
         y = _extract_series(df, target_col, time_col=time_col)
         if y.size < 4:
             raise ValueError("ETSForecaster: need at least 4 observations")

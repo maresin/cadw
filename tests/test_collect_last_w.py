@@ -5,7 +5,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard
-from cadw.ts.models import _collect_last_w
+from cadw.ts.forecaster_base import _collect_last_w
 
 
 def _mk_df(y, guard_mb=500):

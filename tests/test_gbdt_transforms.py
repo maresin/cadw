@@ -6,7 +6,7 @@ import pyarrow as pa
 import pytest
 
 from cadw import CadwDataFrame
-from cadw.ts.models import GBDTForecaster
+from cadw.ts.forecaster_base import GBDTForecaster
 
 
 def _df(y):
@@ -146,7 +146,7 @@ def test_gbdt_capability_flags_instance_level():
 def test_gbdt_pipeline_idempotent_with_autoforecastpipeline():
     """AutoForecastPipeline(GBDT(differencing='auto')) must not add
     a second AutoStationarizer (idempotent via instance flags)."""
-    from cadw.ts.transforms import AutoForecastPipeline, AutoStationarizer
+    from cadw.ts.target_transforms import AutoForecastPipeline, AutoStationarizer
     g = GBDTForecaster(differencing="auto")
     pipe = AutoForecastPipeline(forecaster=g,
                                  seasonal_periods=None)
@@ -164,7 +164,7 @@ def test_gbdt_transforms_no_bench_deps_at_module_level():
     circular); _build_inner_pipeline uses lazy import."""
     import ast
     from pathlib import Path
-    src = Path("cadw/ts/models.py").read_text()
+    src = Path("cadw/ts/forecaster_base.py").read_text()
     tree = ast.parse(src)
     # Find module-level imports only (not inside functions)
     for node in tree.body:

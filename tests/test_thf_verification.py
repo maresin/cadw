@@ -17,7 +17,7 @@ from cadw.core.memory_guard import (
     MemoryGuard, MemoryLimitExceeded, measure_peak_traced,
 )
 from cadw.ts.thf import TemporalHierarchy
-from cadw.ts.models import NaiveForecaster
+from cadw.ts.forecaster_base import NaiveForecaster
 
 
 def _make_df(n, seed=0):

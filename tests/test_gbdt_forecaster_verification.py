@@ -12,7 +12,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ts.models import GBDTForecaster
+from cadw.ts.forecaster_base import GBDTForecaster
 
 
 def _make_df(n, seed=0, *, guard_mb=500):

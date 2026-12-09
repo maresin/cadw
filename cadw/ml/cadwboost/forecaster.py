@@ -1,4 +1,4 @@
-"""CADWBoostForecaster — TimeSeries wrapper matching cadw.ts.models.GBDTForecaster.
+"""CADWBoostForecaster — TimeSeries wrapper matching cadw.ts.forecaster_base.GBDTForecaster.
 
 API: fit(df, target_col, time_col=None, group_col=None),
      predict(horizon) → np.ndarray (recursive multi-step) or list[array].
@@ -48,7 +48,7 @@ def _make_y_direct(series: np.ndarray, lags: tuple[int, ...], horizon: int):
 class CADWBoostForecaster:
     """CADWBoost-based forecaster.
 
-    Same semantics as cadw.ts.models.GBDTForecaster for basic cases
+    Same semantics as cadw.ts.forecaster_base.GBDTForecaster for basic cases
     (recursive + direct modes; multi_output → P1).
     """
 

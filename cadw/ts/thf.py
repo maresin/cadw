@@ -60,7 +60,7 @@ import numpy as np
 import pyarrow as pa
 
 from cadw import CadwDataFrame
-from .models import _extract_series
+from .forecaster_base import _extract_series
 
 
 _RECON_METHODS = (

@@ -507,7 +507,7 @@ documented contract; model-level `depends_on` doesn't reference these
 - Only from `_iter_filtered_batches` (as `df.column()` etc.) → not a
   dep, no card needed.
 - Dataframe-method (`df.<method>()`) → DF_operations.yaml (separate).
-- Feature engineering (`cadw.ts.features.lag_features`, etc.) → not a
+- Feature engineering (`cadw.ts.ts_features.lag_features`, etc.) → not a
   primitive per DEC-071; if models depend on them, extend the exempt
   set with reason.
 

@@ -8,7 +8,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.ts.models import SARIMAForecaster
+from cadw.ts.forecaster_base import SARIMAForecaster
 from cadw.ts.var import VARModel
 
 

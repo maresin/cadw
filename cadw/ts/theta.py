@@ -46,7 +46,7 @@ import numpy as np
 
 from cadw.ts._decomposition import stl_decompose
 from cadw.core.approximation import ApproximationInfo
-from cadw.ts.models import (
+from cadw.ts.forecaster_base import (
     ForecasterBase, _check_df, _extract_series, _iter_target_batches,
     _collect_last_w,
 )
@@ -303,7 +303,7 @@ class ThetaForecaster(ForecasterBase):
             _warnings.warn(
                 "ThetaForecaster(params='auto'): no candidate valid; "
                 "falling back to NaiveForecaster(last).", stacklevel=2)
-            from cadw.ts.models import NaiveForecaster as _Naive
+            from cadw.ts.forecaster_base import NaiveForecaster as _Naive
             best_model = _Naive(strategy="last")
             best_model.fit(df, target_col, time_col=time_col,
                            group_col=group_col)

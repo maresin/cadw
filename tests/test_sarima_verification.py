@@ -14,7 +14,7 @@ from cadw import CadwDataFrame
 from cadw.core.memory_guard import (
     MemoryGuard, MemoryLimitExceeded, measure_peak_traced,
 )
-from cadw.ts.models import SARIMAForecaster
+from cadw.ts.forecaster_base import SARIMAForecaster
 
 
 def _series(n, seed=0, s=12):

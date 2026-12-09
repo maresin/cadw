@@ -1,4 +1,4 @@
-"""Tests for cadw.ts.models (v0.9.24)."""
+"""Tests for cadw.ts.forecaster_base (v0.9.24)."""
 import math
 
 import numpy as np

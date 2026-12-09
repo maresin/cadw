@@ -45,7 +45,7 @@ from math import comb
 
 import numpy as np
 
-from cadw.ts.models import (
+from cadw.ts.forecaster_base import (
     ForecasterBase, _check_df, _extract_series,
 )
 

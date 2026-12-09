@@ -153,7 +153,7 @@ Default `"memory"` в S2 минимально инвазивен. Переклю
 
 ### S5 — TS layer (chunked `_extract_series`)
 
-`_extract_series` в `cadw/ts/models.py` — корень O(n) в TS.
+`_extract_series` в `cadw/ts/forecaster_base.py` — корень O(n) в TS.
 Заменить Python-list на `np.empty` + прямое заполнение (peak n×8 B, не
 n×36 B). Плюс `guard.check_state(n × 8)` до аллокации.
 

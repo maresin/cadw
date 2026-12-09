@@ -20,7 +20,7 @@ import numpy as np
 import pyarrow as pa
 
 from cadw.ml._logging import log_fit
-from cadw.ts.models import ForecasterBase, _check_df, _extract_series
+from cadw.ts.forecaster_base import ForecasterBase, _check_df, _extract_series
 
 
 def _stack_lags(Y, p):

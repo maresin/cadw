@@ -5,7 +5,7 @@ from typing import Optional
 
 import numpy as np
 
-from .models import ForecasterBase, _check_df, _extract_series, _iter_target_batches
+from .forecaster_base import ForecasterBase, _check_df, _extract_series, _iter_target_batches
 
 
 class NaiveForecaster(ForecasterBase):

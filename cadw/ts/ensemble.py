@@ -53,10 +53,10 @@ import warnings
 
 import numpy as np
 
-from cadw.ts.models import (
+from cadw.ts.forecaster_base import (
     ForecasterBase, _check_df, _extract_series,
 )
-from cadw.ts.transforms import AutoForecastPipeline
+from cadw.ts.target_transforms import AutoForecastPipeline
 
 
 # ── Helpers ───────────────────────────────────────────────────────

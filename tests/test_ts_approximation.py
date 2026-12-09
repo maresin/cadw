@@ -5,7 +5,7 @@ import pytest
 
 from cadw.core.approximation import ApproximationInfo, ApproximationMixin
 from cadw.core.warnings import ApproximationWarning
-from cadw.ts.models import ForecasterBase, NaiveForecaster
+from cadw.ts.forecaster_base import ForecasterBase, NaiveForecaster
 from cadw.ts.ets import ETSForecaster
 from cadw.ts.thf import TemporalHierarchy
 

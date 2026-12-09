@@ -2365,7 +2365,7 @@ Full list in `docs/ROADMAP.md` §verified baseline.
 probe `walked vs state_nbytes` (not AST) before `status: verified`.
 
 **Files touched (v0.9.168):**
-- `cadw/ts/models.py` — GBDTForecaster.state_nbytes fix
+- `cadw/ts/forecaster_base.py` — GBDTForecaster.state_nbytes fix
 - `docs/ml_tools/D_time_series.yaml` — GBDTForecaster bounded_by_domain
 - `docs/ml_tools/A_classification.yaml` — 4 GBDT cards bounded_by_domain
 - `docs/ml_tools/E_anomaly.yaml` — 1 GBDT card bounded_by_domain

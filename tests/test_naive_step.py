@@ -47,6 +47,7 @@ def test_naive_forecaster_full_contract(tmp_path):
 
     payload = json.loads(json.dumps(step.to_dict()))
     restored = NaiveForecaster.from_dict(payload)
+    assert isinstance(restored, NaiveForecaster)
     assert restored.state_bytes() == sb
     np.testing.assert_array_equal(preds_arr, restored.predict(6))
 

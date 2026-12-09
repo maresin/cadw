@@ -96,7 +96,7 @@ class ApproximationMixin:
       (R6: silent approximation = AP24 violation).
 
     Users:
-      - cadw.ts.models.ForecasterBase (all TS forecasters)
+      - cadw.ts.forecaster_base.ForecasterBase (all TS forecasters)
       - cadw.ts.thf.TemporalHierarchy
 
     See DEC-067/068, AI_CONSTITUTION §4.0 R6, AP24.

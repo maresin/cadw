@@ -65,14 +65,14 @@ def test_all_module_helpers_registered_or_exempt():
         "cadw/ts/pelt.py",
         "cadw/ts/binseg.py",
         "cadw/ml/coxph.py",
-        "cadw/ts/models.py",
+        "cadw/ts/forecaster_base.py",
         "cadw/ts/theta.py",
         "cadw/ts/otm.py",
         "cadw/ts/ets.py",
         "cadw/ts/auto_ets.py",
         "cadw/ts/auto_theta.py",
         "cadw/ts/ensemble.py",
-        "cadw/ts/transforms.py",
+        "cadw/ts/target_transforms.py",
         "cadw/ts/_decomposition.py",
     ]
 

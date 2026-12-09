@@ -159,8 +159,8 @@ primitives:
 
 
 - name: _iter_target_batches
-  cadw_function: cadw.ts.models._iter_target_batches
-  module: cadw.ts.models
+  cadw_function: cadw.ts.forecaster_base._iter_target_batches
+  module: cadw.ts.forecaster_base
   layer: batch
   status: verified
   bounded_state: true
@@ -186,8 +186,8 @@ primitives:
 # ====================================================================
 
 - name: _extract_series
-  cadw_function: cadw.ts.models._extract_series
-  module: cadw.ts.models
+  cadw_function: cadw.ts.forecaster_base._extract_series
+  module: cadw.ts.forecaster_base
   layer: leaf
   status: draft
   bounded_state: false
@@ -546,8 +546,8 @@ primitives:
 
 
 - name: _ar_fit
-  cadw_function: cadw.ts.models._ar_fit
-  module: cadw.ts.models
+  cadw_function: cadw.ts.forecaster_base._ar_fit
+  module: cadw.ts.forecaster_base
   layer: leaf
   status: draft
   bounded_state: false
@@ -562,8 +562,8 @@ primitives:
 
 
 - name: _arma_forecast
-  cadw_function: cadw.ts.models._arma_forecast
-  module: cadw.ts.models
+  cadw_function: cadw.ts.forecaster_base._arma_forecast
+  module: cadw.ts.forecaster_base
   layer: leaf
   status: draft
   bounded_state: false
@@ -578,8 +578,8 @@ primitives:
 
 
 - name: _arma_forecast_short
-  cadw_function: cadw.ts.models._arma_forecast_short
-  module: cadw.ts.models
+  cadw_function: cadw.ts.forecaster_base._arma_forecast_short
+  module: cadw.ts.forecaster_base
   layer: leaf
   status: draft
   bounded_state: false
@@ -617,8 +617,8 @@ primitives:
   consumers: ['LOF', 'KNNImputer (v0.9.198+ pilot)']
   notes: "v0.9.206: batch-layer (streams X_iter; per-batch sq_dists merged into O(n_q*k) top-k heap; state independent of n_x). Not leaf: X not materialized. check_state(n_q*k*8*2) + check_state(n_q*chunk*8) present."
 - name: _hannan_rissanen
-  cadw_function: cadw.ts.models._hannan_rissanen
-  module: cadw.ts.models
+  cadw_function: cadw.ts.forecaster_base._hannan_rissanen
+  module: cadw.ts.forecaster_base
   layer: leaf
   status: draft
   bounded_state: false
@@ -633,8 +633,8 @@ primitives:
 
 
 - name: _integrate_back
-  cadw_function: cadw.ts.models._integrate_back
-  module: cadw.ts.models
+  cadw_function: cadw.ts.forecaster_base._integrate_back
+  module: cadw.ts.forecaster_base
   layer: leaf
   status: draft
   bounded_state: false
@@ -651,8 +651,8 @@ primitives:
 
 
 - name: _difference
-  cadw_function: cadw.ts.models._difference
-  module: cadw.ts.models
+  cadw_function: cadw.ts.forecaster_base._difference
+  module: cadw.ts.forecaster_base
   layer: leaf
   status: draft
   bounded_state: false
@@ -667,8 +667,8 @@ primitives:
 
 
 - name: _seasonal_difference
-  cadw_function: cadw.ts.models._seasonal_difference
-  module: cadw.ts.models
+  cadw_function: cadw.ts.forecaster_base._seasonal_difference
+  module: cadw.ts.forecaster_base
   layer: leaf
   status: draft
   bounded_state: false
@@ -683,8 +683,8 @@ primitives:
 
 
 - name: _build_lag_matrix
-  cadw_function: cadw.ts.models._build_lag_matrix
-  module: cadw.ts.models
+  cadw_function: cadw.ts.forecaster_base._build_lag_matrix
+  module: cadw.ts.forecaster_base
   layer: leaf
   status: draft
   bounded_state: false
@@ -767,8 +767,8 @@ primitives:
     Bit-identical to theta._ses_fit for (lvl, sse). Streaming variant
     of _ses_fit_simple (leaf O(n)).
 - name: _collect_last_w
-  cadw_function: cadw.ts.models._collect_last_w
-  module: cadw.ts.models
+  cadw_function: cadw.ts.forecaster_base._collect_last_w
+  module: cadw.ts.forecaster_base
   layer: batch
   status: verified
   bounded_state: true
@@ -1234,5 +1234,5 @@ primitives:
     alloc: "batch.py -- Arrow schema field type check: 64"
   streaming_variant: null
   consumers: [DatetimeAccessor, TimeSeriesFeatures]
-  notes: "v0.9.250: unified from cadw.accessors._dt & cadw.ts.features into cadw.ops.batch."
+  notes: "v0.9.250: unified from cadw.accessors._dt & cadw.ts.ts_features into cadw.ops.batch."
   ooc_usage: "O(1) metadata type check before batch iteration."

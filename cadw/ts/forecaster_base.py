@@ -43,7 +43,7 @@ from typing import Optional
 import numpy as np
 import pyarrow as pa
 
-from .features import _BATCH, _check, make_features
+from .ts_features import _BATCH, _check, make_features
 
 
 def _extract_series(df, target_col, *, time_col=None, group_col=None,
@@ -350,7 +350,7 @@ class ForecasterBase(Model, ApproximationMixin):
                 from cadw.core.yaml_formula_model import estimate_card_state_bytes
                 return int(
                     estimate_card_state_bytes(
-                        self.cadw_function, dc, d_override=self._formula_extras()
+                        self.cadw_function, dc
                     )
                 )
             except Exception:
@@ -369,7 +369,7 @@ class ForecasterBase(Model, ApproximationMixin):
             if steps < 1:
                 raise ValueError(f"{type(self).__name__}.predict: steps must be >= 1; got {steps}")
             return self._predict(steps)
-        if hasattr(steps, "_dataset") or hasattr(steps, "_columns"):
+        if steps is not None and not isinstance(steps, bool) and (hasattr(steps, "_dataset") or hasattr(steps, "_columns")):
             from cadw.dataframe import CadwDataFrame
             from cadw.dataset import Dataset
             n_steps = int(horizon) if horizon is not None else int(steps.count())

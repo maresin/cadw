@@ -42,7 +42,7 @@ import numpy as np
 import pyarrow as pa
 
 from cadw.ml._logging import log_fit
-from cadw.ts.models import ForecasterBase
+from cadw.ts.forecaster_base import ForecasterBase
 
 
 def _extract_cols(batch, cols):
