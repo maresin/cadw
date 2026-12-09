@@ -324,10 +324,12 @@ class ForecasterBase(Model, ApproximationMixin):
             return {}
         state: dict = {"_fitted_": True}
         for k, v in self.__dict__.items():
-            if k in ("_fitted_", "_layer", "_inner", "_memory_guard", "approximation") or (not k.endswith("_") and k not in ("_ar", "_ma", "_sar", "_sma", "_fit_info")):
+            if k in ("_fitted_", "_layer", "_inner", "_memory_guard", "approximation") or (not k.endswith("_") and k not in ("_ar", "_ma", "_sar", "_sma", "_fit_info", "_n_lag_dy", "_det_const")):
                 continue
             if isinstance(v, np.ndarray):
                 state[k] = {"__ndarray__": v.tolist(), "dtype": str(v.dtype)}
+            elif isinstance(v, list) and v and all(isinstance(x, np.ndarray) for x in v):
+                state[k] = {"__ndarray_list__": [x.tolist() for x in v], "dtype": str(v[0].dtype)}
             elif isinstance(v, tuple):
                 state[k] = {"__tuple__": list(v)}
             elif isinstance(v, (np.floating, np.integer)):
@@ -342,6 +344,9 @@ class ForecasterBase(Model, ApproximationMixin):
         for k, v in state.items():
             if isinstance(v, dict) and "__ndarray__" in v:
                 setattr(self, k, np.asarray(v["__ndarray__"], dtype=v.get("dtype", "float64")))
+            elif isinstance(v, dict) and "__ndarray_list__" in v:
+                dt = v.get("dtype", "float64")
+                setattr(self, k, [np.asarray(x, dtype=dt) for x in v["__ndarray_list__"]])
             elif isinstance(v, dict) and "__tuple__" in v:
                 setattr(self, k, tuple(v["__tuple__"]))
             else:
@@ -379,10 +384,23 @@ class ForecasterBase(Model, ApproximationMixin):
             n_steps = int(horizon) if horizon is not None else int(steps.count())
             if n_steps < 1:
                 raise ValueError(f"{type(self).__name__}.predict: horizon must be >= 1; got {n_steps}")
-            preds = self._predict(n_steps)
+            preds = np.asarray(self._predict(n_steps), dtype=np.float64)
             import tempfile
-            schema = pa.schema([pa.field(self.output_col, pa.float64(), nullable=True)])
-            batch = pa.RecordBatch.from_arrays([pa.array(preds, type=pa.float64())], schema=schema)
+            if preds.ndim == 2:
+                k = preds.shape[1]
+                cols_attr = getattr(self, "columns", None)
+                if cols_attr and len(cols_attr) == k:
+                    col_names = [f"{self.output_col}_{c}" for c in cols_attr]
+                elif k == 1:
+                    col_names = [self.output_col]
+                else:
+                    col_names = [f"{self.output_col}_{j}" for j in range(k)]
+                schema = pa.schema([pa.field(cn, pa.float64(), nullable=True) for cn in col_names])
+                arrays = [pa.array(preds[:, j], type=pa.float64()) for j in range(k)]
+                batch = pa.RecordBatch.from_arrays(arrays, schema=schema)
+            else:
+                schema = pa.schema([pa.field(self.output_col, pa.float64(), nullable=True)])
+                batch = pa.RecordBatch.from_arrays([pa.array(preds, type=pa.float64())], schema=schema)
             ds = Dataset.from_batches(schema, [batch], tempfile.mkdtemp(prefix="cadw_fc_"))
             return CadwDataFrame(ds, memory_guard=getattr(steps, "_memory_guard", None))
         raise TypeError(

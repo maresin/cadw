@@ -81,11 +81,13 @@ def _build_prior(k, p, lambda1, lambda2, mu):
 
 
 class BVARModel(ForecasterBase):
+    cadw_function = "BVAR"
+
     """Fitted BVAR(p) with Minnesota prior, streaming-estimated."""
 
     def __init__(self, p=4, *, lambda1=0.2, lambda2=1.0, mu=100.0,
-                 columns: Optional[Sequence[str]] = None):
-        super().__init__()
+                 columns: Optional[Sequence[str]] = None, output_col: str = "forecast"):
+        super().__init__(output_col=output_col)
         if p < 1:
             raise ValueError("BVARModel: p must be >= 1")
         if lambda1 <= 0 or lambda2 <= 0 or mu <= 0:
@@ -101,9 +103,12 @@ class BVARModel(ForecasterBase):
         self.stable_ = None
         self.n_obs_ = None
 
-    def fit(self, df, target_col, *, time_col=None, group_col=None,
+    def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None,
             batch_size: "int | None" = None,
             memory_guard=None):
+        target_col = target_col if target_col is not None else (self.columns if self.columns is not None else target)
+        if target_col is None:
+            raise ValueError('BVARModel.fit: target_col (or target/columns) is required')
         cols = [target_col] if isinstance(target_col, str) else list(target_col)
         if not cols:
             raise ValueError("BVARModel: need at least one column")
@@ -234,3 +239,13 @@ class BVARModel(ForecasterBase):
         # Return empty array for compatibility; training log-loss is in
         # log_fit traces.
         return np.zeros(0, dtype=np.float64)
+
+
+def _register_bvar_model() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(BVARModel.__name__, BVARModel)
+    except Exception:
+        pass
+
+_register_bvar_model()

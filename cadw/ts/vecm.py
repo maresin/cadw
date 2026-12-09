@@ -52,11 +52,13 @@ def _short_run_stack(dY_block):
 
 
 class VECMModel(ForecasterBase):
+    cadw_function = "VECM"
+
     """Fitted VECM(p−1, r) via Johansen, streaming-estimated."""
 
     def __init__(self, *, k_ar_diff=1, coint_rank=1, det_order=0,
-                 columns: Optional[Sequence[str]] = None):
-        super().__init__()
+                 columns: Optional[Sequence[str]] = None, output_col: str = "forecast"):
+        super().__init__(output_col=output_col)
         if k_ar_diff < 1:
             raise ValueError("VECMModel: k_ar_diff must be >= 1")
         if coint_rank < 1:
@@ -73,9 +75,12 @@ class VECMModel(ForecasterBase):
         self.n_obs_ = None
         self.stable_ = None
 
-    def fit(self, df, target_col, *, time_col=None, group_col=None,
+    def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None,
             batch_size: "int | None" = None,
             memory_guard=None):
+        target_col = target_col if target_col is not None else (self.columns if self.columns is not None else target)
+        if target_col is None:
+            raise ValueError('VECMModel.fit: target_col (or target/columns) is required')
         cols = [target_col] if isinstance(target_col, str) else list(target_col)
         if not cols:
             raise ValueError("VECMModel: need at least one column")
@@ -289,3 +294,13 @@ class VECMModel(ForecasterBase):
 
     def _predict_in_sample(self):
         return np.zeros(0, dtype=np.float64)
+
+
+def _register_vecm_model() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(VECMModel.__name__, VECMModel)
+    except Exception:
+        pass
+
+_register_vecm_model()

@@ -14,6 +14,8 @@ RAM: O(n*k + k^2*p^2); the training panel is materialised once.
 """
 from __future__ import annotations
 
+from cadw.ts.forecaster_base import _bind_memory_guard
+
 from typing import Optional, Sequence
 
 import numpy as np
@@ -48,10 +50,12 @@ def _companion(A_list):
 
 
 class VARModel(ForecasterBase):
+    cadw_function = "VAR"
+
     """Fitted VAR(p) with intercept, OLS coefficients, stability check."""
 
-    def __init__(self, p=1, columns: Optional[Sequence[str]] = None):
-        super().__init__()
+    def __init__(self, p=1, columns: Optional[Sequence[str]] = None, *, output_col: str = "forecast"):
+        super().__init__(output_col=output_col)
         if p < 1:
             raise ValueError("VARModel: p must be >= 1")
         self.p = int(p)
@@ -63,7 +67,11 @@ class VARModel(ForecasterBase):
         self.stable_ = None
         self.fitted_ = None
 
-    def fit(self, df, target_col, *, time_col=None, group_col=None):
+    def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None, memory_guard=None):
+        target_col = target_col if target_col is not None else (self.columns if self.columns is not None else target)
+        if target_col is None:
+            raise ValueError('VARModel.fit: target_col (or target/columns) is required')
+        df = _bind_memory_guard(df, memory_guard)
         # target_col: str -> univariate case; list of names -> multivariate
         cols = [target_col] if isinstance(target_col, str) else list(target_col)
         if not cols:
@@ -138,3 +146,13 @@ class VARModel(ForecasterBase):
 
     def _predict_in_sample(self):
         return self.fitted_[:, 0].copy()
+
+
+def _register_var_model() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(VARModel.__name__, VARModel)
+    except Exception:
+        pass
+
+_register_var_model()
