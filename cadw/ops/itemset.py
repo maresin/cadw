@@ -18,6 +18,8 @@ See YAML R_association cards for usage patterns.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from typing import Callable, Hashable, Iterable, Iterator
 
 import numpy as np
@@ -29,7 +31,9 @@ _HEADER_BYTES = 256
 def _iter_transactions(transactions_factory):
     """Yield a fresh iterator of transactions."""
     if callable(transactions_factory):
-        return iter(transactions_factory())
+        tx = transactions_factory()
+        assert isinstance(tx, Iterable)
+        return iter(tx)
     return iter(transactions_factory)
 
 

@@ -22,7 +22,7 @@ import itertools
 import numpy as np
 
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Any, cast, Iterable, Sequence
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -86,7 +86,7 @@ def _combine_batches(
         if memory_guard is not None:
             memory_guard.check_batch(batch, name="combiner.input")
         table = pa.Table.from_batches([batch.select(select_cols)])
-        grouped = table.group_by(list(by_columns)).aggregate(base_specs)
+        grouped = table.group_by(list(by_columns)).aggregate(cast(Any, base_specs))
         # v0.9.9 (N3): group_by output + table = peak (checked).
         if memory_guard is not None:
             memory_guard.check_state(
@@ -150,7 +150,7 @@ def _merge_partials(
                 f"schema {table.schema.names}. Combiner output mismatch?"
             )
 
-    merged = table.group_by(list(by_columns)).aggregate(merge_specs)
+    merged = table.group_by(list(by_columns)).aggregate(cast(Any, merge_specs))
     # v0.9.9 (N3): group_by output + table = peak (checked).
     if memory_guard is not None:
         memory_guard.check_state(
@@ -159,8 +159,8 @@ def _merge_partials(
         )
 
     # Финальный output: by + {col}_{func} с правильным dtype.
-    fields: list[pa.Field] = []
-    arrays: list[pa.Array] = []
+    fields: list[Any] = []
+    arrays: list[Any] = []
     by_set = set(by_columns)
     for c in by_columns:
         fld = merged.schema.field(c)
@@ -204,7 +204,7 @@ def _merge_partials(
 
 def _empty_result_schema(by_columns, agg_columns, agg_funcs) -> pa.Schema:
     """Схема пустого результата агрегации (для пустых партиций)."""
-    fields = [pa.field(c, pa.string()) for c in by_columns]
+    fields: list[Any] = [pa.field(c, pa.string()) for c in by_columns]
     for col, f in zip(agg_columns, agg_funcs):
         out_type = pa.int64() if f == "count" else pa.float64()
         fields.append(pa.field(f"{col}_{f}", out_type))
@@ -353,7 +353,7 @@ def _local_groupby(
                     memory_guard=memory_guard,
                 )
             agg_specs = [(col, f) for col, f in zip(agg_columns, agg_funcs)]
-            return table.group_by(list(by_columns)).aggregate(agg_specs)
+            return table.group_by(list(by_columns)).aggregate(cast(Any, agg_specs))
         # fall through: file fits, dict overflow -> split
 
     # 3. Файл или dict не влезает -> рекурсивное партиционирование
@@ -461,7 +461,7 @@ def _estimate_k_sample(
         ]
         joined = str_cols[0]
         for c in str_cols[1:]:
-            joined = pc.binary_join_element_wise(joined, c, "\x01")
+            joined = pc.binary_join_element_wise(joined, c, pa.array(["\x01"] * len(joined), type=pa.string()))
         for v in joined.to_pylist():
             if v is not None:
                 seen2.add(v)
@@ -556,7 +556,7 @@ def _compute_heavy_mask(batch: pa.RecordBatch, by_columns, heavy_keys: set) -> p
             k_mask = pc.and_(k_mask, pc.equal(batch.column(col), pa.scalar(v)))
         mask = pc.or_(mask, k_mask)
     # v0.9.12-fix2 (§13.4/218): Kleene null → False, not dropped.
-    return pc.fill_null(mask, pa.scalar(False))
+    return cast(pa.Array, pc.fill_null(mask, pa.scalar(False)))
 
 
 def _accumulate_heavy(accum: dict, batch: pa.RecordBatch, by_columns, agg_columns, agg_funcs) -> None:
@@ -577,7 +577,7 @@ def _accumulate_heavy(accum: dict, batch: pa.RecordBatch, by_columns, agg_column
 
     select_cols = list(dict.fromkeys(list(by_columns) + list(agg_columns)))
     table = pa.Table.from_batches([batch.select(select_cols)])
-    grouped = table.group_by(list(by_columns)).aggregate(needed)
+    grouped = table.group_by(list(by_columns)).aggregate(cast(Any, needed))
 
     for row in grouped.to_pylist():
         key = tuple(row[c] for c in by_columns)
@@ -773,7 +773,7 @@ def groupby_aggregate(
     combiner: bool = False,
     log: bool = True,
     output: str = "auto",
-) -> "pa.Table | AutoResult":
+) -> Any:
     """
     Out-of-core groupby: HashShuffle + LocalGroupBy + Concat.
 
@@ -1000,7 +1000,7 @@ def groupby_aggregate(
                 )
 
         if not partial_tables:
-            fields = [pa.field(c, pa.string()) for c in by_columns]
+            fields: list[Any] = [pa.field(c, pa.string()) for c in by_columns]
             for col, f in zip(agg_columns, agg_funcs):
                 out_type = pa.int64() if f == "count" else pa.float64()
                 fields.append(pa.field(f"{col}_{f}", out_type))

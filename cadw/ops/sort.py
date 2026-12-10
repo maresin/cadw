@@ -17,7 +17,7 @@ from __future__ import annotations
 import gc
 import heapq
 from pathlib import Path
-from typing import Iterable, Iterator, Sequence
+from typing import Any, cast, Iterable, Iterator, Sequence
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -71,6 +71,7 @@ class _Key:
             return self.null_rank < other.null_rank
         if not self.has_val:          # оба null
             return False
+        assert self.val is not None and other.val is not None
         if self.desc:
             return self.val > other.val
         return self.val < other.val
@@ -112,7 +113,7 @@ def _write_run(
         (col, "ascending" if asc else "descending", null_placement)
         for col, asc in zip(key_columns, ascending)
     ]
-    order = pc.sort_indices(table, sort_keys=sort_keys)
+    order = pc.sort_indices(table, sort_keys=cast(Any, sort_keys))
 
     path = spill_dir / f"run_{run_idx:05d}.arrow"
     writer = ArrowIPCBatchWriter(str(path), table.schema)
@@ -514,7 +515,7 @@ def _merge_keys(
             merged = tagged[0] if len(tagged) == 1 else pa.concat_tables(tagged)
 
             # Sort all buffered rows, take top rbs
-            order = pc.sort_indices(merged, sort_keys=sort_keys)
+            order = pc.sort_indices(merged, sort_keys=cast(Any, sort_keys))
             sorted_merged = merged.take(order)
             take_n = min(rbs, sorted_merged.num_rows)
             top = sorted_merged.slice(0, take_n)
@@ -532,7 +533,7 @@ def _merge_keys(
             # v0.9.23c-fix1: prior np.unique failed because numpy
             # is not imported at module level in sort.py (numpy
             # imported lazily inside _NumpyBackedBuilder only).
-            vc = pc.value_counts(top.column("__run_idx"))
+            vc: Any = pc.value_counts(top.column("__run_idx"))
             consumed = {
                 int(v): int(c)
                 for v, c in zip(

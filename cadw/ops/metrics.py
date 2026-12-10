@@ -126,6 +126,7 @@ class MetricsOp(ReduceOp):
         # multiclass proba (y_true = class index 0..K-1) — contradictory
         # y_true semantics. Mutually exclusive.
         if self._needs_regression and self._needs_multiclass_proba:
+            assert self.y_proba_cols is not None
             raise ValueError(
                 f"MetricsOp: regression ({sorted(ms & REGRESSION_METRICS)}) "
                 f"uses y_true as continuous target; multiclass y_proba "
@@ -241,6 +242,7 @@ class MetricsOp(ReduceOp):
         if self._needs_classification:
             return 8.0
         if self._needs_proba and self._needs_multiclass_proba:
+            assert self.y_proba_cols is not None
             return 8.0
         return 1.0
 
@@ -265,6 +267,7 @@ class MetricsOp(ReduceOp):
         # not by column presence. metrics=['accuracy'], y_pred='yp' with
         # string y_true would otherwise hit _to_f64('cat') → ValueError.
         if self._needs_regression:
+            assert self.y_pred_col is not None
             y = _to_f64(batch.column(self.y_true_col))
             yp = _to_f64(batch.column(self.y_pred_col))
             mask = ~np.isnan(y) & ~np.isnan(yp)
@@ -283,6 +286,7 @@ class MetricsOp(ReduceOp):
             # Multiclass: y_true encodes class index (via classes);
             # sum -log(p[y_idx]).
             yt_list = batch.column(self.y_true_col).to_pylist()
+            assert self.y_proba_cols is not None
             proba_lists = [batch.column(c).to_pylist()
                            for c in self.y_proba_cols]
             missing_yt: list = []
@@ -309,6 +313,7 @@ class MetricsOp(ReduceOp):
                 )
         # Log loss (binary; y must be {0,1}, p in [0,1])
         elif self._needs_proba:
+            assert self.y_proba_cols is not None
             y = _to_f64(batch.column(self.y_true_col))
             p = _to_f64(batch.column(self.y_proba_cols[0]))
             mask = ~np.isnan(y) & ~np.isnan(p)
@@ -337,9 +342,10 @@ class MetricsOp(ReduceOp):
 
         # Classification (v0.9.2b): TP/FP/FN per class
         if self._needs_classification:
+            assert self.y_pred_col is not None
             yt_list = batch.column(self.y_true_col).to_pylist()
             yp_list = batch.column(self.y_pred_col).to_pylist()
-            missing_yt: list = []
+            missing_yt_cls: list = []
             missing_yp: list = []
             yt_idx = np.full(len(yt_list), -1, dtype=np.int64)
             yp_idx = np.full(len(yp_list), -1, dtype=np.int64)
@@ -348,8 +354,8 @@ class MetricsOp(ReduceOp):
                     continue
                 idx = self._cls_to_idx.get(v, -1)
                 if idx < 0:
-                    if len(missing_yt) < 5:
-                        missing_yt.append(v)
+                    if len(missing_yt_cls) < 5:
+                        missing_yt_cls.append(v)
                 else:
                     yt_idx[i] = idx
             for i, v in enumerate(yp_list):
@@ -361,10 +367,10 @@ class MetricsOp(ReduceOp):
                         missing_yp.append(v)
                 else:
                     yp_idx[i] = idx
-            if missing_yt:
+            if missing_yt_cls:
                 raise ValueError(
                     f"MetricsOp: y_true has labels not in classes "
-                    f"{self._classes}: {missing_yt} (first 5)."
+                    f"{self._classes}: {missing_yt_cls} (first 5)."
                 )
             if missing_yp:
                 raise ValueError(

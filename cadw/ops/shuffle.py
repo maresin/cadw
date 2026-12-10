@@ -13,7 +13,7 @@ HashShuffle: разложить поток строк по P партициям 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Iterable, Iterator, Sequence
+from typing import Any, Iterable, Iterator, Sequence
 
 import numpy as np
 import pyarrow as pa
@@ -98,7 +98,8 @@ def _vectorized_hash_numeric(arr: pa.Array) -> np.ndarray:
             )
         if int_arr.null_count > 0:
             null_mask = pc.is_null(int_arr).to_numpy(zero_copy_only=False)
-            int_arr = pc.fill_null(int_arr, 0)
+            int_arr_filled: Any = pc.fill_null(int_arr, pa.scalar(0, type=int_arr.type))
+            int_arr = int_arr_filled
         else:
             null_mask = None
         np_arr = int_arr.to_numpy(zero_copy_only=False)
@@ -151,7 +152,7 @@ def _string_hash_column(arr: pa.Array) -> np.ndarray:
     try:
         enc = arr.dictionary_encode()
         uniques = enc.dictionary
-    except (pa.lib.ArrowNotImplementedError, pa.lib.ArrowInvalid,
+    except (pa.ArrowNotImplementedError, pa.ArrowInvalid,
             AttributeError):
         uniques = None
 

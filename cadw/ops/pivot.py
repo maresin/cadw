@@ -11,7 +11,7 @@ R6 reference: 200k rows / 300x300 dense, previous pandas path
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Any, Iterable, Sequence
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -111,7 +111,8 @@ def pivot_to_disk(
         log=False,
         output="auto",
     )
-    if long_result.count() == 0:
+    lr_any: Any = long_result
+    if lr_any.count() == 0:
         raise ValueError(
             "pivot_to_disk: no rows after filtering null columns; "
             "cannot pivot empty data"
@@ -120,7 +121,7 @@ def pivot_to_disk(
     # Find first non-empty batch as sample (AutoResult iterable is
     # re-entrant; each iter() opens fresh reader for OnDiskResult).
     sample = None
-    for b in long_result._iter_filtered_batches():
+    for b in lr_any._iter_filtered_batches():
         if b.num_rows > 0:
             sample = b
             break
@@ -137,7 +138,7 @@ def pivot_to_disk(
     )
 
     sorted_path = external_sort(
-        iter(long_result._iter_filtered_batches()),
+        iter(lr_any._iter_filtered_batches()),
         key_columns=index_cols + [columns_col],
         value_columns=index_cols + [columns_col, value_col_name],
         memory_guard=memory_guard,

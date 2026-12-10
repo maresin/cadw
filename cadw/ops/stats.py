@@ -21,6 +21,8 @@ History:
 """
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pyarrow as pa
 
@@ -234,8 +236,10 @@ def ks_2samp(a, b):
     b = np.asarray(b, dtype=np.float64)
     if a.size == 0 or b.size == 0:
         raise ValueError("ks_2samp: both samples must be non-empty")
-    res = _ks(a, b, method="asymp")
-    return float(res.statistic), float(res.pvalue)
+    stat_a: Any
+    pval_a: Any
+    stat_a, pval_a = _ks(a, b, method="asymp")
+    return float(stat_a), float(pval_a)
 
 
 # Alias for YAML card refs (cards use 'ks_2sample'; function is 'ks_2samp').
@@ -291,8 +295,10 @@ def chi2_categorical(a, b):
     table = table[:, keep]
     if table.shape[1] < 2:
         return 0.0, 1.0
-    stat, p, _, _ = chi2_contingency(table, correction=False)
-    return float(stat), float(p)
+    stat_c: Any
+    p_c: Any
+    stat_c, p_c, _, _ = chi2_contingency(table, correction=False)
+    return float(stat_c), float(p_c)
 
 
 def log_gauss_diag(X: np.ndarray, mu: np.ndarray, var: np.ndarray) -> np.ndarray:

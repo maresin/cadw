@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Any, Iterable, Sequence
 
 import pyarrow as pa
 
@@ -209,7 +209,9 @@ def quantile(
             results.append(float("nan"))
             continue
         try:
-            results.append(float(v_lo) + frac * (float(v_hi) - float(v_lo)))
+            v_lo_a: Any = v_lo
+            v_hi_a: Any = v_hi
+            results.append(float(v_lo_a) + frac * (float(v_hi_a) - float(v_lo_a)))
         except (TypeError, ValueError):
             # non-numeric (strings) — только lower/higher, но в v0.3.3 только linear.
             raise TypeError(

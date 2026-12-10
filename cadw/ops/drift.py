@@ -17,6 +17,10 @@ stream the two columns into bounded arrays first).
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any
+if TYPE_CHECKING:
+    from cadw.core.models import CostEstimate
+
 from typing import Any, Iterator, Optional
 
 import numpy as np
@@ -42,8 +46,10 @@ def welch_t(a, b):
     a = np.asarray(a, dtype=np.float64); b = np.asarray(b, dtype=np.float64)
     if a.size < 2 or b.size < 2:
         raise ValueError("welch_t: both samples need >= 2 observations")
-    res = ttest_ind(a, b, equal_var=False)
-    return float(res.statistic), float(res.pvalue), float(a.mean() - b.mean())
+    stat_a: Any
+    pval_a: Any
+    stat_a, pval_a = ttest_ind(a, b, equal_var=False)
+    return float(stat_a), float(pval_a), float(a.mean() - b.mean())
 
 
 def mann_whitney(a, b):
@@ -52,8 +58,10 @@ def mann_whitney(a, b):
     a = np.asarray(a, dtype=np.float64); b = np.asarray(b, dtype=np.float64)
     if a.size < 2 or b.size < 2:
         raise ValueError("mann_whitney: both samples need >= 2 observations")
-    res = mannwhitneyu(a, b, alternative="two-sided")
-    return float(res.statistic), float(res.pvalue)
+    stat_a: Any
+    pval_a: Any
+    stat_a, pval_a = mannwhitneyu(a, b, alternative="two-sided")
+    return float(stat_a), float(pval_a)
 
 
 def cuped(y, x, t):
@@ -522,9 +530,11 @@ def fit_ab_test(df, outcome_col, treatment_col, *, covariate_col=None,
 
     it = df._iter_filtered_batches(batch_size=batch_size)
     if method == "t":
+        assert op is not None
         agg = _reduce(it, op, mg, log=False)
         result = _welch_from_aggregates(agg)
     elif method == "cuped":
+        assert op is not None
         agg = _reduce(it, op, mg, log=False)
         result = _cuped_from_aggregates(agg)
     else:  # mw

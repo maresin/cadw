@@ -19,7 +19,7 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
-from typing import Iterable, Iterator, Sequence
+from typing import Any, cast, Iterable, Iterator, Sequence
 
 import pyarrow as pa
 import pyarrow.ipc as ipc
@@ -168,7 +168,7 @@ class Dataset:
 
         tmp.rename(target)
         self._column_paths[name] = target
-        self._schema = pa.schema([(self._schema.names[i], self._schema.types[i]) for i in range(len(self._schema))] + [(field.name, field.type)])
+        self._schema = pa.schema([(self._schema.names[i], self._schema.types[i]) for i in range(len(self._schema))] + [cast(Any, field)])
         self._save_meta()
 
     # ---------------- read ----------------

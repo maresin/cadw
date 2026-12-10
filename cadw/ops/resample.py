@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Any, cast, Iterable, Sequence
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -75,10 +75,11 @@ def _to_unix_seconds(arr: pa.Array) -> pa.Array:
     """
     t = arr.type
     if pa.types.is_timestamp(t):
-        factor = _TS_UNIT_FACTOR[t.unit]
+        t_ts: Any = t
+        factor = _TS_UNIT_FACTOR[t_ts.unit]
         int_arr = pc.cast(arr, pa.int64())
         return pc.cast(
-            pc.floor(pc.divide(int_arr, pa.scalar(factor, type=pa.int64()))),
+            cast(Any, pc).floor(pc.divide(int_arr, pa.scalar(factor, type=pa.int64()))),
             pa.int64(),
         )
     if pa.types.is_date32(t):
@@ -90,7 +91,7 @@ def _to_unix_seconds(arr: pa.Array) -> pa.Array:
         # date64 = int64 ms since epoch; cast to int64 supported.
         int64_ms = pc.cast(arr, pa.int64())
         return pc.cast(
-            pc.floor(pc.divide(int64_ms, pa.scalar(1000, type=pa.int64()))),
+            cast(Any, pc).floor(pc.divide(int64_ms, pa.scalar(1000, type=pa.int64()))),
             pa.int64(),
         )
     if pa.types.is_uint64(t):
@@ -162,17 +163,18 @@ def _bucket_to_arrow(
     """
     int_arr = pa.array(bucket_seconds, type=pa.int64())
     if pa.types.is_timestamp(on_type):
-        factor = _TS_UNIT_FACTOR[on_type.unit]
+        on_ts: Any = on_type
+        factor = _TS_UNIT_FACTOR[on_ts.unit]
         scaled = pc.multiply(int_arr, pa.scalar(factor, type=pa.int64()))
         return pc.cast(scaled, on_type)
     if pa.types.is_date32(on_type):
-        days = pc.floor(pc.divide(int_arr, pa.scalar(86400, type=pa.int64())))
+        days = cast(Any, pc).floor(pc.divide(int_arr, pa.scalar(86400, type=pa.int64())))
         int32_days = pc.cast(days, pa.int32())
         return pc.cast(int32_days, pa.date32())
     if pa.types.is_date64(on_type):
         ms = pc.multiply(int_arr, pa.scalar(1000, type=pa.int64()))
         return pc.cast(ms, pa.date64())
-    return pc.cast(int_arr, on_type)
+    return pc.cast(int_arr, cast(Any, on_type))
 
 
 def resample_to_disk(

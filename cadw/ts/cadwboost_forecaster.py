@@ -161,7 +161,7 @@ class CADWBoostForecaster(ForecasterBase):
             for j, lag in enumerate(self.lags):
                 X_last[0, j] = self.series_[-lag]
             m = self.models_[h - 1]
-            return np.array([m.predict(X_last)[0]], dtype=np.float64)
+            return np.array([np.asarray(m.predict(X_last))[0]], dtype=np.float64)
 
         assert self.model_ is not None
         series = list(self.series_)
@@ -170,7 +170,7 @@ class CADWBoostForecaster(ForecasterBase):
             X = np.empty((1, len(self.lags)))
             for j, lag in enumerate(self.lags):
                 X[0, j] = series[-lag]
-            p = float(self.model_.predict(X)[0])
+            p = float(np.asarray(self.model_.predict(X))[0])
             preds.append(p)
             series.append(p)
         return np.array(preds, dtype=np.float64)

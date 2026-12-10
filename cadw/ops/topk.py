@@ -20,7 +20,7 @@ Semantics:
 """
 from __future__ import annotations
 
-from typing import Iterable
+from typing import Any, cast, Iterable
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -56,13 +56,13 @@ def _per_batch_topk(
     if hasattr(pc, "select_k_unstable"):
         try:
             idx = pc.select_k_unstable(
-                table, k=k, sort_keys=sort_keys_select,
+                cast(Any, table), k=k, sort_keys=cast(Any, sort_keys_select),
             )
             return table.take(idx)
         except Exception:
             # Fall through to full sort — see module docstring.
             pass
-    full_idx = pc.sort_indices(table, sort_keys=sort_keys_full)
+    full_idx = pc.sort_indices(table, sort_keys=cast(Any, sort_keys_full))
     return table.take(full_idx.slice(0, k))
 
 
@@ -74,7 +74,7 @@ def topk_to_disk(
     kind: str,
     memory_guard: MemoryGuard,
     output: str = "auto",
-) -> "pa.Table | AutoResult":
+) -> Any:
     """Streaming top-n. Returns pa.Table (original schema).
 
     Args:

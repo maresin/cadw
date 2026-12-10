@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from itertools import chain
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable
 
 import pyarrow as pa
 import pyarrow.ipc as ipc
@@ -147,7 +147,7 @@ def _local_dedup(
     )
     _dedup_peak_mult = 12 if _has_string_subset else 2.5
     memory_guard.check_state(
-        _dedup_peak_mult * table.nbytes,
+        int(_dedup_peak_mult * table.nbytes),
         name=f"dedup.arrow_native({partition_path.name})",
     )
 
@@ -155,10 +155,10 @@ def _local_dedup(
     encoded_cols = {
         c: pc.dictionary_encode(table.column(c)) for c in subset_cols
     }
-    working = pa.table({
-        **{c: encoded_cols[c] for c in subset_cols},
-        "row_id": table.column("row_id"),
-    })
+    working = pa.Table.from_arrays(
+        [encoded_cols[c] for c in subset_cols] + [table.column("row_id")],
+        names=[*subset_cols, "row_id"],
+    )
 
     if keep in ("first", "last"):
         agg_fn = "min" if keep == "first" else "max"
@@ -168,7 +168,7 @@ def _local_dedup(
         agg = working.group_by(subset_cols).aggregate([
             ("row_id", "count"), ("row_id", "min"),
         ])
-        single = agg.filter(pc.equal(agg.column("row_id_count"), 1))
+        single = agg.filter(pc.equal(agg.column("row_id_count"), pa.scalar(1, type=pa.int64())))
         keep_rids = single.column("row_id_min")
     else:
         raise ValueError(f"dedup: unsupported keep={keep!r}")
@@ -189,7 +189,7 @@ def drop_duplicates(
     num_partitions: int | None = None,
     log: bool = True,
     output: str = "auto",
-) -> "pa.Table | AutoResult":
+) -> Any:
     """Out-of-core drop_duplicates.
 
     - subset: list of columns (non-empty). Dedup key.

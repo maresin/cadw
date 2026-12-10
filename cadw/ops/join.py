@@ -28,7 +28,7 @@ from __future__ import annotations
 
 from itertools import chain
 from pathlib import Path
-from typing import Iterable, Optional
+from typing import Any, cast, Iterable, Optional
 
 import numpy as np
 import pyarrow as pa
@@ -210,12 +210,14 @@ def _exact_actual_matches_arrow(
         # bc: struct<values, counts>
         # Convert to dict for lookup? No — use pc.join on structs
         # Simpler: cast to table
+        bc_any: Any = bc
+        pc_any: Any = pc_
         bc_table = pa.Table.from_arrays(
-            [bc.field("values"), bc.field("counts")],
+            [bc_any.field("values"), bc_any.field("counts")],
             names=["k", "bc"],
         )
         pc_table = pa.Table.from_arrays(
-            [pc_.field("values"), pc_.field("counts")],
+            [pc_any.field("values"), pc_any.field("counts")],
             names=["k", "pc"],
         )
         # Inner join counts
@@ -246,8 +248,8 @@ def _combine_join_keys(tbl: pa.Table, on: list[str]) -> pa.Array:
     ]
     joined = str_cols[0]
     for c in str_cols[1:]:
-        joined = _pc.binary_join_element_wise(joined, c, "\x01")
-    return joined
+        joined = _pc.binary_join_element_wise(joined, c, pa.array(["\x01"] * len(joined), type=pa.string()))
+    return cast(pa.Array, joined)
 
 
 def _estimate_multi_key_matches(
@@ -278,11 +280,13 @@ def _estimate_multi_key_matches(
             bc = _pc.value_counts(bj)
         pj = _combine(probe_table)
         pcv = _pc.value_counts(pj)
+        bc_a: Any = bc
+        pcv_a: Any = pcv
         bc_t = pa.Table.from_arrays(
-            [bc.field("values"), bc.field("counts")], names=["k", "bc"],
+            [bc_a.field("values"), bc_a.field("counts")], names=["k", "bc"],
         )
         pc_t = pa.Table.from_arrays(
-            [pcv.field("values"), pcv.field("counts")], names=["k", "pc"],
+            [pcv_a.field("values"), pcv_a.field("counts")], names=["k", "pc"],
         )
         joined = bc_t.join(pc_t, keys="k", join_type="inner")
         if joined.num_rows == 0:
@@ -704,6 +708,7 @@ def _join_setup(
                     list(on), suffixes, memory_guard,
                 )
                 continue
+            assert rp is not None
             yield from _process_partition_pair(
                 lp, rp, left_schema, right_schema, on, suffixes,
                 memory_guard, spill_dir, how=how,
@@ -889,7 +894,7 @@ def _process_partition_pair_anti(
         # never matches). fill_null(False) -> null -> unmatched -> emit.
         m = _pc.fill_null(m, pa.scalar(False, type=pa.bool_()))
         unmatched = _pc.invert(m)
-        filtered = probe_batch.filter(unmatched)
+        filtered = probe_batch.filter(cast(Any, unmatched))
         if filtered.num_rows > 0:
             yield filtered
 
@@ -1080,8 +1085,10 @@ def outer_join_streaming(
         overlap = {c for c in left_schema.names if c not in on_set} & set(
             right_rest
         )
+        assert right_b is not None
         try:
             for b in right_b:
+                assert b is not None
                 n = b.num_rows
                 arrays = []
                 for c in on:

@@ -304,6 +304,7 @@ def _iter_groups(path: Path) -> Iterator[tuple[int, int]]:
         firsts = b.column("first_rank").to_pylist()
         counts = b.column("group_count").to_pylist()
         for f, c in zip(firsts, counts):
+            assert f is not None and c is not None
             yield (int(f), int(c))
 
 

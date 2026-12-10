@@ -210,7 +210,7 @@ def describe_columns(
     if not columns:
         return {}
     op = DescribeOp(columns, reservoir_size=reservoir_size)
-    return reduce(batch_iter, op, memory_guard, log=False)
+    return reduce(iter(batch_iter), op, memory_guard, log=False)
 
 
 __all__ = ["DescribeOp", "describe_columns"]

@@ -85,10 +85,12 @@ def _iter_group_counts(df, cols, mg):
         s = b.column(sens)
         if s.null_count:
             raise ValueError(f"fairness: sensitive column {sens!r} has nulls")
-        tp = pc.and_(pc.equal(yt, 1), pc.equal(yp, 1)).cast(pa.int64())
-        fp = pc.and_(pc.equal(yt, 0), pc.equal(yp, 1)).cast(pa.int64())
-        fn = pc.and_(pc.equal(yt, 1), pc.equal(yp, 0)).cast(pa.int64())
-        tn = pc.and_(pc.equal(yt, 0), pc.equal(yp, 0)).cast(pa.int64())
+        s1 = pa.scalar(1, type=pa.int64())
+        s0 = pa.scalar(0, type=pa.int64())
+        tp = pc.and_(pc.equal(yt, s1), pc.equal(yp, s1)).cast(pa.int64())
+        fp = pc.and_(pc.equal(yt, s0), pc.equal(yp, s1)).cast(pa.int64())
+        fn = pc.and_(pc.equal(yt, s1), pc.equal(yp, s0)).cast(pa.int64())
+        tn = pc.and_(pc.equal(yt, s0), pc.equal(yp, s0)).cast(pa.int64())
         tbl = pa.table({"g": s, "tp": tp, "fp": fp, "fn": fn, "tn": tn})
         agg = tbl.group_by("g").aggregate([
             ("tn", "sum"), ("fp", "sum"), ("fn", "sum"), ("tp", "sum"),

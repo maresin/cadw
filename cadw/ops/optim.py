@@ -16,6 +16,8 @@ pattern 4: streaming SGD).
 """
 from __future__ import annotations
 
+from typing import Sequence
+
 from typing import Optional
 
 import numpy as np
