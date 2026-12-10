@@ -22,6 +22,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from cadw.dataframe import CadwDataFrame
 from cadw.dataset import Dataset
 
 _BATCH = 10_000
@@ -492,7 +493,7 @@ def holiday_features(df, ts_col) -> "CadwDataFrame":
                     is_month_end = pc.fill_null(
                         pc.equal(pc.cast(pc.month(arr), pa.int64()),
                                  pa.scalar(-1, type=pa.int64())),
-                        False,
+                        pa.scalar(False),
                     )
             else:
                 nd = pc.cast(pc.day(pc.add(arr, pa.scalar(1, type=pa.int32()))),

@@ -3,12 +3,18 @@ from __future__ import annotations
 
 import numpy as np
 
+from cadw.steps.base import Model
+
 from .binning import apply_binning, compute_binning
 from .boosting import boost_dart, boost_standard
 from .losses import make_loss
 
 
-class CADWBoost:
+class CADWBoost(Model):
+    _layer = "batch"
+    is_barrier = True
+    cadw_function = "CADWBoost"
+
     def __init__(
         self,
         n_estimators: int = 100,
@@ -36,6 +42,7 @@ class CADWBoost:
         efb: bool = False,
         efb_max_conflicts: int = 0,
         random_state: int = 0,
+        *, output_col: str = "prediction",
     ):
         self.n_estimators = n_estimators
         self.learning_rate = learning_rate
@@ -62,6 +69,8 @@ class CADWBoost:
         self.efb = efb
         self.efb_max_conflicts = efb_max_conflicts
         self.random_state = random_state
+        self.output_col = output_col
+        self._fitted_ = False
 
         # Fitted
         self.trees_ = []
@@ -92,7 +101,15 @@ class CADWBoost:
             lk["power"] = 1.5
         return make_loss(self.loss, **lk)
 
-    def fit(self, X, y, feature_names=None):
+    def fit(self, X, y=None, feature_names=None, *, target=None, memory_guard=None):
+        if hasattr(X, '_dataset') or hasattr(X, '_columns'):
+            y_col = y if isinstance(y, str) else target
+            if y_col is None:
+                raise ValueError('CADWBoost.fit: target column is required for CadwDataFrame')
+            x_cols = list(feature_names) if feature_names is not None else [c for c in X.columns if c != y_col]
+            res = self.fit_df(X, x_cols, y_col, memory_guard=memory_guard)
+            self._fitted_ = True
+            return res
         X = np.asarray(X, dtype=np.float64)
         y = np.asarray(y, dtype=np.float64)
         n, d = X.shape
@@ -136,9 +153,13 @@ class CADWBoost:
         self.tree_weights_ = np.array(weights)
         self._compute_importance()
         self.fitted_ = True
+        self._fitted_ = True
         return self
 
     def predict(self, X):
+        if hasattr(X, '_dataset') or hasattr(X, '_columns'):
+            x_cols = list(self.feature_names_) if self.feature_names_ else [c for c in X.columns if c != self.output_col]
+            return self.predict_df(X, x_cols, output='df')
         if not self.fitted_:
             raise RuntimeError("CADWBoost not fitted")
         return self.loss_.predict_from_raw(self._raw_predict(X))
@@ -256,3 +277,33 @@ class CADWBoost:
         from .shap import summarize_contributions
         contrib = self.contributions(X)
         return summarize_contributions(contrib, self.feature_names_)
+
+    def state_bytes(self) -> int:
+        if not getattr(self, "fitted_", False):
+            return 0
+        return int(self.state_nbytes())
+
+    def _get_state(self) -> dict:
+        if not getattr(self, "fitted_", False):
+            return {}
+        from .serialize import model_to_dict
+        return model_to_dict(self)
+
+    def _set_state(self, state: dict) -> None:
+        if not state:
+            return
+        from .serialize import dict_to_model
+        restored = dict_to_model(state, type(self))
+        self.__dict__.update(restored.__dict__)
+        self._fitted_ = bool(self.fitted_)
+
+
+def _register_cadwboost() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(CADWBoost.__name__, CADWBoost)
+    except Exception:
+        pass
+
+
+_register_cadwboost()

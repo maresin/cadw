@@ -25,6 +25,7 @@ EXEMPT = frozenset({
     "_register_var_model", "_register_bvar_model", "_register_vecm_model",
     "_register_ensemble_forecaster", "_register_meta_forecasters",
     "_register_temporal_hierarchy",
+    "_register_cadwboost", "_register_cadwboost_forecaster",
     # O(1) utility
     "_check_df", "_check", "_resolve_w_eff",
     # O(steps) / O(k) numeric

@@ -227,7 +227,6 @@ def _register_simple_imputer():
     try:
         from cadw.pipeline import _STEP_REGISTRY
         _STEP_REGISTRY["SimpleImputer"] = SimpleImputer
-        SimpleImputer.__serialization_name__ = "SimpleImputer"
     except Exception:
         pass
 

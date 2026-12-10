@@ -16,6 +16,7 @@ from .auto_ets import AutoETSForecaster
 from .auto_theta import AutoThetaForecaster
 from .backtest import backtest_forecaster
 from .bvar import BVARModel
+from .cadwboost_forecaster import CADWBoostForecaster
 from .ensemble import EnsembleForecaster
 from .ets import ETSForecaster
 from .forecaster_base import ForecasterBase, get_forecaster
@@ -37,7 +38,7 @@ from .thf import TemporalHierarchy
 from .var import VARModel
 from .vecm import VECMModel
 
-__all__ = sorted([
+__all__ = [
     # features (re-exported from cadw.prep.ts_features)
     "calendar_features",
     "cyclical_features",
@@ -58,6 +59,7 @@ __all__ = sorted([
     "AutoForecastPipeline",
     "AutoThetaForecaster",
     "BVARModel",
+    "CADWBoostForecaster",
     "ETSForecaster",
     "EnsembleForecaster",
     "GBDTForecaster",
@@ -77,4 +79,4 @@ __all__ = sorted([
     "STLTransformer",
     # backtesting
     "backtest_forecaster",
-])
+]

@@ -38,7 +38,10 @@ from __future__ import annotations
 from cadw.core.approximation import ApproximationMixin
 from cadw.steps.base import Model
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional, overload
+
+if TYPE_CHECKING:
+    from cadw.dataframe import CadwDataFrame
 
 import numpy as np
 import pyarrow as pa
@@ -420,6 +423,12 @@ class ForecasterBase(Model, ApproximationMixin):
     def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None, memory_guard=None, **kwargs):
         raise NotImplementedError
 
+    @overload
+    def predict(self, steps: int, *, horizon: None = None) -> np.ndarray: ...
+    @overload
+    def predict(self, steps: CadwDataFrame, *, horizon: int | None = None) -> CadwDataFrame: ...
+    @overload
+    def predict(self, steps: None = None, *, horizon: int) -> np.ndarray: ...
     def predict(self, steps=None, *, horizon=None):
         if not self._fitted_:
             raise RuntimeError(f"{type(self).__name__}.predict called before fit")
