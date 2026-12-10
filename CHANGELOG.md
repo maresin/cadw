@@ -1,4 +1,28 @@
-## [Unreleased]
+## [Unreleased] — 2026-12-11 (package refactor, Model(Step) migration, and full static typing)
+
+### Changed
+- **Package layout & family imports (`cadw/_family_imports.py`, `docs/ml_tools/*.yaml`):**
+  - Completed migration of preprocessing scalers (`cadw.prep.scalers`), permutation importance (`cadw.prep.importance`), and time-series feature extractors (`cadw.prep.ts_features`) into `cadw.prep`.
+  - Moved forecast evaluation metrics into `cadw.ops.metrics` and kept `cadw.ops.fairness` / `cadw.ops.drift` stateless.
+  - Split and renamed `cadw/ts/` modules into unique, descriptive names (`naive.py`, `sarima.py`, `ets.py`, `theta.py`, `otm.py`, `var.py`, `bvar.py`, `vecm.py`, `gbdt_forecaster.py`, `cadwboost_forecaster.py`, `meta_forecasters.py`, `thf.py`, `rolling_stats.py`, `target_transforms.py`) with static `__all__` exports in `cadw/ts/__init__.py`.
+  - Synchronized all 14 active model families in `cadw/_family_imports.py` with `docs/ml_tools/[A-W]_*.yaml` cards (zero-exception `SCHEME` sync).
+- **Unified `Model(Step)` contract for forecasters and `CADWBoost`:**
+  - Migrated `ForecasterBase` and all 15 time-series forecasters (`NaiveForecaster`, `SARIMAForecaster`, `ETSForecaster`, `AutoETSForecaster`, `ThetaForecaster`, `AutoThetaForecaster`, `OTMThetaForecaster`, `GBDTForecaster`, `CADWBoostForecaster`, `VARModel`, `BVARModel`, `VECMModel`, `EnsembleForecaster`, `TransformedTargetForecaster`, `AutoForecastPipeline`, `TemporalHierarchy`) to inherit from `Model(Step)` with `CadwDataFrame` / `Pipeline` support, `to_dict`/`from_dict` serialization, and `MemoryGuard` integration.
+  - Migrated `CADWBoost` to `Model(Step)` and aligned module layout with framework conventions: moved internal kernels to `cadw/ml/_cadwboost/_*.py` and exposed flat public modules `cadw/ml/cadwboost.py`, `cadw/ml/cadwboost_multiclass.py`, and `cadw/ml/cadwboost_ngboost.py` with `CADWBoostRegressor` and `CADWBoostClassifier` aliases.
+
+### Added
+- **5-point `Step` contract test passports:**
+  - `tests/test_naive_step.py`, `tests/test_univariate_forecasters_step.py`, `tests/test_gbdt_otm_step.py`, `tests/test_multivariate_forecasters_step.py`, `tests/test_composite_forecasters_step.py`, and `tests/test_cadwboost_step.py` covering standalone `fit`/`predict`, JSON `to_dict`/`from_dict` roundtrip, `Pipeline` `to_json`/`from_json`, multi-batch parity, `MemoryGuard` limits, and `estimate_state_bytes`.
+- **Typing infrastructure (`cadw/dataframe/_mixin_base.py`):**
+  - Added zero-runtime-overhead `_DataFrameMixinBase` protocol and `@overload` signatures for `CadwDataFrame.__getitem__` and `ForecasterBase.predict`.
+
+### Fixed
+- **Static type checking (`pyright` / `basedpyright`):**
+  - Resolved 1,400+ type diagnostics across all 11 packages and root modules of `cadw/` (`core`, `accessors`, `dataframe`, `dataset`, `io`, `ml`, `ops`, `prep`, `steps`, `ts`, `viz`, `cadw/*.py`), reaching `0 errors, 0 warnings` across the entire framework codebase.
+  - Updated import paths across active benchmark scripts in `scripts/`.
+
+### Removed
+- Pruned 10 obsolete version-specific and prototype scripts from `scripts/benches/` (`bench_v0919_*`, `bench_v0934_*`, `pingis_*`, `ablation_*`).
 
 ## [0.9.255] — 2026-11-24 (ElementwiseOp + architecture docs + plan)
 
