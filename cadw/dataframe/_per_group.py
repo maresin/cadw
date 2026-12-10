@@ -6,6 +6,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Sequence, cast
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from cadw.core.memory_guard import MemoryGuard
+    from ._core import CadwDataFrame
+
 import pyarrow as pa
 from cadw.dataframe_helpers import (
     _ArrowTail,
@@ -17,7 +23,7 @@ from cadw.io.batch_writer import ArrowIPCBatchWriter
 from cadw.ops.sort import external_sort
 
 
-class _PerGroupMixin:
+class _PerGroupMixin(_DataFrameMixinBase):
     """Per-group + sort-aware column ops (v0.9.26s)."""
     def _shift_on(
         self,
@@ -92,7 +98,7 @@ class _PerGroupMixin:
 
         def _fill(size: int, type_: pa.DataType) -> pa.Array:
             if fill_value is None:
-                return pa.nulls(size, type=type_)
+                return pa.nulls(size, type=cast(Any, type_))
             return pa.array([fill_value] * size, type=type_)
 
         writer = ArrowIPCBatchWriter(str(shift_path), shift_schema)
@@ -925,6 +931,7 @@ class _PerGroupMixin:
                 spill_dir=self._spill_dir,
             )
             result = fn(gdf)
+            assert isinstance(prev_key, tuple)
             _emit_group(tuple(prev_key), result)
             group_buf.clear()
 

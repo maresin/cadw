@@ -6,13 +6,18 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Sequence, cast
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import pyarrow as pa
 from cadw.dataset import Dataset
 from typing import Sequence
 from cadw.ops.dedup import drop_duplicates as _ops_drop_duplicates
 
 
-class _TransformersReshapeMixin:
+class _TransformersReshapeMixin(_DataFrameMixinBase):
     """Reshape/dedup/bucketize mixin (v0.9.26p)."""
     def astype(
         self,
@@ -38,7 +43,7 @@ class _TransformersReshapeMixin:
                 resolved[c] = dt
             elif isinstance(dt, str):
                 try:
-                    resolved[c] = pa.type_for_alias(dt)
+                    resolved[c] = pa.type_for_alias(cast(Any, dt))
                 except (ValueError, KeyError) as e:
                     raise ValueError(
                         f"astype: unknown dtype alias {dt!r}: {e}"
@@ -282,15 +287,16 @@ class _TransformersReshapeMixin:
         )
         # v0.9.95: _ops_dedup returns CadwDataFrame; extract "__rid"
         # as a single pa.Array (concat across batches if multi).
+        kept_df: Any = kept_table
         _rid_parts = [b.column("__rid") for b in
-                      kept_table._iter_filtered_batches()]
+                      kept_df._iter_filtered_batches()]
         if _rid_parts:
             # pa.concat_arrays returns Array (not ChunkedArray);
             # .combine_chunks() is ChunkedArray method — not needed.
             kept_rids = pa.concat_arrays(_rid_parts)
         else:
             kept_rids = pa.array([], type=pa.uint64())
-        _kept_count = kept_table.count()
+        _kept_count = kept_df.count()
 
         # Guard: kept_rids hash set must fit budget (~2x raw bytes)
         kept_est = max(1, kept_rids.nbytes) * 2
@@ -459,7 +465,7 @@ class _TransformersReshapeMixin:
                 )
                 arr_f64 = _pc.cast(arr, pa.float64())
                 if arr.null_count > 0:
-                    safe = _pc.fill_null(arr_f64, float("-inf"))
+                    safe: Any = _pc.fill_null(arr_f64, pa.scalar(float("-inf"), type=pa.float64()))
                 else:
                     safe = arr_f64
                 arr_np = safe.to_numpy(zero_copy_only=False)
@@ -499,7 +505,7 @@ class _TransformersReshapeMixin:
                         if arr.null_count > 0 else None
                     )
                     arr_f64 = _pc.cast(arr, pa.float64())
-                    safe = (_pc.fill_null(arr_f64, float("-inf"))
+                    safe: Any = (_pc.fill_null(arr_f64, pa.scalar(float("-inf"), type=pa.float64()))
                             if arr.null_count > 0 else arr_f64)
                     arr_np = safe.to_numpy(zero_copy_only=False)
                     labels_np = (
@@ -673,7 +679,7 @@ class _TransformersReshapeMixin:
                 )
                 arr_f64 = _pc.cast(arr, pa.float64())
                 if arr.null_count > 0:
-                    safe = _pc.fill_null(arr_f64, float("-inf"))
+                    safe: Any = _pc.fill_null(arr_f64, pa.scalar(float("-inf"), type=pa.float64()))
                 else:
                     safe = arr_f64
                 arr_np = safe.to_numpy(zero_copy_only=False)
@@ -713,7 +719,7 @@ class _TransformersReshapeMixin:
                         if arr.null_count > 0 else None
                     )
                     arr_f64 = _pc.cast(arr, pa.float64())
-                    safe = (_pc.fill_null(arr_f64, float("-inf"))
+                    safe: Any = (_pc.fill_null(arr_f64, pa.scalar(float("-inf"), type=pa.float64()))
                             if arr.null_count > 0 else arr_f64)
                     arr_np = safe.to_numpy(zero_copy_only=False)
                     labels_np = (

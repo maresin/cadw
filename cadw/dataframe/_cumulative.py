@@ -6,6 +6,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import uuid
 import pyarrow as pa
 from cadw.dataframe_helpers import (
@@ -22,7 +27,7 @@ from cadw.ops.rank import (
 from cadw.ops.sort import external_sort
 
 
-class _CumulativeMixin:
+class _CumulativeMixin(_DataFrameMixinBase):
     """Cumulative + rank + sample mixin (v0.9.26r)."""
     def cumsum(self, columns=None, *, on=None) -> "CadwDataFrame":
         """Cumulative sum. Global (row_id order) or sort-aware if on=col.
@@ -395,7 +400,7 @@ class _CumulativeMixin:
                         c: b.column(c).slice(start, group_len).to_pylist()
                         for c in cols
                     }
-                    group_cum = {c: [None] * group_len for c in cols}
+                    group_cum: dict[str, list[Any]] = {c: [None] * group_len for c in cols}
                     for i in range(group_len):
                         for c in cols:
                             group_cum[c][i] = states[c].push(gvals[c][i])

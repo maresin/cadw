@@ -6,6 +6,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import pyarrow as pa
 from cadw.dataset import Dataset
 from cadw.indexers import (
@@ -18,7 +23,7 @@ from cadw.io.batch_reader import ArrowIPCBatchReader
 from cadw.ops.sort import external_sort
 
 
-class _IndexingMixin:
+class _IndexingMixin(_DataFrameMixinBase):
     """Row/column indexing, slicing, sort, reindex (v0.9.26m)."""
     @property
     def iloc(self) -> "_ILocIndexer":
@@ -33,7 +38,7 @@ class _IndexingMixin:
 
         `iloc[bool_array]` — raise (use df[mask]).
         """
-        return _ILocIndexer(self)
+        return _ILocIndexer(self._as_df())
 
 
     @property
@@ -50,19 +55,19 @@ class _IndexingMixin:
         `loc[bool_array]` → `NotImplementedError` (use `df[mask]`).
         Дубликаты в индексе → первое вхождение (v0.4.0c); v0.4.1 — все.
         """
-        return _LocIndexer(self)
+        return _LocIndexer(self._as_df())
 
 
     @property
     def at(self) -> "_AtIndexer":
         """`df.at[label, col]` — scalar (v0.4.0c). Read-only."""
-        return _AtIndexer(self)
+        return _AtIndexer(self._as_df())
 
 
     @property
     def iat(self) -> "_IAtIndexer":
         """`df.iat[pos, col]` — scalar по позиции (v0.4.0c). Read-only."""
-        return _IAtIndexer(self)
+        return _IAtIndexer(self._as_df())
 
 
     def head(self, n: int = 5) -> pa.Table:
@@ -162,7 +167,7 @@ class _IndexingMixin:
         if inplace:
             self._columns = new_columns
             _apply(self)
-            return self
+            return self._as_df()
 
         new = CadwDataFrame.__new__(CadwDataFrame)
         new._dataset = self._dataset
@@ -196,7 +201,7 @@ class _IndexingMixin:
         if self._index_kind == "range":
             if drop:
                 if inplace:
-                    return self
+                    return self._as_df()
                 # new copy с тем же RangeIndex
                 new = CadwDataFrame.__new__(CadwDataFrame)
                 new._dataset = self._dataset
@@ -226,7 +231,7 @@ class _IndexingMixin:
                     self._index_stop = len(levels[0])
                     self._index_values = None
                     self._index_levels = None
-                    return self
+                    return self._as_df()
                 new = CadwDataFrame.__new__(CadwDataFrame)
                 new._dataset = self._dataset
                 new._memory_guard = self._memory_guard
@@ -271,7 +276,7 @@ class _IndexingMixin:
                         yield out
                 _iter_impl = _iter_with_multi
             else:
-                offset = [0]
+                offset: list[int] = [0]
 
                 def _iter_with_multi_unfiltered():
                     for b in self._iter_filtered_batches():
@@ -299,7 +304,7 @@ class _IndexingMixin:
                 self._index_stop = new_ds.total_rows
                 self._index_values = None
                 self._index_levels = None
-                return self
+                return self._as_df()
 
             new = CadwDataFrame.__new__(CadwDataFrame)
             new._dataset = new_ds
@@ -337,7 +342,7 @@ class _IndexingMixin:
                     self._index_start = 0
                     self._index_stop = filtered_n
                     self._index_values = None
-                    return self
+                    return self._as_df()
                 new_ds = Dataset.from_batches(
                     pa.schema(
                         [self._dataset.schema.field(c) for c in self._columns]
@@ -361,7 +366,7 @@ class _IndexingMixin:
                 self._index_start = 0
                 self._index_stop = len(values)
                 self._index_values = None
-                return self
+                return self._as_df()
             new = CadwDataFrame.__new__(CadwDataFrame)
             new._dataset = self._dataset
             new._memory_guard = self._memory_guard
@@ -400,15 +405,15 @@ class _IndexingMixin:
                     yield b.append_column(name, idx_slice)
             _iter_with_index_impl = _iter_with_index_filtered
         else:
-            offset = 0
+            offset_u: int = 0
 
             def _iter_with_index_unfiltered():
                 nonlocal offset
                 for b in self._iter_filtered_batches():
                     n = b.num_rows
-                    idx_slice = values.slice(offset, n)
+                    idx_slice = values.slice(offset_u, n)
                     yield b.append_column(name, idx_slice)
-                    offset += n
+                    offset_u += n
             _iter_with_index_impl = _iter_with_index_unfiltered
 
         new_ds = Dataset.from_batches(
@@ -422,7 +427,7 @@ class _IndexingMixin:
             self._index_start = 0
             self._index_stop = new_ds.total_rows
             self._index_values = None
-            return self
+            return self._as_df()
 
         new = CadwDataFrame.__new__(CadwDataFrame)
         new._dataset = new_ds
@@ -554,7 +559,7 @@ class _IndexingMixin:
         )
 
         # Gather valid rows via iloc[list]
-        valid_df = self.iloc[valid_positions]
+        valid_df: Any = self.iloc[valid_positions]
         valid_table = valid_df.head(k_valid)
 
         # Map: output[i] = valid_table[valid_idx_counter] if
@@ -598,7 +603,7 @@ class _IndexingMixin:
                     f"sort_values: ascending has {len(ascending)} "
                     f"entries but by has {len(by_cols)} columns"
                 )
-            asc_seq = [bool(a) for a in ascending]
+            asc_seq = [bool(a) for a in list(ascending)]
         else:
             asc_seq = [bool(ascending)] * len(by_cols)
         # in-memory fast path (v0.9.6b1): pa.Table.sort_by directly.

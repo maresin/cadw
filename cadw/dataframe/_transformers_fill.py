@@ -6,12 +6,17 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import pyarrow as pa
 from cadw.dataframe_helpers import _ArrowTail
 from cadw.dataset import Dataset
 
 
-class _TransformersFillMixin:
+class _TransformersFillMixin(_DataFrameMixinBase):
     """Null fills + sequential transforms (v0.9.26o)."""
     def dropna(
         self,
@@ -35,7 +40,7 @@ class _TransformersFillMixin:
                     f"dropna: subset column {c!r} not in {self._columns}"
                 )
         if not cols:
-            return self
+            return self._as_df()
 
         combined = self[cols[0]].notnull()
         for c in cols[1:]:
@@ -478,7 +483,7 @@ class _TransformersFillMixin:
                 "use reverse + shift + reverse, or v0.6.3"
             )
         if k == 0:
-            return self
+            return self._as_df()
 
         # v0.8.2: sort-aware shift; v0.8.6: multi-column on.
         if on is not None:

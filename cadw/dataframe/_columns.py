@@ -5,10 +5,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Sequence, cast
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import pyarrow as pa
 
 
-class _ColumnsMixin:
+class _ColumnsMixin(_DataFrameMixinBase):
     """Column selection mixin (v0.9.26x)."""
     def select(self, columns) -> "CadwDataFrame":
         """Select subset of columns (pandas-compatible wrapper).
@@ -93,7 +98,7 @@ class _ColumnsMixin:
             # str(pa.float64()) == "double". Use type_for_alias first
             # (same resolver astype uses), fallback to str-compare.
             try:
-                return t == pa.type_for_alias(s)
+                return t == pa.type_for_alias(cast(Any, s))
             except (ValueError, KeyError, TypeError):
                 return str(t) == s
 
@@ -115,7 +120,7 @@ class _ColumnsMixin:
             raise ValueError(
                 f"select_dtypes: no columns matched "
                 f"include={include!r} exclude={exclude!r}; "
-                f"available dtypes={self.dtypes()}"
+                f"available dtypes={self.dtypes}"
             )
         return self[keep]
 

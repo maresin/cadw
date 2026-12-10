@@ -5,6 +5,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import pyarrow as pa
 from cadw.core.sampling import (
     data_chars_for_join,
@@ -16,7 +21,7 @@ from cadw.ops.join import hash_join, hash_join_streaming
 from typing import Sequence
 
 
-class _JoinMixin:
+class _JoinMixin(_DataFrameMixinBase):
     """Join / merge mixin (v0.9.26u)."""
     def merge(
         self,
@@ -102,9 +107,10 @@ class _JoinMixin:
                         "how": _planner_how,
                     },
                 )
+                p_any: Any = params
                 if num_partitions is None:
-                    num_partitions = params.num_partitions
-                max_output_rows = params.max_output_rows
+                    num_partitions = p_any.num_partitions
+                max_output_rows = p_any.max_output_rows
 
                 # v0.8.10-pre (P-A3 addendum): whole-operation RSS WARNING.
                 # Per-batch check in _process_partition_pair enforces
@@ -129,15 +135,15 @@ class _JoinMixin:
                 elif how == "outer":
                     predicted_output = (
                         left_chars.n_rows
-                        * params.avg_matches
-                        * params.output_row_size
-                        + right_chars.n_rows * params.output_row_size
+                        * p_any.avg_matches
+                        * p_any.output_row_size
+                        + right_chars.n_rows * p_any.output_row_size
                     )
                 else:
                     predicted_output = (
                         left_chars.n_rows
-                        * params.avg_matches
-                        * params.output_row_size
+                        * p_any.avg_matches
+                        * p_any.output_row_size
                     )
                 total_rss_estimate = (
                     _JOIN_FIXED_OVERHEAD_BYTES + 5 * predicted_output
@@ -191,6 +197,7 @@ class _JoinMixin:
         # v0.9.23i-fix2: only anti (semi in v0.9.23j; outer via
         # left+anti composition inside dispatch, no direct call).
         from cadw.ops.join import anti_join_streaming as _anti
+        assert num_partitions is not None
         if how == "outer":
             # v0.9.23i: outer = left_join(left, right) ∪ anti_join(
             # right, left)_padded. Two passes (right is re-iterable via

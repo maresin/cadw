@@ -4,6 +4,10 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import pyarrow as pa
 from cadw.dataset import (
     MaterializedIndex,
@@ -91,9 +95,9 @@ class _ColumnProxy:
             arr = batch.column(self._column)
             eq = _pc.equal(arr, pa.scalar(max_val, type=arr.type))
             eq = _pc.fill_null(eq, pa.scalar(False, type=pa.bool_()))
-            nonzero = _pc.indices_nonzero(eq)
-            if len(nonzero) > 0:
-                local_pos = int(nonzero[0])
+            eq_list: list[bool] = list(eq.to_pylist())  # type: ignore[union-attr]
+            if True in eq_list:
+                local_pos = eq_list.index(True)
                 raw_pos = int(positions[local_pos])
                 return self._index_at_raw_pos(raw_pos)
         raise RuntimeError("idxmax: value not found (unreachable)")
@@ -122,9 +126,9 @@ class _ColumnProxy:
             arr = batch.column(self._column)
             eq = _pc.equal(arr, pa.scalar(min_val, type=arr.type))
             eq = _pc.fill_null(eq, pa.scalar(False, type=pa.bool_()))
-            nonzero = _pc.indices_nonzero(eq)
-            if len(nonzero) > 0:
-                local_pos = int(nonzero[0])
+            eq_list: list[bool] = list(eq.to_pylist())  # type: ignore[union-attr]
+            if True in eq_list:
+                local_pos = eq_list.index(True)
                 raw_pos = int(positions[local_pos])
                 return self._index_at_raw_pos(raw_pos)
         raise RuntimeError("idxmin: value not found (unreachable)")
@@ -139,6 +143,7 @@ class _ColumnProxy:
         if self._parent._index_kind == "range":
             return self._parent._index_start + int(raw_pos)
         if self._parent._index_kind == "materialized":
+            assert self._parent._index_values is not None
             idx = MaterializedIndex(self._parent._index_values)
             return idx[raw_pos]
         if self._parent._index_kind == "multi":

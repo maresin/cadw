@@ -6,6 +6,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 from typing import Iterator
 
 import numpy as np
@@ -26,7 +31,7 @@ from cadw.io.batch_writer import (
 )
 
 
-class _IteratorsMixin:
+class _IteratorsMixin(_DataFrameMixinBase):
     """Batch iteration + filter composition mixin (v0.9.26i)."""
 
     def _iter_arrow_batches(

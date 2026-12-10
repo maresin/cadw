@@ -5,10 +5,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 from cadw.ops.groupby import groupby_aggregate
 
 
-class _MiscMixin:
+class _MiscMixin(_DataFrameMixinBase):
     """Small leaf properties/helpers (v0.9.26l)."""
     def unique(self, column: str) -> "CadwDataFrame":
         if column not in self._columns:
@@ -24,7 +29,8 @@ class _MiscMixin:
             log=False,
         )
         # результат: by=column, val_count; оставляем только сам столбец
-        values_only = result.select([column])
+        res_any: Any = result
+        values_only = res_any.select([column])
         # восстанавливаем остальные колонки? нет — unique возвращает только колонку
         return self._wrap_result_table(values_only)
 
@@ -129,5 +135,5 @@ class _MiscMixin:
     def plot(self):
         """Plot accessor: df.plot.hist(col) / df.plot.plotly.hist(col)."""
         from cadw.plot_accessor import _PlotAccessor
-        return _PlotAccessor(self)
+        return _PlotAccessor(self._as_df())
 

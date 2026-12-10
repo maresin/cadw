@@ -15,6 +15,11 @@ Public API:
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 from typing import Callable, Optional, Sequence
 
 import pyarrow as pa
@@ -27,7 +32,7 @@ from cadw.dataframe_helpers import (
 )
 
 
-class _ApplyTransformMixin:
+class _ApplyTransformMixin(_DataFrameMixinBase):
     """Column-efficient standalone transforms (v0.9.25f)."""
 
     def apply_transform(
@@ -123,7 +128,7 @@ class _ApplyTransformMixin:
         # Execute the appropriate fast path.
         if mode == "drop":
             drop_set = new_cols_set & existing_cols
-            result = _drop_columns_via_hardlink(self, drop_set)
+            result = _drop_columns_via_hardlink(self._as_df(), drop_set)
             if result is not None:
                 return result
             # Fallback: full rewrite.
@@ -134,9 +139,9 @@ class _ApplyTransformMixin:
                 for b in self._iter_filtered_batches():
                     arrays = []
                     for c in new_columns:
-                        arrays.append(fn(self, c))
+                        arrays.append(fn(self._as_df(), c))
                     yield pa.RecordBatch.from_arrays(
-                        arrays, names=new_columns)
+                        arrays, names=list(new_columns))
 
             result = _append_columns_via_add_column(
                 self, out_schema, _factory)
@@ -149,10 +154,10 @@ class _ApplyTransformMixin:
             arrays = []
             for c in new_columns:
                 # batch is a single-column batch for c
-                out = fn(self, c)
+                out = fn(self._as_df(), c)
                 arrays.append(out)
             return pa.RecordBatch.from_arrays(
-                arrays, names=new_columns)
+                arrays, names=list(new_columns))
 
         result = _modify_columns_via_partial_rewrite(
             self, out_schema, _modify_fn, new_cols_set)
@@ -177,7 +182,7 @@ class _ApplyTransformMixin:
                         arrays.append(b.column(f.name))
                     else:
                         # New column: compute via fn
-                        arrays.append(fn(self, f.name))
+                        arrays.append(fn(self._as_df(), f.name))
                 yield pa.RecordBatch.from_arrays(
                     arrays, schema=out_schema)
 

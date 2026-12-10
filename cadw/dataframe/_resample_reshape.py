@@ -5,6 +5,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import pyarrow as pa
 from cadw.dataset import Dataset
 from cadw.io.batch_reader import ArrowIPCBatchReader
@@ -12,7 +17,7 @@ from cadw.ops.resample import parse_freq as _parse_freq
 from cadw.ops.resample import resample_to_disk as _resample_to_disk
 
 
-class _ResampleReshapeMixin:
+class _ResampleReshapeMixin(_DataFrameMixinBase):
     """Resample + reshape mixin (v0.9.26t)."""
     def resample(
         self,

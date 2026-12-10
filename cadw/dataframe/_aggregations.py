@@ -6,6 +6,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import numpy as np
 import pyarrow as pa
 from ._groupby import _GroupBy
@@ -14,11 +19,11 @@ from cadw.ops.quantile import quantile as _ops_quantile
 from typing import Sequence
 
 
-class _AggregationsMixin:
+class _AggregationsMixin(_DataFrameMixinBase):
     """Aggregations / statistics mixin (v0.9.26n)."""
     def groupby(self, by: str | Sequence[str]) -> "_GroupBy":
         by_cols = [by] if isinstance(by, str) else list(by)
-        return _GroupBy(self, by_cols)
+        return _GroupBy(self._as_df(), by_cols)
 
 
     def value_counts(
@@ -103,7 +108,8 @@ class _AggregationsMixin:
             raise
         # v0.9.95: groupby_aggregate returns CadwDataFrame; convert
         # back to pa.Table for value_counts' pa.Table-based tail.
-        _batches = list(result._iter_filtered_batches())
+        res_df: Any = result
+        _batches = list(res_df._iter_filtered_batches())
         if not _batches:
             return _empty_value_counts_table(
                 column, col_type, normalize=normalize,
@@ -285,7 +291,8 @@ class _AggregationsMixin:
                 if is_empty_input_error(e):
                     return 0
                 raise
-            return result.count()  # v0.9.95: CadwDataFrame
+            res_df2: Any = result
+            return res_df2.count()  # v0.9.95: CadwDataFrame
 
         if column is not None:
             if column not in self._columns:

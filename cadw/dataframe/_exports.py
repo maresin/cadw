@@ -4,6 +4,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import tempfile
 import uuid
 from pathlib import Path
@@ -26,7 +31,7 @@ from cadw.io.batch_writer import (
 logger = get_logger(__name__)
 
 
-class _ExportsMixin:
+class _ExportsMixin(_DataFrameMixinBase):
     """Export/IO mixin for CadwDataFrame (v0.9.26h).
 
     Methods: to_batches, write_parquet, from_table,
@@ -100,7 +105,8 @@ class _ExportsMixin:
                 f"from_table requires pa.Table; "
                 f"got {type(table).__name__}"
             )
-        return cls(
+        from ._core import CadwDataFrame
+        return CadwDataFrame(
             _InMemoryDataset(table),
             memory_guard=memory_guard,
             spill_dir=spill_dir,
@@ -118,8 +124,9 @@ class _ExportsMixin:
         memory_guard: MemoryGuard | None = None,
         spill_dir: str | Path | None = None,
     ) -> "CadwDataFrame":
+        from ._core import CadwDataFrame
         ds = Dataset.from_parquet(parquet_path, base_dir, chunk_size=chunk_size)
-        return cls(ds, memory_guard=memory_guard, spill_dir=spill_dir)
+        return CadwDataFrame(ds, memory_guard=memory_guard, spill_dir=spill_dir)
 
 
 
@@ -131,7 +138,8 @@ class _ExportsMixin:
         memory_guard: MemoryGuard | None = None,
         spill_dir: str | Path | None = None,
     ) -> "CadwDataFrame":
-        return cls(dataset, memory_guard=memory_guard, spill_dir=spill_dir)
+        from ._core import CadwDataFrame
+        return CadwDataFrame(dataset, memory_guard=memory_guard, spill_dir=spill_dir)
 
 
 

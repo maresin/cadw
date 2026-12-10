@@ -5,11 +5,16 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import pyarrow as pa
 from cadw.dataset import Dataset
 
 
-class _MLBindingsMixin:
+class _MLBindingsMixin(_DataFrameMixinBase):
     """ML fit_* bindings + metrics + encode (v0.9.26v)."""
     def encode_categorical(
         self,
@@ -89,7 +94,8 @@ class _MLBindingsMixin:
                 vc = pc.value_counts(arr)  # struct<values, counts>
                 if isinstance(vc, pa.ChunkedArray):
                     vc = vc.combine_chunks()
-                values = vc.field("values")
+                vc_any: Any = vc
+                values = vc_any.field("values")
                 for v in values.to_pylist():  # K per batch, not N
                     if v is not None:
                         uniques.add(v)
@@ -281,6 +287,7 @@ class _MLBindingsMixin:
             y_proba_cols is not None and len(y_proba_cols) > 1
         )
         if is_multiclass_proba:
+            assert y_proba_cols is not None
             if classes is None:
                 raise ValueError(
                     f"metrics: multiclass y_proba (len="
@@ -329,6 +336,7 @@ class _MLBindingsMixin:
                 _compute_roc_auc_binary, _compute_roc_auc_macro,
             )
             if is_multiclass_proba:
+                assert y_proba_cols is not None and classes is not None
                 result["roc_auc"] = _compute_roc_auc_macro(
                     stream_factory=lambda: self._iter_filtered_batches(),
                     y_true_col=y_true,
@@ -338,6 +346,7 @@ class _MLBindingsMixin:
                     memory_guard=self._memory_guard,
                 )
             else:
+                assert y_proba_cols is not None
                 pos_roc = pos_label if pos_label is not None else 1
                 result["roc_auc"] = _compute_roc_auc_binary(
                     stream_factory=lambda: self._iter_filtered_batches(),
@@ -648,7 +657,7 @@ class _MLBindingsMixin:
         from cadw.ts.matrix_profile import fit_matrix_profile
         return fit_matrix_profile(
             self, value_col, window=window, max_samples=max_samples,
-            random_state=random_state, memory_guard=self._memory_guard,
+            random_state=int(random_state) if random_state is not None else 0, memory_guard=self._memory_guard,
         )
 
 
@@ -875,7 +884,7 @@ class _MLBindingsMixin:
     ):
         """Theta-method forecaster (v0.9.38, D.4.4)."""
         from cadw.ts.theta import ThetaForecaster
-        return ThetaForecaster(seasonal=seasonal,
+        return ThetaForecaster(params=("auto" if seasonal else "ses"),
                                seasonal_period=seasonal_period).fit(
             self, target_col, time_col=time_col, group_col=group_col)
 

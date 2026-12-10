@@ -6,6 +6,11 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, Any, Sequence
+from ._mixin_base import _DataFrameMixinBase
+if TYPE_CHECKING:
+    from ._core import CadwDataFrame
+
 import pyarrow as pa
 from cadw.dataframe_helpers import (
     _EwmState,
@@ -19,7 +24,7 @@ from cadw.io.batch_writer import ArrowIPCBatchWriter
 from cadw.ops.sort import external_sort
 
 
-class _RollingMixin:
+class _RollingMixin(_DataFrameMixinBase):
     """Rolling/expanding/ewm mixin (v0.9.26q)."""
     def rolling(
         self,
@@ -510,7 +515,7 @@ class _RollingMixin:
                         c: b.column(c).slice(start, group_len).to_pylist()
                         for c in cols
                     }
-                    group_rolled = {c: [None] * group_len for c in cols}
+                    group_rolled: dict[str, list[Any]] = {c: [None] * group_len for c in cols}
                     for i in range(group_len):
                         for c in cols:
                             group_rolled[c][i] = states[c].push(gvals[c][i])
@@ -755,6 +760,7 @@ class _RollingMixin:
             import math
             a = 1.0 - math.exp(-math.log(2.0) / float(halflife))
         else:  # com
+            assert com is not None
             if com < 0:
                 raise ValueError(f"ewm: com must be >= 0; got {com}")
             a = 1.0 / (1.0 + float(com))
