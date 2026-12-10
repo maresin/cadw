@@ -40,113 +40,21 @@ def _clone_forecaster(f):
     return copy.deepcopy(f)
 
 
-def _mae(y, f):
-    return float(np.mean(np.abs(y - f)))
-
-
-def _rmse(y, f):
-    return float(np.sqrt(np.mean((y - f) ** 2)))
-
-
-def _mape(y, f):
-    if np.any(y == 0):
-        return float("nan")
-    return float(np.mean(np.abs(y - f) / np.abs(y)) * 100.0)
-
-
-def _smape(y, f):
-    denom = np.abs(y) + np.abs(f)
-    mask = denom > 0
-    if not mask.any():
-        return float("nan")
-    return float(np.mean(2.0 * np.abs(y[mask] - f[mask]) / denom[mask]) * 100.0)
-
-
-def _mase(y, f, train, m=1):
-    scale = _mase_scale(train, m)
-    if not np.isfinite(scale):
-        return float("nan")
-    return float(np.mean(np.abs(y - f)) / scale)
-
-
-def _pinball(y, f, q):
-    resid = y - f
-    return float(np.mean(np.maximum(q * resid, (q - 1.0) * resid)))
-
-
-# v0.9.86: extended metrics (interval + robust + quantile family)
-def _mase_scale(train, m=1):
-    """MASE / MSIS / SQL scale denominator (naive MAE at lag m)."""
-    if len(train) <= m:
-        return float("nan")
-    scale = float(np.mean(np.abs(train[m:] - train[:-m])))
-    if not np.isfinite(scale) or scale == 0:
-        return float("nan")
-    return scale
-
-
-def _wape(y, f):
-    """Weighted absolute percentage error * 100 (sum|y-f|/sum|y|)."""
-    denom = float(np.sum(np.abs(y)))
-    if denom == 0:
-        return float("nan")
-    return float(np.sum(np.abs(y - f)) / denom * 100.0)
-
-
-def _mqlike(y, f):
-    """Mean QLIKE (variance-robust). Requires y>0, f>0; NaN otherwise."""
-    if np.any(y <= 0) or np.any(f <= 0):
-        return float("nan")
-    r = y / f
-    return float(np.mean(r - np.log(r) - 1.0))
-
-
-def _msis(y, lo, hi, train, m, alpha):
-    """Mean Scaled Interval Score (Gneiting & Raftery 2007)."""
-    scale = _mase_scale(train, m)
-    if not np.isfinite(scale):
-        return float("nan")
-    width = hi - lo
-    miss_lo = np.maximum(lo - y, 0.0)
-    miss_hi = np.maximum(y - hi, 0.0)
-    is_term = (width + (2.0 / alpha) * miss_lo
-               + (2.0 / alpha) * miss_hi)
-    return float(np.mean(is_term) / scale)
-
-
-def _wql(y, qfc_dict):
-    """Weighted Quantile Loss (mean over q of w(q)*pinball(q))."""
-    if not qfc_dict:
-        return float("nan")
-    weighted_sum = 0.0
-    weight_sum = 0.0
-    for q, qfc in qfc_dict.items():
-        w = 2.0 * q if q <= 0.5 else 2.0 * (1.0 - q)
-        pl = _pinball(y, qfc, q)
-        weighted_sum += w * pl
-        weight_sum += w
-    if weight_sum == 0:
-        return float("nan")
-    return float(weighted_sum / weight_sum)
-
-
-def _sql(y, qfc_dict, train, m):
-    """Scaled Quantile Loss = WQL / naive_MAE(m)."""
-    wql = _wql(y, qfc_dict)
-    if not np.isfinite(wql):
-        return float("nan")
-    scale = _mase_scale(train, m)
-    if not np.isfinite(scale):
-        return float("nan")
-    return float(wql / scale)
-
-
-def _crps_quantiles(y, qfc_dict):
-    """Approximate CRPS = 2 * mean pinball over quantile levels."""
-    if not qfc_dict:
-        return float("nan")
-    pls = [_pinball(y, qfc, q) for q, qfc in qfc_dict.items()]
-    return float(2.0 * np.mean(pls))
+from cadw.ops.metrics import (
+    crps_quantiles as _crps_quantiles,
+    mae as _mae,
+    mape as _mape,
+    mase_scale as _mase_scale,
+    mase_ts as _mase,
+    mqlike as _mqlike,
+    msis as _msis,
+    pinball as _pinball,
+    rmse as _rmse,
+    smape as _smape,
+    sql as _sql,
+    wape as _wape,
+    wql as _wql,
+)
 
 
 def _predict_interval(model, steps, level=0.95):

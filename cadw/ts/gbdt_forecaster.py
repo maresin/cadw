@@ -2,7 +2,7 @@
 from __future__ import annotations
 import numpy as np
 import pyarrow as pa
-from .ts_features import _BATCH, _check, make_features
+from cadw.prep.ts_features import _BATCH, _check, make_features
 from .forecaster_base import ForecasterBase, _bind_memory_guard, _check_df, _extract_series
 
 # ==================== GBDTForecaster ====================

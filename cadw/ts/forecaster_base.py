@@ -43,7 +43,7 @@ from typing import Optional
 import numpy as np
 import pyarrow as pa
 
-from .ts_features import _BATCH, _check, make_features
+from cadw.prep.ts_features import _BATCH, _check, make_features
 
 
 def _extract_series(df, target_col, *, time_col=None, group_col=None,

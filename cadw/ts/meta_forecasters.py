@@ -1,7 +1,7 @@
 """Composite meta-forecasters wrapping target transformers and auto pipelines."""
 from __future__ import annotations
 import numpy as np
-from .ts_features import _check
+from cadw.prep.ts_features import _check
 from .forecaster_base import ForecasterBase, _bind_memory_guard, _check_df, _extract_series
 from .target_transforms import AutoStationarizer, BaseTransformer, Differencer, MSTLTransformer, STLTransformer
 

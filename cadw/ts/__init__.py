@@ -2,7 +2,7 @@
 
 See README.md Time series section and DECISIONS.md for design notes.
 """
-from .ts_features import (
+from cadw.prep.ts_features import (
     calendar_features, cyclical_features, diff_features,
     fourier_features, holiday_features, lag_features, lead_features,
     make_features,

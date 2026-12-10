@@ -1,4 +1,4 @@
-"""Tests for cadw.ts.ts_features (v0.9.24)."""
+"""Tests for cadw.prep.ts_features (v0.9.24)."""
 import numpy as np
 import pytest
 

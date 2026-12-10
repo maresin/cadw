@@ -1234,5 +1234,5 @@ primitives:
     alloc: "batch.py -- Arrow schema field type check: 64"
   streaming_variant: null
   consumers: [DatetimeAccessor, TimeSeriesFeatures]
-  notes: "v0.9.250: unified from cadw.accessors._dt & cadw.ts.ts_features into cadw.ops.batch."
+  notes: "v0.9.250: unified from cadw.accessors._dt & cadw.prep.ts_features into cadw.ops.batch."
   ooc_usage: "O(1) metadata type check before batch iteration."

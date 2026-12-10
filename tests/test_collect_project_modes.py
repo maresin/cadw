@@ -150,7 +150,7 @@ def test_collect_project_parse_file_spec_brace():
         "cadw/dataframe/_core.py",
         "cadw/ops/rank.py",
         "cadw/ops/shuffle.py",
-        "cadw/ts/ts_features.py",
+        "cadw/prep/ts_features.py",
         "cadw/ts/rolling_stats.py",
     ], f"two-brace-block failed: {names}"
 
