@@ -1604,6 +1604,7 @@ subtypes:
       predict: returns per-group metrics (output).
     primitive_reuse:
     - reduce
+    architecture_pattern: A
   - name: FairlearnParity
     tier: sota
     depends_on: []
@@ -1756,6 +1757,7 @@ subtypes:
     transient_factor: 1.0
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state O(model); independent of n. Module: cadw.ops.drift.'
+    architecture_pattern: A
   - name: EvidentlyDrift
     tier: sota
     depends_on:
@@ -1951,6 +1953,7 @@ subtypes:
       note: O(1) state; combined RSS matrix unmeasurable (baseline>>state, DEC-034). Component-wise per DEC-033.
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state O(model); independent of n. Module: cadw.ops.drift.'
+    architecture_pattern: A
   - name: MannWhitneyU
     tier: baseline
     tier_level: tier1_core
@@ -2032,6 +2035,7 @@ subtypes:
       note: Sort-buffer peak via SortMemoryModel (O(budget), not O(n)); OOC across n. state O(1).
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module: cadw.ops.drift.'
+    architecture_pattern: A
   - name: CUPED
     tier: sota
     tier_level: tier1_core
@@ -2105,6 +2109,7 @@ subtypes:
         matrix.
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state d:2; independent of n. Module: cadw.ops.drift.'
+    architecture_pattern: A
   - name: SequentialTest
     tier: sota
     depends_on:

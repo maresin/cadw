@@ -305,6 +305,9 @@ subtypes:
     - nonlinear_interactions
     purpose: Out-of-fold stacked generalization ensemble over base estimators with meta-learner.
     input_api: df
+    architecture_pattern: A
+    bounded_state_dims:
+      k: 1
   metrics:
   - name: roc_auc
     combination: anchor

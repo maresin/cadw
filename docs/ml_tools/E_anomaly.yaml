@@ -270,6 +270,9 @@ subtypes:
     - local_structure
     purpose: Multi-detector anomaly scoring and rank/z-score aggregation pipeline.
     input_api: df
+    architecture_pattern: B-stateful
+    bounded_state_dims:
+      k: 1
   metrics:
   - name: roc_auc
     combination: anchor

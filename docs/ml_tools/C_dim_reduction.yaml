@@ -171,8 +171,6 @@ subtypes:
       verified_in_cadw: true
       status: verified
     architecture_pattern: C
-    step_class: TruncatedSVD
-    step_module: cadw.ml.truncated_svd
     roles:
     - representation
     purpose: 'Halko et al. 2011: randomized SVD for large d. Approximate; O(d·k·p) vs O(d²·k) exact. Canonical CADW implementation:
@@ -240,6 +238,8 @@ subtypes:
       path; identical result when random_state fixed and tol=0.'
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state d:1, k:1; independent of n. Module: cadw.ml.truncated_svd.'
+    step_class: TruncatedSVD
+    step_module: cadw.ml.truncated_svd
   - name: KernelPCA
     tier: sota
     depends_on:
@@ -375,6 +375,9 @@ subtypes:
     - nonlinear_interactions
     purpose: 'Nystroem kernel approximation (Williams & Seeger 2001): low-rank RBF/poly/cosine feature map in O(n*m^2).'
     input_api: df
+    architecture_pattern: A
+    bounded_state_dims:
+      d: 1
   metrics:
   - name: reconstruction_error
     combination: anchor

@@ -5,7 +5,7 @@ from cadw._family_imports import FAMILIES, SCHEME
 
 
 def test_family_packages_integrity():
-    base_count = 113
+    base_count = 112
     active_families = [f for f in FAMILIES if SCHEME.get(f)]
 
     # 1. Все активные семейства зарегистрированы как пакеты с __path__

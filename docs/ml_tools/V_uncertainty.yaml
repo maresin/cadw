@@ -52,6 +52,8 @@ subtypes:
     cadw_module: cadw.prep.calibration
     cadw_function: fit_calibration
     input_api: df
+    architecture_pattern: A
+    bounded_state_dims: {}
   - name: TemperatureScaling
     tier: baseline
     depends_on: []
@@ -115,6 +117,8 @@ subtypes:
     cadw_module: cadw.prep.calibration
     cadw_function: fit_calibration
     input_api: df
+    architecture_pattern: A
+    bounded_state_dims: {}
   metrics:
   - name: ece
     combination: anchor

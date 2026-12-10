@@ -30,15 +30,15 @@ def test_collect_project_list_phases():
 
 def test_collect_project_module_mode(tmp_path):
     out = tmp_path / "snap.md"
-    r = _run("--module", "cadw/ts/forecaster_base.py", "--out", str(out))
+    r = _run("--module", "cadw/ts/naive.py", "--out", str(out))
     assert r.returncode == 0, r.stderr
     assert out.exists()
     text = out.read_text()
-    assert "FILE: cadw/ts/forecaster_base.py" in text
+    assert "FILE: cadw/ts/naive.py" in text
     # Should include its test file
-    assert "FILE: tests/test_ts_models.py" in text
-    # Marker: SARIMA class present
-    assert "class SARIMAForecaster" in text
+    assert "FILE: tests/test_naive_step.py" in text
+    # Marker: Naive class present
+    assert "class NaiveForecaster" in text
 
 
 def test_collect_project_phase_mode(tmp_path):
@@ -143,15 +143,15 @@ def test_collect_project_parse_file_spec_brace():
     r = mod._parse_file_spec(
         "cadw/dataframe/_core.py, "
         "cadw/ops/{shuffle,rank}.py, "
-        "cadw/ts/{features,stats}.py"
+        "cadw/ts/{naive,sarima}.py"
     )
     names = sorted(str(p) for p in r)
     assert names == [
         "cadw/dataframe/_core.py",
         "cadw/ops/rank.py",
         "cadw/ops/shuffle.py",
-        "cadw/prep/ts_features.py",
-        "cadw/ts/rolling_stats.py",
+        "cadw/ts/naive.py",
+        "cadw/ts/sarima.py",
     ], f"two-brace-block failed: {names}"
 
     # (e) Empty spec.

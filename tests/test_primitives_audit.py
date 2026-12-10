@@ -14,6 +14,17 @@ from cadw.core.cards import load_primitive_cards
 
 
 EXEMPT = frozenset({
+
+    # Pipeline step-registry helpers & ForecasterBase internal wrappers
+    "_bind_memory_guard", "_state_bytes_recursive",
+    "_register_coxph", "_register_binseg", "_register_pelt",
+    "_register_naive_forecaster", "_register_sarima_forecaster",
+    "_register_gbdt_forecaster", "_register_ets_forecaster",
+    "_register_auto_ets_forecaster", "_register_theta_forecaster",
+    "_register_auto_theta_forecaster", "_register_otm_forecaster",
+    "_register_var_model", "_register_bvar_model", "_register_vecm_model",
+    "_register_ensemble_forecaster", "_register_meta_forecasters",
+    "_register_temporal_hierarchy",
     # O(1) utility
     "_check_df", "_check", "_resolve_w_eff",
     # O(steps) / O(k) numeric
