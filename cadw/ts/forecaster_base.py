@@ -319,6 +319,57 @@ class ForecasterBase(Model, ApproximationMixin):
             return 0
         return int(self.state_nbytes())
 
+
+    @staticmethod
+    def _encode_param(v):
+        from cadw.steps.base import Step
+        if isinstance(v, Step):
+            return {"__cadw_step__": v.to_dict()}
+        if hasattr(v, "inverse_transform") and hasattr(v, "get_params"):
+            return {"__cadw_tt__": type(v).__name__, "params": v.get_params()}
+        if isinstance(v, list):
+            return [ForecasterBase._encode_param(x) for x in v]
+        if isinstance(v, tuple):
+            return {"__tuple__": [ForecasterBase._encode_param(x) for x in v]}
+        return v
+
+    @staticmethod
+    def _decode_param(v):
+        from cadw.steps.base import Step
+        import cadw.ts.target_transforms as _tt
+        if isinstance(v, dict):
+            if "__cadw_step__" in v:
+                from cadw.pipeline import _STEP_REGISTRY
+                sub_d = v["__cadw_step__"]
+                return _STEP_REGISTRY[sub_d["type"]].from_dict(sub_d)
+            if "__cadw_tt__" in v:
+                import inspect
+                cls = getattr(_tt, v["__cadw_tt__"])
+                raw_p = v.get("params", {})
+                sig = inspect.signature(cls.__init__).parameters
+                init_p = {pk: pv for pk, pv in raw_p.items() if pk in sig and pk != "self"}
+                obj = cls(**init_p)
+                for pk, pv in raw_p.items():
+                    if pk not in init_p:
+                        setattr(obj, pk, pv)
+                return obj
+            if "__tuple__" in v:
+                return tuple(ForecasterBase._decode_param(x) for x in v["__tuple__"])
+        if isinstance(v, list):
+            return [ForecasterBase._decode_param(x) for x in v]
+        return v
+
+    def to_dict(self) -> dict:
+        d = super().to_dict()
+        d["params"] = {k: self._encode_param(v) for k, v in d.get("params", {}).items()}
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict):
+        d_copy = dict(d)
+        d_copy["params"] = {k: cls._decode_param(v) for k, v in d.get("params", {}).items()}
+        return super().from_dict(d_copy)
+
     def _get_state(self) -> dict:
         if not self._fitted_:
             return {}

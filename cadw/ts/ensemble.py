@@ -48,6 +48,8 @@ Pure numpy; no sklearn/statsmodels/scipy/torch.
 """
 from __future__ import annotations
 
+from cadw.ts.forecaster_base import _bind_memory_guard
+
 import math
 import warnings
 
@@ -71,12 +73,14 @@ def _naive_mae_train(y: np.ndarray, s: int) -> float:
     return 1.0
 
 
-from cadw.ops.metrics import mase as _mase
+from cadw.ts._theta_common import _mase
 
 
 # ── EnsembleForecaster ───────────────────────────────────────────
 
 class EnsembleForecaster(ForecasterBase):
+    cadw_function = "EnsembleForecaster"
+
     """Weighted ensemble of forecasters with per-member pipelines.
 
     Parameters
@@ -101,8 +105,8 @@ class EnsembleForecaster(ForecasterBase):
                  weights="inverse_mase",
                  seasonal_periods=None,
                  val_steps=None,
-                 max_d=2):
-        super().__init__()
+                 max_d=2, output_col: str = "forecast"):
+        super().__init__(output_col=output_col)
         if not members or len(members) < 2:
             raise ValueError(
                 "EnsembleForecaster: need at least 2 members")
@@ -169,7 +173,11 @@ class EnsembleForecaster(ForecasterBase):
 
     # ── Fit ───────────────────────────────────────────────────
 
-    def fit(self, df, target_col, *, time_col=None, group_col=None):
+    def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None, memory_guard=None):
+        target_col = target_col if target_col is not None else target
+        if target_col is None:
+            raise ValueError('EnsembleForecaster.fit: target_col (or target) is required')
+        df = _bind_memory_guard(df, memory_guard)
         _check_df(df, target_col, time_col, group_col)
         y = _extract_series(df, target_col, time_col=time_col)
         n = y.size
@@ -273,15 +281,28 @@ class EnsembleForecaster(ForecasterBase):
 
     # ── Predict ───────────────────────────────────────────────
 
-    def predict(self, steps):
-        if not self._is_fitted:
-            raise RuntimeError(
-                "EnsembleForecaster.predict: call fit first")
+    def _predict(self, steps: int) -> np.ndarray:
         preds = np.stack([p.predict(steps)
                           for p in self._pipelines], axis=0)  # (m, h)
         if self._resolve_weights_spec(len(self._pipelines)) == "median":
             return np.median(preds, axis=0)
         return preds.T @ self.member_weights_
+
+    def _get_state(self) -> dict:
+        state = super()._get_state()
+        if not state:
+            return state
+        state["_pipelines"] = [p.to_dict() for p in self._pipelines]
+        return state
+
+    def _set_state(self, state: dict) -> None:
+        if not state:
+            return
+        from cadw.pipeline import _STEP_REGISTRY
+        pipes = state.pop("_pipelines", None)
+        super()._set_state(state)
+        if isinstance(pipes, list):
+            self._pipelines = [_STEP_REGISTRY[d["type"]].from_dict(d) for d in pipes]
 
     def predict_in_sample(self, df=None):
         """v0.9.182: accepts df for OOC members (Naive v0.9.182+).
@@ -350,3 +371,13 @@ class EnsembleForecaster(ForecasterBase):
             "seasonal_periods": list(self.seasonal_periods),
         }
 
+
+
+def _register_ensemble_forecaster() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(EnsembleForecaster.__name__, EnsembleForecaster)
+    except Exception:
+        pass
+
+_register_ensemble_forecaster()

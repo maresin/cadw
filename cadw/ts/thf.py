@@ -54,6 +54,8 @@
 # Independent of N (training series length) at predict time. Forecaster
 # fit goes through the existing MemoryGuard-aware machinery.
 from __future__ import annotations
+
+from cadw.ts.forecaster_base import ForecasterBase, _bind_memory_guard
 from cadw.core.approximation import ApproximationMixin
 
 import numpy as np
@@ -78,7 +80,9 @@ def _aggregate(y, m, agg):
     return red
 
 
-class TemporalHierarchy(ApproximationMixin):
+class TemporalHierarchy(ForecasterBase):
+    cadw_function = "TemporalHierarchy"
+
     """Temporal Hierarchical Forecasting (v0.9.24).
 
     Parameters:
@@ -98,8 +102,9 @@ class TemporalHierarchy(ApproximationMixin):
 
     def __init__(
         self, levels, forecaster_factory,
-        reconciliation="optimal_ols", agg="sum",
+        reconciliation="optimal_ols", agg="sum", *, output_col: str = "forecast",
     ):
+        super().__init__(output_col=output_col)
         if not levels or int(levels[0]) != 1:
             raise ValueError(
                 f"TemporalHierarchy: levels must start with 1 "
@@ -132,7 +137,11 @@ class TemporalHierarchy(ApproximationMixin):
         self.agg = agg
         self._is_fitted = False
 
-    def fit(self, df, target_col, *, time_col=None, group_col=None):
+    def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None, memory_guard=None):
+        target_col = target_col if target_col is not None else target
+        if target_col is None:
+            raise ValueError('TemporalHierarchy.fit: target_col (or target) is required')
+        df = _bind_memory_guard(df, memory_guard)
         # v0.9.90-S5b: store guard for _fit_one (base path only).
         self._mg = getattr(df, "_memory_guard", None)
         # v0.9.129: reset cumulative estimate for multi-group check.
@@ -396,21 +405,7 @@ class TemporalHierarchy(ApproximationMixin):
             )
         return self.models_, self.top_down_probs_
 
-    def predict(self, steps, *, group=None):
-        if not self._is_fitted:
-            raise RuntimeError(
-                "TemporalHierarchy.predict called before fit"
-            )
-        if not isinstance(steps, int):
-            raise TypeError(
-                f"TemporalHierarchy.predict: steps must be int; "
-                f"got {type(steps).__name__}"
-            )
-        if steps < 1:
-            raise ValueError(
-                f"TemporalHierarchy.predict: steps must be >= 1; "
-                f"got {steps}"
-            )
+    def _predict(self, steps: int, *, group=None) -> np.ndarray:
         models, _ = self._models_for(group)
         n_ks = [(steps + m - 1) // m for m in self.levels]
         y_hat = []
@@ -421,6 +416,34 @@ class TemporalHierarchy(ApproximationMixin):
             y_hat.append(fc)
         y_all = np.concatenate(y_hat)
         return self._reconcile(y_all, steps, group=group)
+
+    def predict(self, steps=None, *, horizon=None, group=None):
+        if group is not None:
+            if not self._is_fitted:
+                raise RuntimeError("TemporalHierarchy.predict called before fit")
+            if not isinstance(steps, int) or isinstance(steps, bool):
+                raise TypeError(f"TemporalHierarchy.predict: steps must be int; got {type(steps).__name__}")
+            if steps < 1:
+                raise ValueError(f"TemporalHierarchy.predict: steps must be >= 1; got {steps}")
+            return self._predict(steps, group=group)
+        return super().predict(steps, horizon=horizon)
+
+    def _get_state(self) -> dict:
+        state = super()._get_state()
+        if not state:
+            return state
+        if hasattr(self, "models_") and isinstance(self.models_, dict):
+            state["models_"] = {str(k): m.to_dict() for k, m in self.models_.items()}
+        return state
+
+    def _set_state(self, state: dict) -> None:
+        if not state:
+            return
+        from cadw.pipeline import _STEP_REGISTRY
+        m_dict = state.pop("models_", None)
+        super()._set_state(state)
+        if isinstance(m_dict, dict):
+            self.models_ = {int(k): _STEP_REGISTRY[v["type"]].from_dict(v) for k, v in m_dict.items()}
 
     def predict_level(self, steps, level, *, group=None):
         if not (0 <= level < len(self.levels)):
@@ -440,3 +463,13 @@ class TemporalHierarchy(ApproximationMixin):
 
 
 __all__ = ["TemporalHierarchy"]
+
+
+def _register_temporal_hierarchy() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(TemporalHierarchy.__name__, TemporalHierarchy)
+    except Exception:
+        pass
+
+_register_temporal_hierarchy()

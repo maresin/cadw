@@ -2,12 +2,14 @@
 from __future__ import annotations
 import numpy as np
 from .ts_features import _check
-from .forecaster_base import ForecasterBase, _check_df, _extract_series
+from .forecaster_base import ForecasterBase, _bind_memory_guard, _check_df, _extract_series
 from .target_transforms import AutoStationarizer, BaseTransformer, Differencer, MSTLTransformer, STLTransformer
 
 # ── TransformedTargetForecaster ──────────────────────────────────
 
 class TransformedTargetForecaster(ForecasterBase):
+    cadw_function = "TransformedTargetForecaster"
+
     """Pipeline: transformers (in order) then forecaster.
 
     At fit: y -> t1 -> t2 -> ... -> tN -> base.fit(tN_result)
@@ -21,9 +23,8 @@ class TransformedTargetForecaster(ForecasterBase):
         Base model fit on the fully-transformed series.
     """
 
-    def __init__(self, transformers: list[BaseTransformer],
-                 forecaster: ForecasterBase):
-        super().__init__()
+    def __init__(self, transformers: list[BaseTransformer], forecaster: ForecasterBase, *, output_col: str = "forecast"):
+        super().__init__(output_col=output_col)
         if not transformers:
             raise ValueError(
                 "TransformedTargetForecaster: at least one transformer")
@@ -53,7 +54,11 @@ class TransformedTargetForecaster(ForecasterBase):
         self.handles_multi_seasonality = getattr(
             forecaster, "handles_multi_seasonality", False)
 
-    def fit(self, df, target_col, *, time_col=None, group_col=None):
+    def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None, memory_guard=None):
+        target_col = target_col if target_col is not None else target
+        if target_col is None:
+            raise ValueError('TransformedTargetForecaster.fit: target_col (or target) is required')
+        df = _bind_memory_guard(df, memory_guard)
         _check_df(df, target_col, time_col, group_col)
         y = _extract_series(df, target_col, time_col=time_col)
         # v0.9.129: guard before O(n) transforms + base forecaster fit.
@@ -80,11 +85,50 @@ class TransformedTargetForecaster(ForecasterBase):
         self._is_fitted = True
         return self
 
-    def predict(self, steps):
+    def _predict(self, steps: int) -> np.ndarray:
         out = self.forecaster.predict(steps)
         for t in reversed(self.transformers):
             out = t.inverse_transform(out, steps)
         return out
+
+    def _get_state(self) -> dict:
+        state = super()._get_state()
+        if not state:
+            return state
+        if hasattr(self.forecaster, "to_dict"):
+            state["_forecaster"] = self.forecaster.to_dict()
+        t_states = []
+        for t in self.transformers:
+            td = {"__cls__": type(t).__name__}
+            for k, v in t.__dict__.items():
+                if isinstance(v, np.ndarray):
+                    td[k] = {"__ndarray__": v.tolist(), "dtype": str(v.dtype)}
+                elif isinstance(v, (np.floating, np.integer)):
+                    td[k] = v.item()
+                else:
+                    td[k] = v
+            t_states.append(td)
+        state["_transformers_state"] = t_states
+        return state
+
+    def _set_state(self, state: dict) -> None:
+        if not state:
+            return
+        from cadw.pipeline import _STEP_REGISTRY
+        fc_d = state.pop("_forecaster", None)
+        t_states = state.pop("_transformers_state", None)
+        super()._set_state(state)
+        if isinstance(fc_d, dict):
+            self.forecaster = _STEP_REGISTRY[fc_d["type"]].from_dict(fc_d)
+        if isinstance(t_states, list) and len(t_states) == len(self.transformers):
+            for t, td in zip(self.transformers, t_states):
+                for k, v in td.items():
+                    if k == "__cls__":
+                        continue
+                    if isinstance(v, dict) and "__ndarray__" in v:
+                        setattr(t, k, np.asarray(v["__ndarray__"], dtype=v.get("dtype", "float64")))
+                    else:
+                        setattr(t, k, v)
 
     def predict_in_sample(self, df=None):
         """v0.9.182: accepts df for OOC inner forecasters (Naive v0.9.182+).
@@ -146,6 +190,8 @@ class TransformedTargetForecaster(ForecasterBase):
 
 
 class AutoForecastPipeline(ForecasterBase):
+    cadw_function = "AutoForecastPipeline"
+
     """Capability-based per-model transform pipeline.
 
     Wraps any ForecasterBase. Reads its capability flags
@@ -188,8 +234,8 @@ class AutoForecastPipeline(ForecasterBase):
                  seasonal_periods: list | None = None,
                  max_d: int = 2, max_D: int = 1,
                  acf_threshold: float = 0.8,
-                 seasonal_strength_threshold: float = 0.5):
-        super().__init__()
+                 seasonal_strength_threshold: float = 0.5, output_col: str = "forecast"):
+        super().__init__(output_col=output_col)
         if forecaster is None:
             raise ValueError(
                 "AutoForecastPipeline: forecaster is required")
@@ -252,7 +298,11 @@ class AutoForecastPipeline(ForecasterBase):
                     self.seasonal_strength_threshold)))
         return transformers
 
-    def fit(self, df, target_col, *, time_col=None, group_col=None):
+    def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None, memory_guard=None):
+        target_col = target_col if target_col is not None else target
+        if target_col is None:
+            raise ValueError('AutoForecastPipeline.fit: target_col (or target) is required')
+        df = _bind_memory_guard(df, memory_guard)
         if self._pipeline is not None:
             self._pipeline.fit(df, target_col,
                                time_col=time_col, group_col=group_col)
@@ -265,10 +315,32 @@ class AutoForecastPipeline(ForecasterBase):
         self._is_fitted = True
         return self
 
-    def predict(self, steps):
+    def _predict(self, steps: int) -> np.ndarray:
         if self._pipeline is not None:
             return self._pipeline.predict(steps)
         return self.forecaster.predict(steps)
+
+    def _get_state(self) -> dict:
+        state = super()._get_state()
+        if not state:
+            return state
+        if self._pipeline is not None and hasattr(self._pipeline, "to_dict"):
+            state["_inner_ttf"] = self._pipeline.to_dict()
+        elif hasattr(self.forecaster, "to_dict"):
+            state["_inner_fc"] = self.forecaster.to_dict()
+        return state
+
+    def _set_state(self, state: dict) -> None:
+        if not state:
+            return
+        from cadw.pipeline import _STEP_REGISTRY
+        ttf_d = state.pop("_inner_ttf", None)
+        fc_d = state.pop("_inner_fc", None)
+        super()._set_state(state)
+        if isinstance(ttf_d, dict):
+            self._pipeline = _STEP_REGISTRY[ttf_d["type"]].from_dict(ttf_d)
+        elif isinstance(fc_d, dict):
+            self.forecaster = _STEP_REGISTRY[fc_d["type"]].from_dict(fc_d)
 
     def predict_in_sample(self, df=None):
         """v0.9.182: accepts df, passes through to inner pipeline/forecaster.
@@ -312,3 +384,14 @@ class AutoForecastPipeline(ForecasterBase):
             "transformers": [t.get_params()
                              for t in self.transformers],
         }
+
+
+def _register_meta_forecasters() -> None:
+    try:
+        from cadw.pipeline import register_step_type
+        register_step_type(TransformedTargetForecaster.__name__, TransformedTargetForecaster)
+        register_step_type(AutoForecastPipeline.__name__, AutoForecastPipeline)
+    except Exception:
+        pass
+
+_register_meta_forecasters()
