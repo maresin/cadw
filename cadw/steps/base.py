@@ -66,7 +66,8 @@ class Transformer(Step):
     def transform(self, df: "CadwDataFrame") -> "CadwDataFrame": ...
 
     def fit_transform(self, df, target=None):
-        return self.fit(df, target=target).transform(df)
+        self.fit(df, target=target)
+        return self.transform(df)
 
     def output_schema(self, input_schema):
         return input_schema

@@ -1,3 +1,4 @@
+from typing import Any, cast
 # cadw/io/batch_writer.py
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -15,7 +16,7 @@ class BatchWriter(ABC):
 
 class ParquetBatchWriter(BatchWriter):
     def __init__(self, path: str, schema: pa.Schema, compression='snappy', row_group_size=None):
-        self.writer = pq.ParquetWriter(path, schema, compression=compression)
+        self.writer = pq.ParquetWriter(path, schema, compression=cast(Any, compression))
         self.row_group_size = row_group_size
 
     def write_batch(self, batch: pa.RecordBatch):

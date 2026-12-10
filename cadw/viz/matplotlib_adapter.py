@@ -94,7 +94,7 @@ def hist2d_plot(
     img = counts.T
     norm = mcolors.LogNorm(vmin=max(1, img[img > 0].min() if (img > 0).any() else 1),
                            vmax=img.max()) if log_scale else None
-    extent = [x_edges[0], x_edges[-1], y_edges[0], y_edges[-1]]
+    extent = (float(x_edges[0]), float(x_edges[-1]), float(y_edges[0]), float(y_edges[-1]))
     im = ax.imshow(
         img, origin="lower", aspect="auto", extent=extent,
         cmap=cmap, norm=norm, **kwargs,
@@ -151,7 +151,7 @@ def line_plot(
             f"table; got {t.schema.names}"
         )
     ys = t.column(out_col).to_pylist()
-    ax.plot(xs, ys, marker=kwargs.pop("marker", "o"), **kwargs)
+    ax.plot(np.asarray(xs), np.asarray(ys), marker=kwargs.pop("marker", "o"), **kwargs)
     ax.set_xlabel(by)
     ax.set_ylabel(out_col)
     ax.set_title(f"{out_col} by {by}")

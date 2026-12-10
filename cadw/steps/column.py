@@ -236,6 +236,7 @@ class ColumnTransformer:
         for entry in d.get("transformers", []):
             type_name = entry["type"]
             if type_name not in _STEP_REGISTRY:
+                from cadw.pipeline import list_step_types
                 raise NotImplementedError(
                     f"ColumnTransformer.from_dict: unknown nested step "
                     f"type {type_name!r}. Register via "

@@ -127,6 +127,7 @@ class FrameMethod(Transformer):
 
     def transform(self, df):
         if self._mode == "apply":
+            assert self.fn is not None
             return self.fn(df)
         if self._mode == "barrier":
             return getattr(df, self.method_name)(**self.kwargs)
@@ -358,7 +359,7 @@ class FrameMethod(Transformer):
                                        nullable=True))
             return pa.schema(fields)
         if n == "expanding":
-            agg = self.kwargs.get("agg")
+            agg = str(self.kwargs.get("agg") or "")
             cols = self._resolve_cols(input_schema, numeric_only=True)
             fields = list(input_schema)
             for c in cols:
@@ -369,7 +370,7 @@ class FrameMethod(Transformer):
                                        nullable=True))
             return pa.schema(fields)
         if n == "rolling":
-            agg = self.kwargs.get("agg")
+            agg = str(self.kwargs.get("agg") or "")
             cols = self._resolve_cols(input_schema, numeric_only=True)
             fields = list(input_schema)
             for c in cols:
@@ -637,6 +638,7 @@ class FrameMethod(Transformer):
             return 2.0 / (float(span) + 1.0)
         if halflife is not None:
             return 1.0 - math.exp(-math.log(2.0) / float(halflife))
+        assert com is not None
         return 1.0 / (1.0 + float(com))
 
     def _apply_ewm(self, batch):
@@ -658,7 +660,7 @@ class FrameMethod(Transformer):
         return pa.RecordBatch.from_arrays(arrays, schema=out_schema)
 
     def _apply_expanding(self, batch):
-        agg = self.kwargs.get("agg")
+        agg = str(self.kwargs.get("agg") or "")
         mp = int(self.kwargs.get("min_periods", 1))
         cols = self._resolve_cols(batch.schema, numeric_only=True)
         states = self._exec_state.setdefault("expanding", {})
@@ -677,8 +679,10 @@ class FrameMethod(Transformer):
         return pa.RecordBatch.from_arrays(arrays, schema=out_schema)
 
     def _apply_rolling(self, batch):
-        window = int(self.kwargs.get("window"))
-        agg = self.kwargs.get("agg")
+        w_raw = self.kwargs.get("window")
+        assert w_raw is not None
+        window = int(w_raw)
+        agg = str(self.kwargs.get("agg") or "")
         mp_raw = self.kwargs.get("min_periods")
         mp = window if mp_raw is None else int(mp_raw)
         cols = self._resolve_cols(batch.schema, numeric_only=True)

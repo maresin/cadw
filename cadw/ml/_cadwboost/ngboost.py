@@ -57,7 +57,7 @@ class CADWBoostNGBoost:
             learning_rate=self.learning_rate,
             loss="mse", **self.boost_kwargs)
         self.mu_model_.fit(X, y)
-        mu = self.mu_model_.predict(X)
+        mu = np.asarray(self.mu_model_.predict(X), dtype=np.float64)
         resid = y - mu
         abs_resid = np.abs(resid)
 
@@ -74,7 +74,7 @@ class CADWBoostNGBoost:
 
         # Global calibration: scale so mean(sigma_hat) matches theoretical
         # scale. For N(0,1), E[|Z|] = sqrt(2/pi) ≈ 0.7979.
-        raw_sigma = np.maximum(self.sigma_model_.predict(X), self.min_sigma)
+        raw_sigma = np.maximum(np.asarray(self.sigma_model_.predict(X), dtype=np.float64), self.min_sigma)
         target_mean_sigma = float(np.mean(abs_resid) / 0.7979)
         actual_mean_sigma = float(np.mean(raw_sigma))
         self.sigma_scale_ = (
@@ -87,13 +87,13 @@ class CADWBoostNGBoost:
     def predict(self, X):
         if not self.fitted_ or self.mu_model_ is None:
             raise RuntimeError("not fitted")
-        return self.mu_model_.predict(X)
+        return np.asarray(self.mu_model_.predict(X), dtype=np.float64)
 
     def predict_distribution(self, X):
         if not self.fitted_ or self.mu_model_ is None or self.sigma_model_ is None:
             raise RuntimeError("not fitted")
-        mu = self.mu_model_.predict(X)
-        raw_sigma = self.sigma_model_.predict(X)
+        mu = np.asarray(self.mu_model_.predict(X), dtype=np.float64)
+        raw_sigma = np.asarray(self.sigma_model_.predict(X), dtype=np.float64)
         sigma = np.maximum(raw_sigma * self.sigma_scale_, self.min_sigma)
         return mu, sigma
 

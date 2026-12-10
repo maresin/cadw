@@ -76,6 +76,7 @@ class FeatureSelect(Transformer):
 
     def transform(self, df):
         self._ensure_ready_for("transform")
+        assert self._resolved_ is not None
         self._ensure_input_columns(self._resolved_, df._columns)
         missing = [c for c in self._resolved_ if c not in df._columns]
         if missing:

@@ -7,7 +7,7 @@ functions by registering via register_elementwise(name, fn).
 """
 from __future__ import annotations
 
-from typing import Callable, Optional, Sequence
+from typing import Any, cast, Callable, Optional, Sequence
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -38,7 +38,7 @@ def register_elementwise_numpy(name: str, fn) -> None:
 
     def _arrow_wrap(arr: pa.Array) -> pa.Array:
         np_arr = arr.to_numpy(zero_copy_only=False).astype(_np.float64)
-        out = fn(np_arr)
+        out: Any = fn(np_arr)
         return pa.array(out, type=pa.float64())
 
     _ELEMENTWISE_REGISTRY[name] = _arrow_wrap
@@ -67,9 +67,9 @@ def _bootstrap_builtins() -> None:
         _ELEMENTWISE_REGISTRY["square"] = lambda x: pc.multiply(x, x)
     # relu = max(x, 0)
     if "relu" not in _ELEMENTWISE_REGISTRY:
-        _ELEMENTWISE_REGISTRY["relu"] = (
+        _ELEMENTWISE_REGISTRY["relu"] = cast(Any, (
             lambda x: pc.max_element_wise(
-                x, pa.scalar(0.0, type=pa.float64())))
+                x, pa.scalar(0.0, type=pa.float64()))))
     # tanh via math — no native pc; use numpy wrapper
     try:
         import numpy as _np

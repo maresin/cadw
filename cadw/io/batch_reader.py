@@ -139,6 +139,7 @@ class ArrowIPCBatchReader(BatchReader):
 
     @property
     def schema(self) -> pa.Schema:
+        assert self._reader is not None
         full = self._reader.schema
         if self._columns is None:
             return full
@@ -148,6 +149,7 @@ class ArrowIPCBatchReader(BatchReader):
     def total_rows(self) -> int:
         if self._num_batches == 0:
             return 0
+        assert self._reader is not None
         first = self._reader.get_batch(0)
         return first.num_rows * self._num_batches
 

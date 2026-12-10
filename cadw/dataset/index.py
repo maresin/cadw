@@ -16,7 +16,7 @@ CadwIndex: идентичность строк в CadwDataFrame (v0.4.0a).
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Iterator
+from typing import cast, Iterator
 
 import numpy as np
 import pyarrow as pa
@@ -98,9 +98,14 @@ class MaterializedIndex(CadwIndex):
             # combine_chunks для детерминированного доступа; O(N) память,
             # но index обычно уже материализован caller'ом.
             if values.num_chunks > 1:
-                values = values.combine_chunks()
-            values = values.chunk(0) if values.num_chunks == 1 else values
-        self._values = values
+                arr_val: pa.Array = values.combine_chunks()
+            elif values.num_chunks == 1:
+                arr_val = cast(pa.Array, values.chunk(0))
+            else:
+                arr_val = pa.array([], type=values.type)
+        else:
+            arr_val = values
+        self._values: pa.Array = arr_val
 
     def __len__(self) -> int:
         return len(self._values)
@@ -340,8 +345,10 @@ class MaterializedMultiIndex(CadwIndex):
             if isinstance(lv, pa.ChunkedArray):
                 if lv.num_chunks > 1:
                     lv = lv.combine_chunks()
-                if lv.num_chunks == 1:
+                elif lv.num_chunks == 1:
                     lv = lv.chunk(0)
+                else:
+                    lv = pa.array([], type=lv.type)
             if n is None:
                 n = len(lv)
             elif len(lv) != n:
@@ -428,6 +435,7 @@ class MaterializedMultiIndex(CadwIndex):
                 prev = t
                 first = False
                 continue
+            assert prev is not None
             try:
                 if t < prev:
                     return False
@@ -444,6 +452,7 @@ class MaterializedMultiIndex(CadwIndex):
                 prev = t
                 first = False
                 continue
+            assert prev is not None
             try:
                 if t > prev:
                     return False

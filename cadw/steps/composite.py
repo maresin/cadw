@@ -23,7 +23,7 @@ class CompositeStep:
         # any child barrier -> barrier
         def _barrier(s) -> bool:
             v = getattr(s, "is_barrier", True)
-            return v() if callable(v) else bool(v)
+            return bool(v()) if callable(v) else bool(v)
         self.is_barrier = any(_barrier(s) for s in self._steps)
         # v0.9.237b: streamable if all children streamable
         self._streamable = all(

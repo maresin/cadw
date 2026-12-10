@@ -168,7 +168,7 @@ class Dataset:
 
         tmp.rename(target)
         self._column_paths[name] = target
-        self._schema = pa.schema(list(self._schema) + [field])
+        self._schema = pa.schema([(self._schema.names[i], self._schema.types[i]) for i in range(len(self._schema))] + [(field.name, field.type)])
         self._save_meta()
 
     # ---------------- read ----------------
@@ -192,7 +192,7 @@ class Dataset:
             if c not in self._column_paths:
                 raise KeyError(f"column {c!r} not found")
 
-        readers = {c: ipc.open_file(self._column_paths[c]) for c in cols}
+        readers = {c: ipc.open_file(str(self._column_paths[c])) for c in cols}
         n_batches = readers[cols[0]].num_record_batches
 
         if batch_size is None:
@@ -271,7 +271,7 @@ class Dataset:
             return
         meta = json.loads(self._meta_path.read_text())
         schema_bytes = base64.b64decode(meta["schema_b64"])
-        self._schema = pa.ipc.read_schema(pa.BufferReader(schema_bytes))
+        self._schema = pa.ipc.read_schema(pa.py_buffer(schema_bytes))
         self._column_paths = {
             k: self._columns_dir / v for k, v in meta["column_files"].items()
         }
