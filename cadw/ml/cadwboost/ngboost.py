@@ -85,12 +85,12 @@ class CADWBoostNGBoost:
         return self
 
     def predict(self, X):
-        if not self.fitted_:
+        if not self.fitted_ or self.mu_model_ is None:
             raise RuntimeError("not fitted")
         return self.mu_model_.predict(X)
 
     def predict_distribution(self, X):
-        if not self.fitted_:
+        if not self.fitted_ or self.mu_model_ is None or self.sigma_model_ is None:
             raise RuntimeError("not fitted")
         mu = self.mu_model_.predict(X)
         raw_sigma = self.sigma_model_.predict(X)
@@ -109,5 +109,7 @@ class CADWBoostNGBoost:
                           size=(mu.shape[0], n_samples))
 
     def state_nbytes(self):
+        if self.mu_model_ is None or self.sigma_model_ is None:
+            return 0
         return (self.mu_model_.state_nbytes()
                 + self.sigma_model_.state_nbytes())

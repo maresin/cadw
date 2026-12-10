@@ -80,6 +80,7 @@ class _NumpyReg:
         return 0
 
     def predict(self, X):
+        assert self.model is not None
         return self.model.predict(X)
 
     def to_dict(self) -> dict:
@@ -195,16 +196,17 @@ class GBDTForecaster(ForecasterBase):
                 f"GBDTForecaster: decompose={decompose!r} "
                 f"must be 'none', 'stl', 'mstl', or None"
             )
-        if decompose in ("stl", "mstl") and not decompose_periods:
-            raise ValueError(
-                f"GBDTForecaster: decompose={decompose!r} requires "
-                f"decompose_periods non-empty"
-            )
-        if decompose == "mstl" and len(decompose_periods) < 2:
-            raise ValueError(
-                f"GBDTForecaster: decompose='mstl' requires "
-                f">= 2 decompose_periods; got {len(decompose_periods)}"
-            )
+        if decompose in ("stl", "mstl"):
+            if not decompose_periods:
+                raise ValueError(
+                    f"GBDTForecaster: decompose={decompose!r} requires "
+                    f"decompose_periods non-empty"
+                )
+            if decompose == "mstl" and len(decompose_periods) < 2:
+                raise ValueError(
+                    f"GBDTForecaster: decompose='mstl' requires "
+                    f">= 2 decompose_periods; got {len(decompose_periods)}"
+                )
         self.mode = mode
         self.lags = tuple(int(k) for k in lags)
         self.seasonal_periods = tuple(int(s) for s in seasonal_periods)
@@ -252,9 +254,11 @@ class GBDTForecaster(ForecasterBase):
         import copy
         transformers = []
         if self.decompose == "stl":
+            assert self.decompose_periods is not None
             transformers.append(
                 STLTransformer(int(self.decompose_periods[0])))
         elif self.decompose == "mstl":
+            assert self.decompose_periods is not None
             transformers.append(
                 MSTLTransformer(list(self.decompose_periods)))
         if self.differencing == "auto":
@@ -334,6 +338,7 @@ class GBDTForecaster(ForecasterBase):
         """
         if self._n_horizons >= n_hor:
             return  # already have enough
+        assert self._y is not None and self._X is not None and self._idx is not None and self._models is not None
         y = self._y
         X = self._X
         idx = self._idx
@@ -361,6 +366,7 @@ class GBDTForecaster(ForecasterBase):
         self._n_horizons = n_hor
 
     def _build_features_for_step(self, y_hist):
+        assert self._all_lags is not None
         arr = np.empty(len(self._all_lags) + 1, dtype=np.float64)
         for i, k in enumerate(self._all_lags):
             arr[i] = y_hist[-k]
@@ -369,9 +375,9 @@ class GBDTForecaster(ForecasterBase):
 
     def predict(self, steps=None, *, horizon=None):
         if steps is not None and not isinstance(steps, (int, bool)):
-            return super().predict(steps, horizon=horizon)
-        if self._inner_pipeline is not None:
-            return self._inner_pipeline.predict(steps)
+            if horizon is not None:
+                return super().predict(steps, horizon=horizon)
+            return super().predict(steps)
         if not getattr(self, "_is_fitted", False):
             raise RuntimeError(
                 f"{type(self).__name__}.predict called before fit")
@@ -379,6 +385,8 @@ class GBDTForecaster(ForecasterBase):
             raise TypeError(
                 f"GBDTForecaster.predict: steps must be int, "
                 f"got {type(steps).__name__}")
+        if self._inner_pipeline is not None:
+            return self._inner_pipeline.predict(steps)
         if steps < 1:
             raise ValueError(
                 f"GBDTForecaster.predict: steps must be >= 1, "
@@ -396,7 +404,8 @@ class GBDTForecaster(ForecasterBase):
                 state[arr_attr] = {"__ndarray__": arr.tolist(), "dtype": str(arr.dtype)}
         for plain_attr in ("_all_lags", "_feature_names", "_n_horizons"):
             if hasattr(self, plain_attr):
-                state[plain_attr] = getattr(self, plain_attr)
+                val = getattr(self, plain_attr)
+                state[plain_attr] = list(val) if (plain_attr == "_all_lags" and val is not None) else val
         models = getattr(self, "_models", None)
         if isinstance(models, list):
             state["_models"] = [m.to_dict() for m in models]
@@ -407,8 +416,9 @@ class GBDTForecaster(ForecasterBase):
             return
         models_l = state.pop("_models", None)
         super()._set_state(state)
-        if isinstance(getattr(self, "_all_lags", None), list):
-            self._all_lags = tuple(self._all_lags)
+        lags_val = getattr(self, "_all_lags", None)
+        if isinstance(lags_val, list):
+            self._all_lags = tuple(lags_val)
         if isinstance(models_l, list):
             self._models = [_NumpyReg.from_dict(m) for m in models_l]
 
@@ -463,6 +473,7 @@ class GBDTForecaster(ForecasterBase):
         return int(total)
 
     def _predict(self, steps):
+        assert self._y is not None and self._models is not None
         if self.mode == "recursive":
             if self._n_horizons < 1:
                 self._train_n_horizons(1)
@@ -471,19 +482,21 @@ class GBDTForecaster(ForecasterBase):
             model = self._models[0]
             for h in range(steps):
                 x = self._build_features_for_step(y_hist).reshape(1, -1)
-                p = float(model.predict(x)[0])
+                p = float(np.asarray(model.predict(x))[0])
                 out[h] = p
                 y_hist.append(p)
             return out
         # direct / multi_output: guarantee exactly `steps` horizon models.
         self._train_n_horizons(int(steps))
+        assert self._tail_features is not None
         out = np.empty(steps, dtype=np.float64)
         tail = self._tail_features.reshape(1, -1)
         for h in range(steps):
-            out[h] = float(self._models[h].predict(tail)[0])
+            out[h] = float(np.asarray(self._models[h].predict(tail))[0])
         return out
 
     def _predict_in_sample(self):
+        assert self._y is not None and self._all_lags is not None and self._models is not None
         y = self._y
         n = len(y)
         max_lag = max(self._all_lags)
@@ -494,7 +507,7 @@ class GBDTForecaster(ForecasterBase):
             self._train_n_horizons(1)
         X, idx, _ = _build_lag_matrix(y, self.lags, self.seasonal_periods)
         preds = self._models[0].predict(X)
-        out[idx] = preds
+        out[idx] = np.asarray(preds)
         return out
 
 

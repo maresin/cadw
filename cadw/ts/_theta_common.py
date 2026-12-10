@@ -26,7 +26,6 @@ def _naive_seasonal_mae(y: np.ndarray, s: int) -> float:
         return float(np.mean(np.abs(y[s:] - y[:-s])))
     return float(np.mean(np.abs(np.diff(y)))) if y.size > 1 else 1.0
 
-from cadw.ops.metrics import mase as _mase
 
 def _log_transform_batches(df, target_col, *, time_col=None,
                             group_col=None, batch_size=None,
@@ -160,6 +159,7 @@ class _MultiplicativeWrapper(ForecasterBase):
         return self
 
     def predict(self, steps):
+        assert self._inner is not None
         log_f = self._inner.predict(steps)
         return np.exp(log_f)
 
@@ -168,6 +168,7 @@ class _MultiplicativeWrapper(ForecasterBase):
         if not self._is_fitted:
             raise RuntimeError(
                 f"{type(self).__name__}.predict_in_sample called before fit")
+        assert self._inner is not None
         if df is not None:
             log_df, _ = _mk_log_df(
                 df, self.target_col_, time_col=self.time_col_)
@@ -177,6 +178,7 @@ class _MultiplicativeWrapper(ForecasterBase):
             # Legacy path: reconstruct log_df from saved raw y
             import pyarrow as pa
             from cadw import CadwDataFrame
+            assert self.target_col_ is not None
             log_y = np.log(self._saved_y_)
             log_df = CadwDataFrame.from_table(
                 pa.table({self.target_col_: pa.array(log_y,
@@ -189,6 +191,7 @@ class _MultiplicativeWrapper(ForecasterBase):
             f"legacy no-df calls (adds O(n) persistent state).")
 
     def prediction_interval(self, steps, level=0.95):
+        assert self._inner is not None
         lo_log, hi_log = self._inner.prediction_interval(steps, level)
         return np.exp(lo_log), np.exp(hi_log)
 

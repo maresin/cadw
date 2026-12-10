@@ -197,9 +197,11 @@ class VECMModel(ForecasterBase):
         # Solve S11 v = λ M v  → we want eigenvectors of S11⁻¹ M (since M is symmetric, S11 symmetric)
         S11_inv = np.linalg.pinv(S11)
         eigvals, eigvecs = np.linalg.eig(S11_inv @ M)
+        eigvals = np.asarray(eigvals)
+        eigvecs = np.asarray(eigvecs)
         # Sort by eigenvalue descending (largest first), take top r real eigenvectors
-        order = np.argsort(-eigvals.real)
-        beta = eigvecs[:, order[:r]].real
+        order = np.argsort(-np.real(eigvals))
+        beta = np.real(eigvecs)[:, order[:r]]
         # Normalize β' S11 β = I
         norm = beta.T @ S11 @ beta
         try:
@@ -253,7 +255,7 @@ class VECMModel(ForecasterBase):
         return self
 
     def state_nbytes(self):
-        if self.beta_ is None:
+        if self.beta_ is None or self.columns is None:
             return 0
         k = len(self.columns)
         r = self.coint_rank
@@ -261,6 +263,7 @@ class VECMModel(ForecasterBase):
 
     def _forecast_impl(self, steps):
         """VECM-form recursive forecast: ΔY_t = α β' Y_{t-1} + Γ ΔY_lags."""
+        assert self.columns is not None and self.alpha_ is not None and self.beta_ is not None
         k = len(self.columns)
         n_lag_dy = self._n_lag_dy
         Y_hist = list(self.last_p_) if self.last_p_ is not None else []

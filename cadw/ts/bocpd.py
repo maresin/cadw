@@ -515,12 +515,12 @@ def _fit_bocpd_df_streaming(df, value_col, *,
         argmax_out = np.asarray(final_argmax).ravel()
 
     return BOCPDResult(
-        decision_scores=decision_scores_out,
-        labels=labels_out,
+        decision_scores=np.asarray(decision_scores_out),
+        labels=np.asarray(labels_out),
         threshold=threshold,
         changepoints=np.asarray(changepoints, dtype=np.int64),
         run_length_posterior=run_length_posterior,
-        argmax_run_length=argmax_out,
+        argmax_run_length=np.asarray(argmax_out),
         hazard_rate=H,
         mu0=mu0, kappa0=kappa0, alpha0=alpha0, beta0=beta0,
         run_length_threshold=run_length_threshold,

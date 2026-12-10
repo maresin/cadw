@@ -177,7 +177,9 @@ def _resolve_solver(d: int, alpha: float, mg) -> str:
     est_closed = 3 * (d + 1) * (d + 1) * 8
     if hasattr(mg, "available_bytes") and callable(mg.available_bytes):
         try:
-            avail = int(mg.available_bytes())
+            raw_avail = mg.available_bytes()
+            assert isinstance(raw_avail, (int, float))
+            avail = int(raw_avail)
             return "sgd" if est_closed > int(avail * 0.5) else "closed"
         except Exception:
             pass

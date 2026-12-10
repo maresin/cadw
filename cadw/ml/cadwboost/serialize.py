@@ -31,7 +31,7 @@ def _tree_to_dict(tree) -> dict:
 def _dict_to_tree(d: dict):
     from .tree import Tree
     mode = d["mode"]
-    values = np.array(d["values"], dtype=np.float64) if d["values"] else None
+    values = np.array(d.get("values") or [], dtype=np.float64)
     coefs = np.array(d["coefs"], dtype=np.float64) if d.get("coefs") else None
     if mode == "symmetric":
         splits = np.array(d["splits"], dtype=np.int64) if d["splits"] else None

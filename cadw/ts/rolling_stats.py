@@ -215,9 +215,10 @@ def rolling_stats(
     stats = list(stats)
     parsed = [_parse_stat(s) for s in stats]
     # validate autocorr lag < min(window)
+    assert windows is not None
     min_w = windows[0]
     for name, k in parsed:
-        if name == "autocorr" and k >= min_w:
+        if name == "autocorr" and k is not None and k >= min_w:
             raise ValueError(
                 f"rolling_stats: autocorr lag {k} >= min(window) {min_w}"
             )

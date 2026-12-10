@@ -55,6 +55,8 @@
 # fit goes through the existing MemoryGuard-aware machinery.
 from __future__ import annotations
 
+from typing import Any, Callable
+
 from cadw.ts.forecaster_base import ForecasterBase, _bind_memory_guard
 from cadw.core.approximation import ApproximationMixin
 
@@ -101,7 +103,7 @@ class TemporalHierarchy(ForecasterBase):
     """
 
     def __init__(
-        self, levels, forecaster_factory,
+        self, levels, forecaster_factory: Callable[..., Any],
         reconciliation="optimal_ols", agg="sum", *, output_col: str = "forecast",
     ):
         super().__init__(output_col=output_col)
@@ -190,10 +192,11 @@ class TemporalHierarchy(ForecasterBase):
         # v0.9.129: cumulative check across groups (single + multi).
         # Per-group peak = n*(1 + sum(1/m))*8. Cumulative bounded
         # by n_total <= 1e6.
-        if getattr(self, "_mg", None) is not None:
+        mg = getattr(self, "_mg", None)
+        if mg is not None:
             est = int(len(y) * (1.0 + sum(1.0 / m for m in self.levels))) * 8
             cumulative = getattr(self, "_cumulative_est", 0)
-            self._mg.check_state(cumulative + est, name="thf.fit_one")
+            mg.check_state(cumulative + est, name="thf.fit_one")
             self._cumulative_est = cumulative + est
         y_per_level = [_aggregate(y, m, self.agg) for m in self.levels]
         models = []
@@ -351,6 +354,7 @@ class TemporalHierarchy(ForecasterBase):
                     f"== 0; got {steps}"
                 )
             _, probs = self._models_for(group)
+            assert probs is not None
             y_top = y_all[-n_ks[-1]:]
             out = np.zeros(steps, dtype=np.float64)
             for j in range(len(y_top)):
@@ -358,8 +362,10 @@ class TemporalHierarchy(ForecasterBase):
                     out[j * m_top + p] = y_top[j] * probs[p]
             return out
         if self.reconciliation == "optimal_ols":
+            assert S is not None
             return np.linalg.pinv(S) @ y_all
         if self.reconciliation == "optimal_wls":
+            assert S is not None
             # MinT-WLS: W[i] = residual variance of the level that
             # position i belongs to. From in-sample residuals; fall
             # back to OLS if the residual-variance weights are not
@@ -426,6 +432,8 @@ class TemporalHierarchy(ForecasterBase):
             if steps < 1:
                 raise ValueError(f"TemporalHierarchy.predict: steps must be >= 1; got {steps}")
             return self._predict(steps, group=group)
+        if steps is None:
+            return super().predict(horizon=int(horizon or 1))
         return super().predict(steps, horizon=horizon)
 
     def _get_state(self) -> dict:
@@ -458,7 +466,7 @@ class TemporalHierarchy(ForecasterBase):
         for j in range(n_k):
             c0 = j * m
             c1 = min(c0 + m, steps)
-            out[j] = y_bottom[c0:c1].sum()
+            out[j] = np.asarray(y_bottom)[c0:c1].sum()
         return out
 
 

@@ -1,5 +1,7 @@
 """Composite meta-forecasters wrapping target transformers and auto pipelines."""
 from __future__ import annotations
+
+from typing import Any
 import numpy as np
 from cadw.prep.ts_features import _check
 from .forecaster_base import ForecasterBase, _bind_memory_guard, _check_df, _extract_series
@@ -99,7 +101,7 @@ class TransformedTargetForecaster(ForecasterBase):
             state["_forecaster"] = self.forecaster.to_dict()
         t_states = []
         for t in self.transformers:
-            td = {"__cls__": type(t).__name__}
+            td: dict[str, Any] = {"__cls__": type(t).__name__}
             for k, v in t.__dict__.items():
                 if isinstance(v, np.ndarray):
                     td[k] = {"__ndarray__": v.tolist(), "dtype": str(v.dtype)}
@@ -139,18 +141,18 @@ class TransformedTargetForecaster(ForecasterBase):
           inner uses no-df path.
         """
         import inspect
+        fc: Any = self.forecaster
         accepts_df = False
         if df is not None:
             try:
-                sig = inspect.signature(
-                    self.forecaster.predict_in_sample)
+                sig = inspect.signature(fc.predict_in_sample)
                 accepts_df = "df" in sig.parameters
             except (ValueError, TypeError):
                 accepts_df = False
         if accepts_df:
-            out = self.forecaster.predict_in_sample(df)
+            out = fc.predict_in_sample(df)
         else:
-            out = self.forecaster.predict_in_sample()
+            out = fc.predict_in_sample()
         # In-sample: inverse_transform with `steps = len(out)`; no
         # original_tail needed because state from fit is available.
         for t in reversed(self.transformers):
@@ -162,8 +164,9 @@ class TransformedTargetForecaster(ForecasterBase):
         # endpoints. Exact interval transform only for linear inverters
         # (differencing is linear); STL inverse is additive so endpoints
         # stay valid.
-        if hasattr(self.forecaster, "prediction_interval"):
-            lo, hi = self.forecaster.prediction_interval(steps, level)
+        fc: Any = self.forecaster
+        if hasattr(fc, "prediction_interval"):
+            lo, hi = fc.prediction_interval(steps, level)
         else:
             f = self.forecaster.predict(steps)
             lo, hi = f, f
@@ -359,15 +362,17 @@ class AutoForecastPipeline(ForecasterBase):
                 accepts_df = "df" in sig.parameters
             except (ValueError, TypeError):
                 accepts_df = False
+        t_any: Any = target
         if accepts_df:
-            return target.predict_in_sample(df)
-        return target.predict_in_sample()
+            return t_any.predict_in_sample(df)
+        return t_any.predict_in_sample()
 
     def prediction_interval(self, steps, level=0.95):
         target = (self._pipeline if self._pipeline is not None
                   else self.forecaster)
-        if hasattr(target, "prediction_interval"):
-            return target.prediction_interval(steps, level)
+        t_any: Any = target
+        if hasattr(t_any, "prediction_interval"):
+            return t_any.prediction_interval(steps, level)
         f = self.predict(steps)
         return f, f
 

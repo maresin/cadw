@@ -275,6 +275,11 @@ class OTMThetaForecaster(ForecasterBase):
 
     def _predict(self, steps):
         """v0.9.183 OOC: uses stored lvl_ (O(1)), not full y_ (was O(n))."""
+        assert (
+            self.n_train_ is not None and self.trend_ is not None
+            and self.slope_ is not None and self.lvl_ is not None
+            and self.w2_ is not None and self.r_ is not None
+        )
         n = self.n_train_
         a, b = self.trend_, self.slope_
         h = np.arange(1, steps + 1, dtype=np.float64)
@@ -341,6 +346,7 @@ class OTMThetaForecaster(ForecasterBase):
     def prediction_interval(self, steps, level=0.95):
         z = math.sqrt(2.0) * _erfinv(2.0 * (0.5 + level / 2.0) - 1.0)
         f = self.predict(steps)
+        assert self.sigma2_ is not None
         sig = float(np.sqrt(max(self.sigma2_, 0.0)))
         h = np.arange(1, steps + 1, dtype=np.float64)
         band = z * sig * np.sqrt(h)

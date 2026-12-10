@@ -84,7 +84,7 @@ class Tree:
     right_child: Optional[np.ndarray] = None
     is_leaf: Optional[np.ndarray] = None
     # Common
-    values: np.ndarray = None
+    values: Optional[np.ndarray] = None
     coefs: Optional[np.ndarray] = None
 
     def predict(self, codes, X_raw=None):
@@ -93,6 +93,7 @@ class Tree:
         return self._predict_leafwise(codes, X_raw)
 
     def _leaf_idx_symmetric(self, codes):
+        assert self.splits is not None
         n = codes.shape[0]
         leaf_idx = np.zeros(n, dtype=np.int64)
         for level in range(self.max_depth):
@@ -105,15 +106,22 @@ class Tree:
         return leaf_idx
 
     def _predict_symmetric(self, codes, X_raw):
+        assert self.values is not None
         leaf_idx = self._leaf_idx_symmetric(codes)
         if not self.linear:
             return self.values[leaf_idx]
         if X_raw is None:
             raise ValueError("linear leaves require X_raw at predict")
+        assert self.coefs is not None
         return self.values[leaf_idx] + np.einsum(
             "ij,ij->i", X_raw, self.coefs[leaf_idx])
 
     def _predict_leafwise(self, codes, X_raw):
+        assert (
+            self.feature is not None and self.threshold is not None
+            and self.is_leaf is not None and self.left_child is not None
+            and self.right_child is not None and self.values is not None
+        )
         n = codes.shape[0]
         node = np.zeros(n, dtype=np.int64)
         for _ in range(len(self.feature) + 1):
@@ -132,6 +140,7 @@ class Tree:
             return self.values[node]
         if X_raw is None:
             raise ValueError("linear leaves require X_raw at predict")
+        assert self.coefs is not None
         return self.values[node] + np.einsum(
             "ij,ij->i", X_raw, self.coefs[node])
 

@@ -113,6 +113,7 @@ class CADWBoostMulticlass:
         return self._softmax(self._raw_logits(X))
 
     def predict(self, X):
+        assert self.classes_ is not None
         proba = self.predict_proba(X)
         return self.classes_[proba.argmax(axis=1)]
 

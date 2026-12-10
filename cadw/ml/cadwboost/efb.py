@@ -84,7 +84,7 @@ def _co_occurrence_matrix(
 
 def _greedy_bundle(
     co_occ: np.ndarray, max_conflicts: int = 0,
-) -> list[Bundle]:
+) -> list[list[int]]:
     """Greedy graph coloring into bundles.
 
     max_conflicts: allowed co-occurrences (0 = strictly exclusive).

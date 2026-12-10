@@ -170,6 +170,7 @@ class Differencer(BaseTransformer):
             y_after_reg = y.copy()
         # Step 2: store seasonal tail (on regular-diffed series)
         if self.D > 0:
+            assert self.seasonal_period is not None
             s = self.seasonal_period
             if y_after_reg.size < self.D * s + 1:
                 raise ValueError(
@@ -189,6 +190,7 @@ class Differencer(BaseTransformer):
         for _ in range(self.lags):
             out = np.diff(out)
         for _ in range(self.D):
+            assert self.seasonal_period is not None
             out = out[self.seasonal_period:] - out[:-self.seasonal_period]
         self.n_obs_used_ = out.size
         return out
@@ -211,9 +213,11 @@ class Differencer(BaseTransformer):
         #   D-th seasonal: y[t] = y_t[t] + sum_{k=1..D} (-1)^(k+1) C(D,k) y[t-k*s]
         # Inverse seasonal first (it was applied last in forward transform).
         if self.D > 0:
+            assert self.seasonal_period is not None
             s = self.seasonal_period
             tail = (self.tail_seasonal_ if original_tail is None
                     else np.asarray(original_tail, dtype=np.float64))
+            assert tail is not None
             need = self.D * s
             if tail.size < need:
                 raise ValueError(
@@ -236,6 +240,7 @@ class Differencer(BaseTransformer):
             d = self.lags
             tail = (self.tail_regular_ if original_tail is None
                     else np.asarray(original_tail, dtype=np.float64))
+            assert tail is not None
             if tail.size < d:
                 raise ValueError(
                     f"Differencer.inverse_transform: tail size="
@@ -288,7 +293,7 @@ class STLTransformer(BaseTransformer):
         self.remainder_ = None
 
     def state_nbytes(self) -> int:
-        if self.seasonal_ is None:
+        if self.seasonal_ is None or self.trend_ is None or self.remainder_ is None:
             return 256
         return int(self.seasonal_.nbytes + self.trend_.nbytes
                    + self.remainder_.nbytes + 256)
@@ -310,6 +315,7 @@ class STLTransformer(BaseTransformer):
     def transform(self, y: np.ndarray) -> np.ndarray:
         if not self._is_fitted:
             raise RuntimeError("STLTransformer.transform: call fit first")
+        assert self.seasonal_ is not None
         y = np.asarray(y, dtype=np.float64).ravel()
         if y.size != self.seasonal_.size:
             raise ValueError(
@@ -329,6 +335,7 @@ class STLTransformer(BaseTransformer):
             raise ValueError(
                 f"STLTransformer.inverse_transform: y_transformed.size="
                 f"{y_t.size} != steps={steps}")
+        assert self.seasonal_ is not None
         s = self.period
         # v0.9.79b-fix1: if steps == full seasonal length, this is
         # in-sample inverse (roundtrip) — use full seasonal array.
@@ -368,7 +375,7 @@ class MSTLTransformer(BaseTransformer):
         self.deseasonalized_ = None
 
     def state_nbytes(self) -> int:
-        if self.seasonals_ is None:
+        if self.seasonals_ is None or self.deseasonalized_ is None:
             return 256
         total = 256 + int(self.deseasonalized_.nbytes)
         for s in self.seasonals_:
@@ -399,6 +406,7 @@ class MSTLTransformer(BaseTransformer):
             raise RuntimeError(
                 "MSTLTransformer.transform: call fit first")
         y = np.asarray(y, dtype=np.float64).ravel()
+        assert self.seasonals_ is not None
         out = y.copy()
         for seasonal in self.seasonals_:
             out = out - seasonal
@@ -416,6 +424,7 @@ class MSTLTransformer(BaseTransformer):
             raise ValueError(
                 f"MSTLTransformer.inverse_transform: y_transformed.size="
                 f"{y_t.size} != steps={steps}")
+        assert self.seasonals_ is not None
         out = y_t.copy()
         # v0.9.79b-fix1: in-sample inverse (roundtrip) uses full seasonal
         # arrays; forecast uses last cycle tiled per period.
@@ -523,7 +532,8 @@ class AutoStationarizer(Differencer):
         self.D = int(chosen_D)
         self.chosen_d_ = int(chosen_d)
         self.chosen_D_ = int(chosen_D)
-        return super().fit(y)
+        super().fit(y)
+        return self
 
     def get_params(self) -> dict:
         return {

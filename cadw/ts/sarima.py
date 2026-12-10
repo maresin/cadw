@@ -355,7 +355,7 @@ class SARIMAForecaster(ForecasterBase):
         return self
 
     def _fit_manual(self, df, target_col, *, time_col=None, group_col=None,
-                    save_y=False, max_window="auto", strict=False):
+                    save_y=False, max_window: "str | int | None" = "auto", strict=False):
         """Single order fit; window-truncation via _collect_last_w."""
         _check_df(df, target_col, time_col, group_col)
         s = self.s
@@ -517,6 +517,7 @@ class SARIMAForecaster(ForecasterBase):
             self._last_q_e_ = np.empty(0, dtype=np.float64)
 
         # y_levels: last centered value at each regular-diff level
+        assert self._y_centered_recent_ is not None
         if d > 0:
             levels = []
             ycl = self._y_centered_recent_
@@ -588,7 +589,7 @@ class SARIMAForecaster(ForecasterBase):
                         )
                         if res is None:
                             continue
-                        if aic < best_aic:
+                        if aic is not None and aic < best_aic:
                             best_aic = aic
                             best = res
                             best_info = {
@@ -601,6 +602,7 @@ class SARIMAForecaster(ForecasterBase):
             raise ValueError(
                 "SARIMA auto: all candidate fits failed; try reducing grid"
             )
+        assert best_info is not None
         self._ar, self._ma, self._sigma2, self._yd = best
         self._order_ = best_info["order"]
         self._seasonal_order_ = best_info["seasonal_order"]
@@ -638,6 +640,7 @@ class SARIMAForecaster(ForecasterBase):
         P, D, Q = self._seasonal_order_
         s = self.s
         if d or D:
+            assert self._y_levels_ is not None and self._seas_last_ is not None
             fc = _integrate_back(
                 fc_diff, tuple(self._y_levels_), d, D, s,
                 self._seas_last_,
@@ -658,6 +661,7 @@ class SARIMAForecaster(ForecasterBase):
         if not self._is_fitted:
             raise RuntimeError(
                 f"{type(self).__name__}.predict_in_sample called before fit")
+        assert self.n_train_ is not None
         n_out = int(self.n_train_)
         p, d, q = self._order_
         P, D, Q = self._seasonal_order_

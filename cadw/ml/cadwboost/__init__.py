@@ -1,5 +1,9 @@
 """CADWBoost — full gradient booster prototype."""
+from typing import TYPE_CHECKING
 from .model import CADWBoost
+
+if TYPE_CHECKING:
+    from cadw.ts.cadwboost_forecaster import CADWBoostForecaster, fit_forecaster
 from .multiclass import CADWBoostMulticlass, fit_gbdt_multiclass
 from .ngboost import CADWBoostNGBoost
 

@@ -90,9 +90,11 @@ def _resolve_columns(
                 )
         return cols
     # Numeric-only auto-detect
+    schema = df._dataset.schema
+    assert schema is not None
     cols = []
     for c in df.columns:
-        t = df._dataset.schema.field(c).type
+        t = schema.field(c).type
         if pa.types.is_integer(t) or pa.types.is_floating(t):
             cols.append(c)
     return cols
@@ -102,12 +104,14 @@ def _output_schema(
     df: "CadwDataFrame", scaled_cols: set[str],
 ) -> pa.Schema:
     """All fields nullable=True (§13.4/169); scaled cols → float64."""
+    schema = df._dataset.schema
+    assert schema is not None
     fields = []
     for c in df._columns:
         if c in scaled_cols:
             fields.append(pa.field(c, pa.float64(), nullable=True))
         else:
-            orig = df._dataset.schema.field(c)
+            orig = schema.field(c)
             fields.append(pa.field(c, orig.type, nullable=True))
     return pa.schema(fields)
 
@@ -200,6 +204,7 @@ class StandardScaler(StatefulTransformer):
     def transform(self, df):
         self._ensure_ready_for("transform")
         self._ensure_input_columns(self._columns, df._columns)
+        assert self._columns is not None and self._mean is not None and self._std is not None
         cols_set = set(self._columns)
         mean = self._mean
         std = self._std
@@ -334,6 +339,7 @@ class MinMaxScaler(StatefulTransformer):
     def transform(self, df):
         self._ensure_ready_for("transform")
         self._ensure_input_columns(self._columns, df._columns)
+        assert self._columns is not None and self._scale is not None and self._min_adj is not None
         cols_set = set(self._columns)
         scale = self._scale
         min_adj = self._min_adj
@@ -430,6 +436,7 @@ class MaxAbsScaler(StatefulTransformer):
     def transform(self, df):
         self._ensure_ready_for("transform")
         self._ensure_input_columns(self._columns, df._columns)
+        assert self._columns is not None and self._max_abs is not None
         cols_set = set(self._columns)
         max_abs = self._max_abs
 
@@ -499,6 +506,7 @@ class RobustScaler(StatefulTransformer):
         iqr: dict[str, float] = {}
         for c in cols:
             q = df.quantile(c, [0.25, 0.5, 0.75])
+            assert isinstance(q, list)
             q25, q50, q75 = q[0], q[1], q[2]
             if q50 != q50:  # NaN check
                 median[c] = 0.0
@@ -515,6 +523,7 @@ class RobustScaler(StatefulTransformer):
     def transform(self, df):
         self._ensure_ready_for("transform")
         self._ensure_input_columns(self._columns, df._columns)
+        assert self._columns is not None and self._median is not None and self._iqr is not None
         cols_set = set(self._columns)
         median = self._median
         iqr = self._iqr

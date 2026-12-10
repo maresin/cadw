@@ -160,7 +160,7 @@ class CADWBoost(Model):
         if hasattr(X, '_dataset') or hasattr(X, '_columns'):
             x_cols = list(self.feature_names_) if self.feature_names_ else [c for c in X.columns if c != self.output_col]
             return self.predict_df(X, x_cols, output='df')
-        if not self.fitted_:
+        if not self.fitted_ or self.loss_ is None:
             raise RuntimeError("CADWBoost not fitted")
         return self.loss_.predict_from_raw(self._raw_predict(X))
 
@@ -180,6 +180,7 @@ class CADWBoost(Model):
         return raw
 
     def predict_proba(self, X):
+        assert self.loss_ is not None
         if self.loss_.task != "binary":
             raise ValueError(
                 f"predict_proba only for binary losses (logistic/focal); "
@@ -220,6 +221,7 @@ class CADWBoost(Model):
             arr = self.imp_gain_
         else:
             raise ValueError(f"unknown importance kind {kind!r}")
+        assert self.feature_names_ is not None and arr is not None
         return dict(zip(self.feature_names_, arr))
 
     def state_nbytes(self):
@@ -231,8 +233,9 @@ class CADWBoost(Model):
                 tree_state += t.splits.nbytes
             if t.coefs is not None:
                 tree_state += t.coefs.nbytes
-        bin_state = sum(a.nbytes for a in self.thresholds_)
-        return int(tree_state + bin_state + 256 + self.tree_weights_.nbytes)
+        bin_state = sum(np.asarray(a).nbytes for a in self.thresholds_)
+        w_bytes = int(np.asarray(self.tree_weights_).nbytes) if self.tree_weights_ is not None else 0
+        return int(tree_state + bin_state + 256 + w_bytes)
 
     def save_json(self, path):
         """Save fitted model to JSON file."""
@@ -294,7 +297,8 @@ class CADWBoost(Model):
             return
         from .serialize import dict_to_model
         restored = dict_to_model(state, type(self))
-        self.__dict__.update(restored.__dict__)
+        for k, v in restored.__dict__.items():
+            setattr(self, k, v)
         self._fitted_ = bool(self.fitted_)
 
 

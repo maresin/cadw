@@ -16,11 +16,13 @@ from the in-sample residual sigma. RAM is O(n + s), no extra state.
 """
 from __future__ import annotations
 
+from typing import Any
+
 from cadw.ts.forecaster_base import _bind_memory_guard
 
 import time
 import warnings
-from typing import Optional
+from typing import Any, Optional
 
 import numpy as np
 
@@ -279,14 +281,16 @@ class ETSForecaster(ForecasterBase):
         self.n_train_ = n_total
         if not self.trend and s == 1:
             alphas = np.linspace(0.05, 0.95, 19)
-            best = (np.inf, None)
+            best_sse, best_a = np.inf, 0.5
             for a in alphas:
                 _, _, _, sse, _ = _ses_fit(y, a, 0.0, 0.0, 1.0, 1, self.seasonal, False)
-                if sse < best[0]:
-                    best = (sse, a)
-            self.alpha_, self.beta_, self.gamma_, self.phi_ = best[1], 0.0, 0.0, 1.0
+                if sse < best_sse:
+                    best_sse, best_a = sse, float(a)
+            self.alpha_, self.beta_, self.gamma_, self.phi_ = best_a, 0.0, 0.0, 1.0
         else:
-            a, b, g, p = _grid_search(y, s, self.seasonal, self.damped)
+            res_gs = _grid_search(y, s, self.seasonal, self.damped)
+            assert res_gs is not None
+            a, b, g, p = res_gs
             self.alpha_, self.beta_, self.gamma_, self.phi_ = a, (b if self.trend else 0.0), g, p
         lvl, tr, season, sse, fitted = _ses_fit(
             y, self.alpha_, self.beta_, self.gamma_, self.phi_, s,
@@ -441,6 +445,7 @@ class ETSForecaster(ForecasterBase):
                         "damped": False, "fallback": True}
             best_aicc = float("inf")
         else:
+            assert best_cfg is not None
             selected = {
                 "label": best_cfg["label"],
                 "trend": best_cfg["trend_label"],
@@ -450,20 +455,21 @@ class ETSForecaster(ForecasterBase):
 
         self.best_model_ = best_model
         self.selected_config_ = selected
+        bm_any: Any = best_model
         # Mirror best_model_ state on outer (for unified API)
-        self.seasonal_period = best_model.seasonal_period
-        self.seasonal = best_model.seasonal
-        self.trend = best_model.trend
-        self.damped = best_model.damped
-        self.lvl_ = best_model.lvl_
-        self.tr_ = best_model.tr_
-        self.season_ = best_model.season_
-        self.alpha_ = best_model.alpha_
-        self.beta_ = best_model.beta_
-        self.gamma_ = best_model.gamma_
-        self.phi_ = best_model.phi_
-        self.sigma2_ = best_model.sigma2_
-        self.n_train_ = best_model.n_train_
+        self.seasonal_period = bm_any.seasonal_period
+        self.seasonal = bm_any.seasonal
+        self.trend = bm_any.trend
+        self.damped = bm_any.damped
+        self.lvl_ = bm_any.lvl_
+        self.tr_ = bm_any.tr_
+        self.season_ = bm_any.season_
+        self.alpha_ = bm_any.alpha_
+        self.beta_ = bm_any.beta_
+        self.gamma_ = bm_any.gamma_
+        self.phi_ = bm_any.phi_
+        self.sigma2_ = bm_any.sigma2_
+        self.n_train_ = bm_any.n_train_
         self._saved_y_ = None
 
         # Propagate ApproximationInfo from best inner model
@@ -478,10 +484,14 @@ class ETSForecaster(ForecasterBase):
         return self
 
     def _predict_auto(self, steps):
-        return self.best_model_.predict(steps)
+        bm: Any = self.best_model_
+        assert bm is not None
+        return bm.predict(steps)
 
     def _predict_in_sample_auto(self, df=None):
-        return self.best_model_.predict_in_sample(df)
+        bm: Any = self.best_model_
+        assert bm is not None
+        return bm.predict_in_sample(df)
 
 
     def state_nbytes(self):
@@ -503,15 +513,17 @@ class ETSForecaster(ForecasterBase):
             return self._predict_auto(steps)
         s = self.seasonal_period
         out = np.empty(steps, dtype=np.float64)
+        assert self.lvl_ is not None and self.tr_ is not None and self.n_train_ is not None and self.phi_ is not None
         lvl, tr = self.lvl_, self.tr_
         n = self.n_train_  # v0.9.184: O(1) instead of self.y_.size
         phi = self.phi_
         for h in range(steps):
             idx = (n + h) % s if s > 1 else 0
+            seas_val = float(self.season_[idx]) if (s > 1 and self.season_ is not None) else (0.0 if self.seasonal == "additive" else 1.0)
             if self.seasonal == "additive":
-                f = lvl + (sum(tr * phi ** k for k in range(1, h + 1)) if self.damped else tr * (h + 1)) + (self.season_[idx] if s > 1 else 0.0)
+                f = lvl + (sum(tr * phi ** k for k in range(1, h + 1)) if self.damped else tr * (h + 1)) + seas_val
             else:
-                f = (lvl + (sum(tr * phi ** k for k in range(1, h + 1)) if self.damped else tr * (h + 1))) * (self.season_[idx] if s > 1 else 1.0)
+                f = (lvl + (sum(tr * phi ** k for k in range(1, h + 1)) if self.damped else tr * (h + 1))) * seas_val
             out[h] = f
         return out
 
@@ -551,6 +563,7 @@ class ETSForecaster(ForecasterBase):
         from scipy.stats import norm
         z = float(norm.ppf(0.5 + level / 2.0))
         f = self.predict(steps)
+        assert self.sigma2_ is not None
         sig = float(np.sqrt(self.sigma2_))
         h = np.arange(1, steps + 1, dtype=np.float64)
         band = z * sig * np.sqrt(h)

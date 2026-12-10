@@ -152,7 +152,7 @@ class EnsembleForecaster(ForecasterBase):
 
     # ── Weight computation ────────────────────────────────────
 
-    def _resolve_weights_spec(self, n: int) -> str:
+    def _resolve_weights_spec(self, n: int) -> str | None:
         """Normalize weights_spec to a strategy name or None (custom)."""
         w = self.weights_spec
         if isinstance(w, str):

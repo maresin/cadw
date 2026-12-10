@@ -41,6 +41,8 @@ Pure numpy (no sklearn/statsmodels/scipy/torch in this module).
 """
 from __future__ import annotations
 
+from typing import Any
+
 from cadw.ts.forecaster_base import _bind_memory_guard
 from cadw.ts._theta_common import _mase  # noqa: F401
 
@@ -348,11 +350,14 @@ class ThetaForecaster(ForecasterBase):
 
     def _predict(self, steps: int) -> np.ndarray:
         if self.params == "auto":
-            return self.best_model_.predict(steps)
+            bm: Any = self.best_model_
+            return bm.predict(steps)
         return self._predict_manual(steps)
 
     def predict(self, steps=None, *, horizon=None):
         """v0.9.194 dispatcher (supports int steps and CadwDataFrame Pipeline)."""
+        if steps is None:
+            return super().predict(horizon=int(horizon or 1))
         return super().predict(steps, horizon=horizon)
 
     def predict_in_sample(self, df=None):
@@ -366,21 +371,22 @@ class ThetaForecaster(ForecasterBase):
 
     def _predict_in_sample_auto(self, df):
         import inspect
+        bm: Any = self.best_model_
         if df is not None:
             try:
-                sig = inspect.signature(
-                    self.best_model_.predict_in_sample)
+                sig = inspect.signature(bm.predict_in_sample)
                 if "df" in sig.parameters:
-                    return self.best_model_.predict_in_sample(df)
+                    return bm.predict_in_sample(df)
             except (ValueError, TypeError):
                 pass
-        return self.best_model_.predict_in_sample()
+        return bm.predict_in_sample()
 
     def prediction_interval(self, steps, level=0.95):
         """v0.9.194 dispatcher."""
         if self.params == "auto":
-            if hasattr(self.best_model_, "prediction_interval"):
-                return self.best_model_.prediction_interval(steps, level)
+            bm: Any = self.best_model_
+            if hasattr(bm, "prediction_interval"):
+                return bm.prediction_interval(steps, level)
             f = self.predict(steps)
             return f, f
         return self._prediction_interval_manual(steps, level)
@@ -554,6 +560,7 @@ class ThetaForecaster(ForecasterBase):
 
     def _predict_manual(self, steps):
         """v0.9.183 OOC: uses stored lvl_ (O(1)), not full y_ (was O(n))."""
+        assert self.n_train_ is not None and self.trend_ is not None and self.slope_ is not None and self.lvl_ is not None
         n = self.n_train_
         a, b = self.trend_, self.slope_
         theta_0_f = _ols_forecast(a, b, n, steps)
@@ -715,6 +722,7 @@ class ThetaForecaster(ForecasterBase):
     def _prediction_interval_manual(self, steps, level=0.95):
         z = math.sqrt(2.0) * _erfinv(2.0 * (0.5 + level / 2.0) - 1.0)
         f = self.predict(steps)
+        assert self.sigma2_ is not None
         sig = float(np.sqrt(max(self.sigma2_, 0.0)))
         h = np.arange(1, steps + 1, dtype=np.float64)
         band = z * sig * np.sqrt(h)

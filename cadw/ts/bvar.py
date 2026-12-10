@@ -201,13 +201,14 @@ class BVARModel(ForecasterBase):
         return self
 
     def state_nbytes(self):
-        if self.beta_ is None:
+        if self.beta_ is None or self.columns is None:
             return 0
         k = len(self.columns)
         m = 1 + k * self.p
         return int((m * k + k * self.p + 256) * 8)
 
     def _predict(self, steps):
+        assert self.columns is not None and self.beta_ is not None
         k = len(self.columns)
         p = self.p
         hist = list(self.last_p_) if self.last_p_ is not None else []
@@ -222,6 +223,7 @@ class BVARModel(ForecasterBase):
         return out
 
     def forecast_vector(self, steps):
+        assert self.columns is not None and self.beta_ is not None and self.last_p_ is not None
         k = len(self.columns)
         p = self.p
         buf = [h.copy() for h in self.last_p_]

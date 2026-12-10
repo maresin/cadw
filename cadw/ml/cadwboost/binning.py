@@ -146,6 +146,7 @@ def compute_binning(
         elif mode == "uniform":
             thresh = _uniform_thresholds(col, max_bins)
         else:
+            assert hess is not None
             thresh = _weighted_thresholds(col, hess, max_bins)
 
         codes_j = np.searchsorted(thresh, col, side="left").astype(np.uint8)

@@ -1,7 +1,10 @@
 """CADWBoostForecaster — time-series forecaster built on CADWBoost (Model step)."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from cadw.ml.cadwboost.model import CADWBoost
 
 import numpy as np
 
@@ -126,6 +129,7 @@ class CADWBoostForecaster(ForecasterBase):
             if horizon < 1:
                 raise ValueError(f"horizon must be >=1; got {horizon}")
             self.max_horizon_ = int(horizon)
+            from cadw.ml.cadwboost.model import CADWBoost
             self.models_ = []
             for h in range(1, horizon + 1):
                 X, y = _make_y_direct(series, self.lags, h)
@@ -151,7 +155,7 @@ class CADWBoostForecaster(ForecasterBase):
             )
         assert self.series_ is not None
         if self.mode == "direct":
-            assert self.models_ is not None
+            assert self.models_ is not None and self.series_ is not None
             h = min(steps, self.max_horizon_)
             X_last = np.empty((1, len(self.lags)))
             for j, lag in enumerate(self.lags):

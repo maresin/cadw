@@ -131,6 +131,7 @@ class VARModel(ForecasterBase):
 
     def forecast_vector(self, steps):
         """Multi-step forecast matrix (steps x k) for all endogenous series."""
+        assert self.Y_ is not None and self.intercept_ is not None and self.coef_ is not None
         k = self.Y_.shape[1]
         hist = list(self.Y_[-self.p:]) if self.p > 0 else []
         out = np.empty((steps, k), dtype=np.float64)
@@ -145,6 +146,7 @@ class VARModel(ForecasterBase):
         return out
 
     def _predict_in_sample(self):
+        assert self.fitted_ is not None
         return self.fitted_[:, 0].copy()
 
 
