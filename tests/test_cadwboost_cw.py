@@ -26,7 +26,7 @@ def _mk_df(n, d=4, seed=0, kind="reg"):
 @pytest.mark.parametrize("n", [1000, 5000, 20000])
 def test_state_nbytes_n_independent(n):
     from cadw.ml.cadwboost import CADWBoost
-    from cadw.ml.cadwboost.dataframe import fit_df
+    from cadw.ml._cadwboost._dataframe import fit_df
     df = _mk_df(n, 4)
     m = CADWBoost(n_estimators=10, max_depth=4, loss="mse",
                    tree_mode="symmetric", random_state=42)
@@ -40,7 +40,7 @@ def test_state_nbytes_n_independent(n):
 def test_state_nbytes_bounded_across_n():
     """state(n=1k) vs state(n=20k) ratio <= 1.5 (tree shape may vary slightly)."""
     from cadw.ml.cadwboost import CADWBoost
-    from cadw.ml.cadwboost.dataframe import fit_df
+    from cadw.ml._cadwboost._dataframe import fit_df
     states = []
     for n in (1000, 20000):
         df = _mk_df(n, 4, seed=0)
@@ -56,7 +56,7 @@ def test_state_nbytes_bounded_across_n():
 # OOC vs memory bit-identical
 def test_ooc_vs_memory_bitexact():
     from cadw.ml.cadwboost import CADWBoost
-    from cadw.ml.cadwboost.dataframe import fit_df, predict_df_to_numpy
+    from cadw.ml._cadwboost._dataframe import fit_df, predict_df_to_numpy
     df = _mk_df(2000, 4, seed=1)
     m_mem = CADWBoost(n_estimators=10, max_depth=4, loss="mse",
                        tree_mode="symmetric", random_state=42)
@@ -84,7 +84,7 @@ def test_ooc_vs_memory_bitexact():
 def test_ooc_ratio_under_2():
     """Peak ratio n=200k vs n=50k < 2.0 (true OOC)."""
     from cadw.ml.cadwboost import CADWBoost
-    from cadw.ml.cadwboost.ooc import fit_ooc
+    from cadw.ml._cadwboost._ooc import fit_ooc
 
     def _peak(n):
         mg = MemoryGuard(max_memory_mb=1000)
@@ -106,7 +106,7 @@ def test_ooc_ratio_under_2():
 def test_guard_accepts_moderate():
     """Moderate guard accepts (n=1k, state ~20KB)."""
     from cadw.ml.cadwboost import CADWBoost
-    from cadw.ml.cadwboost.dataframe import fit_df
+    from cadw.ml._cadwboost._dataframe import fit_df
     df = _mk_df(1000, 4)
     m = CADWBoost(n_estimators=10, max_depth=4, loss="mse",
                    tree_mode="symmetric", random_state=42)
@@ -124,7 +124,7 @@ def test_symmetric_state_formula():
     use 2^depth (worst case); test asserts proportional growth only.
     """
     from cadw.ml.cadwboost import CADWBoost
-    from cadw.ml.cadwboost.dataframe import fit_df
+    from cadw.ml._cadwboost._dataframe import fit_df
     df = _mk_df(1000, 4)
     m10 = CADWBoost(n_estimators=10, max_depth=4, loss="mse",
                      tree_mode="symmetric", random_state=42)

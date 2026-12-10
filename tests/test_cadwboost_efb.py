@@ -1,6 +1,6 @@
 """v0.9.224-a: CadwBoost EFB (Exclusive Feature Bundling) tests."""
 import numpy as np
-from cadw.ml.cadwboost.efb import build_bundles, apply_bundles, Bundle
+from cadw.ml._cadwboost._efb import build_bundles, apply_bundles, Bundle
 
 
 def _mk_codes(n=500, d=10, n_bins=8, seed=0):

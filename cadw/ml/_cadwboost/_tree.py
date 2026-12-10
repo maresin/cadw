@@ -13,8 +13,8 @@ from typing import Optional
 
 import numpy as np
 
-from .histogram import build_histogram
-from .split_finder import (
+from ._histogram import build_histogram
+from ._split_finder import (
     SplitResult,
     best_split_per_node,
     best_split_symmetric,

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .histogram import Histogram
+from ._histogram import Histogram
 
 
 @dataclass

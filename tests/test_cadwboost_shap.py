@@ -1,7 +1,7 @@
 """v0.9.224-a: CadwBoost SHAP-style contributions tests."""
 import numpy as np
 from cadw.ml.cadwboost import CADWBoost
-from cadw.ml.cadwboost.shap import (
+from cadw.ml._cadwboost._shap import (
     feature_contributions, summarize_contributions, top_k_contributors)
 
 

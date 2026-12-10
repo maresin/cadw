@@ -26,9 +26,9 @@ MAX_OOC_SAMPLE = 50_000  # fixed reservoir size for binning
 
 import numpy as np
 
-from .binning import compute_binning, apply_binning
-from .histogram import Histogram
-from .split_finder import best_split_symmetric
+from ._binning import compute_binning, apply_binning
+from ._histogram import Histogram
+from ._split_finder import best_split_symmetric
 
 
 def _memmap(path, shape, dtype):
@@ -124,7 +124,7 @@ def _stream_histogram(codes_mm, pred_mm, y_mm, loss, splits_so_far,
 
 def _compute_pred_update(model, tree, codes_mm, pred_mm, n_total, batch_size):
     """pred_mm += lr × tree(codes_mm) per-batch."""
-    from .tree import _constant_leaf_values  # noqa: F401 (unused, structure)
+    from ._tree import _constant_leaf_values  # noqa: F401 (unused, structure)
     n, d = codes_mm.shape
     for start in range(0, n_total, batch_size):
         end = min(start + batch_size, n_total)
@@ -137,7 +137,7 @@ def _compute_pred_update(model, tree, codes_mm, pred_mm, n_total, batch_size):
 def _fit_symmetric_ooc(model, codes_mm, y_mm, n_total, n_bins,
                        batch_size, mg):
     """Fit symmetric boosting loop with OOC histograms."""
-    from .tree import Tree, _constant_leaf_values
+    from ._tree import Tree, _constant_leaf_values
 
     d = codes_mm.shape[1]
     init = model.loss_.init_pred(np.array(y_mm[:min(n_total, 10_000)]))

@@ -29,7 +29,7 @@ def _tree_to_dict(tree) -> dict:
 
 
 def _dict_to_tree(d: dict):
-    from .tree import Tree
+    from ._tree import Tree
     mode = d["mode"]
     values = np.array(d.get("values") or [], dtype=np.float64)
     coefs = np.array(d["coefs"], dtype=np.float64) if d.get("coefs") else None

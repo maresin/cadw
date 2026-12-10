@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
-    from cadw.ml.cadwboost.model import CADWBoost
+    from cadw.ml._cadwboost.model import CADWBoost
 
 import numpy as np
 
@@ -97,7 +97,7 @@ class CADWBoostForecaster(ForecasterBase):
         memory_guard=None,
     ):
         """Fit on either CadwDataFrame (with target_col/target) or 1D array-like."""
-        from cadw.ml.cadwboost.model import CADWBoost
+        from cadw.ml._cadwboost.model import CADWBoost
         col = target_col if target_col is not None else target
         if col is not None or hasattr(df_or_series, "_dataset") or hasattr(df_or_series, "_columns"):
             if col is None:
@@ -129,7 +129,7 @@ class CADWBoostForecaster(ForecasterBase):
             if horizon < 1:
                 raise ValueError(f"horizon must be >=1; got {horizon}")
             self.max_horizon_ = int(horizon)
-            from cadw.ml.cadwboost.model import CADWBoost
+            from cadw.ml._cadwboost.model import CADWBoost
             self.models_ = []
             for h in range(1, horizon + 1):
                 X, y = _make_y_direct(series, self.lags, h)
@@ -189,7 +189,7 @@ class CADWBoostForecaster(ForecasterBase):
         return s_bytes
 
     def _get_state(self) -> dict:
-        from cadw.ml.cadwboost.serialize import model_to_dict
+        from cadw.ml._cadwboost._serialize import model_to_dict
         if not self._fitted_:
             return {}
         return {
@@ -201,8 +201,8 @@ class CADWBoostForecaster(ForecasterBase):
         }
 
     def _set_state(self, state: dict) -> None:
-        from cadw.ml.cadwboost.model import CADWBoost
-        from cadw.ml.cadwboost.serialize import dict_to_model
+        from cadw.ml._cadwboost.model import CADWBoost
+        from cadw.ml._cadwboost._serialize import dict_to_model
         if not state:
             return
         s_list = state.get("series_")

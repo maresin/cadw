@@ -1,6 +1,6 @@
 """v0.9.224-a: CadwBoost sampling (none/random/GOSS) tests."""
 import numpy as np
-from cadw.ml.cadwboost.sampling import (
+from cadw.ml._cadwboost._sampling import (
     sample_none, sample_random, sample_goss, SampleMask)
 
 

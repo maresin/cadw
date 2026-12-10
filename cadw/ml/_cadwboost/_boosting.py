@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from .sampling import sample_goss, sample_random
-from .tree import fit_leafwise_tree, fit_symmetric_tree
+from ._sampling import sample_goss, sample_random
+from ._tree import fit_leafwise_tree, fit_symmetric_tree
 
 
 def _tree_params(model):

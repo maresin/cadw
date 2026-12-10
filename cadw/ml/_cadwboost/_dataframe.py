@@ -74,7 +74,7 @@ def fit_df(model, df, X_cols, y_col, *, mode: str = "memory",
         return model
 
     # OOC path (P1)
-    from .ooc import fit_ooc
+    from ._ooc import fit_ooc
     return fit_ooc(model, df, X_cols, y_col, memory_guard=memory_guard)
 
 

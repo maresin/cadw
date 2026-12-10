@@ -5,7 +5,7 @@ import pytest
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard
 from cadw.ml.cadwboost import CADWBoost
-from cadw.ml.cadwboost.dataframe import (
+from cadw.ml._cadwboost._dataframe import (
     fit_df, predict_df, predict_proba_df, predict_df_to_numpy)
 
 

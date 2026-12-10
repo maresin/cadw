@@ -82,10 +82,10 @@ def feature_contributions(model, X, feature_names=None):
     if feature_names is None:
         feature_names = model.feature_names_
 
-    from .binning import apply_binning
+    from ._binning import apply_binning
     codes = apply_binning(X, model.thresholds_, model.missing_bin)
     if model.bundles_ is not None:
-        from .efb import apply_bundles
+        from ._efb import apply_bundles
         codes, _ = apply_bundles(codes, model.bundles_)
 
     contrib = np.zeros((n, d), dtype=np.float64)

@@ -5,9 +5,9 @@ import numpy as np
 
 from cadw.steps.base import Model
 
-from .binning import apply_binning, compute_binning
-from .boosting import boost_dart, boost_standard
-from .losses import make_loss
+from ._binning import apply_binning, compute_binning
+from ._boosting import boost_dart, boost_standard
+from ._losses import make_loss
 
 
 class CADWBoost(Model):
@@ -131,7 +131,7 @@ class CADWBoost(Model):
 
         # EFB: bundle mutually exclusive features (LightGBM-style)
         if self.efb and d > 2:
-            from .efb import apply_bundles, build_bundles
+            from ._efb import apply_bundles, build_bundles
             bundles = build_bundles(
                 codes, n_bins,
                 max_conflicts=self.efb_max_conflicts, rng=rng)
@@ -168,7 +168,7 @@ class CADWBoost(Model):
         X = np.asarray(X, dtype=np.float64)
         codes = apply_binning(X, self.thresholds_, self.missing_bin)
         if self.bundles_ is not None:
-            from .efb import apply_bundles
+            from ._efb import apply_bundles
             codes, _ = apply_bundles(codes, self.bundles_)
         n = X.shape[0]
         raw = np.full(n, self.init_pred_)
@@ -239,31 +239,31 @@ class CADWBoost(Model):
 
     def save_json(self, path):
         """Save fitted model to JSON file."""
-        from .serialize import save_json as _save
+        from ._serialize import save_json as _save
         _save(self, path)
 
     @classmethod
     def load_json(cls, path):
         """Load model from JSON file (returns fitted CADWBoost)."""
-        from .serialize import load_json as _load
+        from ._serialize import load_json as _load
         return _load(path, cls)
 
     def fit_df(self, df, X_cols, y_col, *, mode="memory",
                memory_guard=None):
         """Fit from CadwDataFrame. mode="memory" (n≤10^6) or "ooc"."""
-        from .dataframe import fit_df as _fit_df
+        from ._dataframe import fit_df as _fit_df
         return _fit_df(self, df, X_cols, y_col, mode=mode,
                        memory_guard=memory_guard)
 
     def predict_df(self, df, X_cols, *, output="numpy", memory_guard=None):
         """Predict on CadwDataFrame, per-batch streaming."""
-        from .dataframe import predict_df as _predict_df
+        from ._dataframe import predict_df as _predict_df
         return _predict_df(self, df, X_cols, output=output,
                            memory_guard=memory_guard)
 
     def predict_proba_df(self, df, X_cols, *, memory_guard=None):
         """Streaming predict_proba (binary only)."""
-        from .dataframe import predict_proba_df as _pp
+        from ._dataframe import predict_proba_df as _pp
         return _pp(self, df, X_cols, memory_guard=memory_guard)
 
     def contributions(self, X, feature_names=None):
@@ -272,12 +272,12 @@ class CADWBoost(Model):
         Sum of contributions + init_pred ≈ prediction (on raw/logit scale).
         See shap.py for details.
         """
-        from .shap import feature_contributions
+        from ._shap import feature_contributions
         return feature_contributions(self, X, feature_names)
 
     def contributions_summary(self, X):
         """Global feature importances from contributions (|mean|, mean, std)."""
-        from .shap import summarize_contributions
+        from ._shap import summarize_contributions
         contrib = self.contributions(X)
         return summarize_contributions(contrib, self.feature_names_)
 
@@ -289,13 +289,13 @@ class CADWBoost(Model):
     def _get_state(self) -> dict:
         if not getattr(self, "fitted_", False):
             return {}
-        from .serialize import model_to_dict
+        from ._serialize import model_to_dict
         return model_to_dict(self)
 
     def _set_state(self, state: dict) -> None:
         if not state:
             return
-        from .serialize import dict_to_model
+        from ._serialize import dict_to_model
         restored = dict_to_model(state, type(self))
         for k, v in restored.__dict__.items():
             setattr(self, k, v)
@@ -311,3 +311,7 @@ def _register_cadwboost() -> None:
 
 
 _register_cadwboost()
+
+
+CADWBoostRegressor = CADWBoost
+CADWBoostClassifier = CADWBoost

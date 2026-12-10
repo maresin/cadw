@@ -5,7 +5,7 @@ import pyarrow as pa
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, measure_peak_traced
 from cadw.ml.cadwboost import CADWBoost
-from cadw.ml.cadwboost.ooc import fit_ooc, MAX_OOC_BATCH, MAX_OOC_SAMPLE
+from cadw.ml._cadwboost._ooc import fit_ooc, MAX_OOC_BATCH, MAX_OOC_SAMPLE
 
 
 def _mk_df(n, d=4, seed=0):
@@ -25,7 +25,7 @@ def test_ooc_constants():
 
 def test_fit_ooc_matches_memory():
     """fit_ooc vs fit_df(mode='memory') on same data -> same predictions (small n)."""
-    from cadw.ml.cadwboost.dataframe import fit_df, predict_df_to_numpy
+    from cadw.ml._cadwboost._dataframe import fit_df, predict_df_to_numpy
     df = _mk_df(1000, 4)
     X_cols = [f"x{j}" for j in range(4)]
     mg = MemoryGuard(max_memory_mb=2000)

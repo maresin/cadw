@@ -10,7 +10,7 @@ from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 from cadw.core.models import DataChars
 from cadw.dataframe import CadwDataFrame
 from cadw.dataset import Dataset
-from cadw.ml.cadwboost.model import CADWBoost
+from cadw.ml._cadwboost.model import CADWBoost
 from cadw.pipeline import Pipeline
 from cadw.ts.cadwboost_forecaster import CADWBoostForecaster
 

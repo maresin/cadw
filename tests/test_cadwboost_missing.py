@@ -1,6 +1,6 @@
 """v0.9.224-a: CadwBoost missing value default direction tests."""
 import numpy as np
-from cadw.ml.cadwboost.missing import split_gain_with_default
+from cadw.ml._cadwboost._missing import split_gain_with_default
 
 
 def test_split_gain_with_default_shape():

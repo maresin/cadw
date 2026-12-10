@@ -1,7 +1,7 @@
 """v0.9.224-a: CadwBoost serialize roundtrip tests."""
 import numpy as np
 from cadw.ml.cadwboost import CADWBoost
-from cadw.ml.cadwboost.serialize import (
+from cadw.ml._cadwboost._serialize import (
     save_json, load_json, model_to_dict, dict_to_model)
 
 
