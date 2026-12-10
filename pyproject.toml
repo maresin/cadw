@@ -1,7 +1,7 @@
 [project]
 name = "cadw-framework"
-version = "0.9.257"
-description = "Add your description here"
+version = "0.9.258"
+description = "Out-of-core Arrow-native tabular and time-series ML framework with bounded-memory execution"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -24,7 +24,6 @@ reportUnknownArgumentType = false
 reportUnknownMemberType = false
 reportMissingTypeStubs = false
 reportPrivateUsage = false
-reportUnannotatedClassAttribute = false
 reportImplicitOverride = false
 reportDeprecated = false
 reportGeneralTypeIssues = "warning"   # не error
@@ -55,10 +54,8 @@ viz = [
     "seaborn>=0.13",
 ]
 dev = [
-    "matplotlib>=3.8",
+    {include-group = "viz"},
     "pandas>=3.0", # v0.9.6e1: test reference helpers use pandas
-    "plotly>=5.18",
-    "seaborn>=0.13",
     "pytest>=9.0.3",
     "pylint>=4.0.5",
     "pyright>=1.1.409",

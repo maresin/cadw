@@ -1,4 +1,6 @@
-## [Unreleased] — 2026-12-11 (package refactor, Model(Step) migration, and full static typing)
+## [Unreleased]
+
+## — 2026-12-11 (package refactor, Model(Step) migration, and full static typing)
 
 ### Changed
 - **Package layout & family imports (`cadw/_family_imports.py`, `docs/ml_tools/*.yaml`):**
