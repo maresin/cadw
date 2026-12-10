@@ -1,3 +1,4 @@
+from typing import Any
 #!/usr/bin/env python3
 """Bench: D.2.1 LambdaMART — time/RSS vs sklearn pointwise GBDT."""
 from __future__ import annotations
@@ -32,7 +33,7 @@ def make(nq, per_q, d=8, seed=0):
         rel = (s > 0.5).astype(int) + (s > 1.2).astype(int) + (s > 2.0).astype(int)
         rows.append(X); qs += [q] * per_q; ys += rel.tolist()
     X = np.vstack(rows)
-    cols = {f"f{j}": pa.array(X[:, j]) for j in range(d)}
+    cols: dict[str, pa.Array] = {f"f{j}": pa.array(X[:, j]) for j in range(d)}
     cols["y"] = pa.array(ys, type=pa.int64()); cols["q"] = pa.array(qs, type=pa.int64())
     return CadwDataFrame.from_table(pa.table(cols)), X, np.array(ys), np.array(qs)
 

@@ -36,7 +36,7 @@ def run(U, I, c=6, k=8, iters=5, seed=0):
         for i in range(I):
             if Xu[u] @ Yi[i] > 0.5:
                 us.append(u); its.append(i)
-    d = {"u": pa.array(us, type=pa.int64()), "i": pa.array(its, type=pa.int64())}
+    d: dict[str, pa.Array] = {"u": pa.array(us, type=pa.int64()), "i": pa.array(its, type=pa.int64())}
     for j in range(c):
         d[f"c{j}"] = pa.array([Ct[i, j] for i in its])
     df = CadwDataFrame.from_table(pa.table(d))

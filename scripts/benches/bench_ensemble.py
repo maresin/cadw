@@ -11,7 +11,7 @@ from cadw.ts.ensemble import EnsembleForecaster
 from cadw.ts.theta import ThetaForecaster
 from cadw.ts.auto_theta import AutoThetaForecaster
 from cadw.ts.auto_ets import AutoETSForecaster
-from cadw.ts.models import NaiveForecaster
+from cadw.ts.naive import NaiveForecaster
 
 
 def _seasonal(n, s=12, seed=0, trend=0.05, season_amp=5.0):
@@ -71,6 +71,7 @@ def main():
         f = ens.predict(truth.size)
         t = time.perf_counter() - t0
         mase = _mase(truth, f, y)
+        assert ens.member_weights_ is not None and ens.member_val_mase_ is not None
         results["ensemble_inverse_mase"] = {
             "mase": round(mase, 4),
             "fit_predict_s": round(t, 3),

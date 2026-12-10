@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import numpy as np
 
-from cadw.ml.kshape import fit_kshape
+from cadw.ts.kshape import fit_kshape
 
 
 def main() -> None:

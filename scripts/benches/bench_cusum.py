@@ -5,7 +5,7 @@ import json, sys, time, tracemalloc
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import numpy as np
-from cadw.ml.cusum import fit_cusum
+from cadw.ts.cusum import fit_cusum
 
 
 def main() -> None:
@@ -33,13 +33,14 @@ def main() -> None:
     _, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
 
-    recall = float(np.mean(r.labels[pos] == 1))
+    labels = np.asarray(r.labels)
+    recall = float(np.mean(labels[pos] == 1))
     out = {
         "model": "cusum", "n": n,
         "n_changes": n_changes, "n_anomaly_points": int(len(pos)),
-        "detected": int(r.labels[pos].sum()),
+        "detected": int(labels[pos].sum()),
         "recall": round(recall, 4),
-        "total_flagged": int(r.labels.sum()),
+        "total_flagged": int(labels.sum()),
         "k": r.k, "h": r.h,
         "threshold": round(float(r.threshold), 4),
         "fit_time_s": round(elapsed, 4),

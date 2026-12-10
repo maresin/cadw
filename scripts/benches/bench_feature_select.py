@@ -24,7 +24,7 @@ class RSS:
     def delta(self):
         return self.peak - self.b
 
-from cadw.ml.feature_select import fit_feature_select
+from cadw.prep.feature_select import fit_feature_select
 
 def make(n, seed=0, d=20):
     rng=np.random.RandomState(seed)

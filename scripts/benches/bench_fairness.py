@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, ".")
 import numpy as np, pyarrow as pa, psutil
 from cadw import CadwDataFrame
-from cadw.ml.fairness import fairness_metrics
+from cadw.ops.fairness import fairness_metrics
 
 class S:
     def __init__(self, iv=0.005):

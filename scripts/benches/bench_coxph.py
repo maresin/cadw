@@ -1,3 +1,4 @@
+from typing import Any
 #!/usr/bin/env python3
 """Bench: D.3.1 CoxPH vs lifelines (coef agreement, time, RSS)."""
 from __future__ import annotations
@@ -36,7 +37,7 @@ def make(n, d=5, seed=0, batch=50_000):
         T = -np.log(rng.uniform(size=sz)) / np.exp(X @ beta) * 2.0
         C = rng.exponential(scale=3.0, size=sz)
         E = (T <= C).astype(np.int64)
-        cols = {f"x{j}": pa.array(X[:, j]) for j in range(d)}
+        cols: dict[str, pa.Array] = {f"x{j}": pa.array(X[:, j]) for j in range(d)}
         cols["T"] = pa.array(np.minimum(T, C)); cols["E"] = pa.array(E, type=pa.int64())
         parts.append(pa.record_batch(cols))
     return CadwDataFrame.from_table(pa.Table.from_batches(parts)), X, beta

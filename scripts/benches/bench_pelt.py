@@ -24,7 +24,7 @@ class RSS:
     def delta(self):
         return self.peak - self.b
 
-from cadw.ml.pelt import fit_pelt
+from cadw.ts.pelt import fit_pelt
 import ruptures as rpt
 
 def make(n, seed=0):

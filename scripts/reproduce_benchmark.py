@@ -13,13 +13,16 @@ Usage:
 """
 from __future__ import annotations
 
+from typing import Any, cast
+
 import argparse
 import json
 import sys
 import time
+from typing import Any, cast
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, cast, Any, Callable
 
 import numpy as np
 import pyarrow as pa
@@ -110,7 +113,7 @@ def repro_iforest(seed: int = 0) -> ReproResult:
     mg = MemoryGuard(max_memory_mb=200)
     t0 = time.time()
     cadw_model = fit_isolation_forest(
-        df, cols, n_trees=100, contamination=0.05,
+        df, cols, n_trees=100, contamination=cast(Any, 0.05),
         memory_guard=mg, **_seed_kwargs(fit_isolation_forest, seed),
     )
     cadw_time = time.time() - t0
@@ -122,7 +125,7 @@ def repro_iforest(seed: int = 0) -> ReproResult:
     cadw_peak = 0.0  # MemoryGuard has no peak attr; use psutil if needed
 
     t0 = time.time()
-    ref = IsolationForest(n_estimators=100, random_state=seed, contamination=0.05)
+    ref = IsolationForest(n_estimators=100, random_state=seed, contamination=cast(Any, 0.05))
     ref.fit(X)
     ref_time = time.time() - t0
     ref_auc = roc_auc_score(y, -ref.score_samples(X))
@@ -238,7 +241,7 @@ def repro_coxph(seed: int = 0) -> ReproResult:
     t0 = time.time()
     cadw_model = fit_coxph(
         df, cols, "duration", "event",
-        memory_guard=mg, **_seed_kwargs(fit_coxph, seed),
+        memory_guard=mg, **cast(Any, _seed_kwargs(fit_coxph, seed)),
     )
     cadw_time = time.time() - t0
     risk_table = cadw_model.predict_risk(df, output="memory")
@@ -276,7 +279,7 @@ def repro_coxph(seed: int = 0) -> ReproResult:
 def repro_als(seed: int = 0) -> ReproResult:
     """CADW ALS vs implicit.ALS on NDCG@10 over held-out interactions."""
     from cadw.ml.als import fit_als
-    from implicit.als import AlternatingLeastSquares
+    from implicit.als import AlternatingLeastSquares  # type: ignore[import-not-found]
     from scipy.sparse import csr_matrix
 
     users, items = samples.gen_recsys_like(seed=seed)

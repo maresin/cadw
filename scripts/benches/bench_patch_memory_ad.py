@@ -5,7 +5,7 @@ import json, sys, time, tracemalloc
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import numpy as np
-from cadw.ml.patch_memory_ad import fit_patch_memory_ad
+from cadw.ts.patch_memory_ad import fit_patch_memory_ad
 
 
 def main() -> None:

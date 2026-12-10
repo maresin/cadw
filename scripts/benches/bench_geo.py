@@ -24,7 +24,7 @@ class RSS:
     def delta(self):
         return self.peak - self.b
 
-from cadw.ml.geo import fit_geo_agg, haversine
+from cadw.prep.geo import fit_geo_agg, haversine
 
 def make(n, seed=0):
     rng=np.random.RandomState(seed)

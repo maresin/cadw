@@ -35,7 +35,7 @@ def run(n):
     df=make(n); gc.collect()
     with RSS() as s_:
         t0=time.time(); m=ThetaForecaster().fit(df,"y"); f=m.predict(12); dt=time.time()-t0
-    out=dict(n=n, fit_predict_s=round(dt,3), alpha=round(m.alpha_,3), sigma=round(float(np.sqrt(m.sigma2_)),4), peak_mb=round(s_.delta/1048576,1), state_b=m.state_nbytes())
+    out=dict(n=n, fit_predict_s=round(dt,3), alpha=round(float(m.alpha_ or 0.0),3), sigma=round(float(np.sqrt(float(m.sigma2_ or 0.0))),4), peak_mb=round(s_.delta/1048576,1), state_b=m.state_nbytes())
     print(json.dumps(out)); return out
 
 if __name__=="__main__":

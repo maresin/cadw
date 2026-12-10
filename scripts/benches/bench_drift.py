@@ -24,7 +24,7 @@ class RSS:
     def delta(self):
         return self.peak - self.b
 
-from cadw.ml.drift import ks_2samp, psi, chi2_categorical, welch_t, mann_whitney, cuped
+from cadw.ops.drift import ks_2samp, psi, chi2_categorical, welch_t, mann_whitney, cuped
 
 def run(n):
     rng=np.random.RandomState(0)

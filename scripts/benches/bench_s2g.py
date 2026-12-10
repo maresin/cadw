@@ -5,7 +5,7 @@ import json, sys, time, tracemalloc
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import numpy as np
-from cadw.ml.s2g import fit_s2g
+from cadw.ts.s2g import fit_s2g
 
 
 def _bench_segments(n: int = 50_000, n_segments: int = 20,

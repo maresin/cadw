@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import numpy as np
 
-from cadw.ml.dwt_mlead import fit_dwt_mlead
+from cadw.ts.dwt_mlead import fit_dwt_mlead
 
 
 def main() -> None:

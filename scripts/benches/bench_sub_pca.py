@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import numpy as np
 
-from cadw.ml.sub_pca import fit_sub_pca
+from cadw.ts.sub_pca import fit_sub_pca
 
 
 def main() -> None:

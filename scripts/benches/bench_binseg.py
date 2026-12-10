@@ -5,7 +5,7 @@ import json, sys, time, tracemalloc
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import numpy as np
-from cadw.ml.binseg import fit_binseg
+from cadw.ts.binseg import fit_binseg
 
 
 def main() -> None:

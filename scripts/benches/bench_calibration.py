@@ -24,7 +24,7 @@ class RSS:
     def delta(self):
         return self.peak - self.b
 
-from cadw.ml.calibration import fit_calibration
+from cadw.prep.calibration import fit_calibration
 
 def make(n, seed=0, d=3):
     rng=np.random.RandomState(seed)

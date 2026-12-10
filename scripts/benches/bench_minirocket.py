@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, ".")
 import numpy as np, pyarrow as pa, psutil
 from cadw import CadwDataFrame
-from cadw.ml.minirocket import fit_minirocket
+from cadw.ts.minirocket import fit_minirocket
 
 
 class RSS:

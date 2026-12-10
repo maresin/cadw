@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, ".")
 import numpy as np, pyarrow as pa, psutil
 from cadw import CadwDataFrame
-from cadw.ml.matrix_profile import fit_matrix_profile
+from cadw.ts.matrix_profile import fit_matrix_profile
 
 class RSS:
     def __init__(self, iv=0.005):

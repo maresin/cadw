@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import numpy as np
 
-from cadw.ml.tspq import fit_t2q
+from cadw.ts.tspq import fit_t2q
 
 
 def main() -> None:

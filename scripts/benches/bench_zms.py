@@ -5,7 +5,7 @@ import json, sys, time, tracemalloc
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import numpy as np
-from cadw.ml.zms import fit_zms
+from cadw.ts.zms import fit_zms
 
 
 def main() -> None:
@@ -22,11 +22,12 @@ def main() -> None:
     elapsed = time.perf_counter() - t0
     _, peak = tracemalloc.get_traced_memory()
     tracemalloc.stop()
-    recall = float(np.mean(r.labels[pos] == 1))
+    labels = np.asarray(r.labels)
+    recall = float(np.mean(labels[pos] == 1))
     out = {
         "model": "zms", "n": n, "n_spikes": n_spikes,
-        "detected": int(r.labels[pos].sum()), "recall": round(recall, 4),
-        "total_flagged": int(r.labels.sum()),
+        "detected": int(labels[pos].sum()), "recall": round(recall, 4),
+        "total_flagged": int(labels.sum()),
         "window_size": r.window_size,
         "threshold": round(float(r.threshold), 4),
         "fit_time_s": round(elapsed, 4),

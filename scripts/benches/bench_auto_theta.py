@@ -52,7 +52,7 @@ def main() -> None:
             lambda: AutoThetaForecaster(seasonal_period=s).fit(_df(y), "y"),
             y, truth)
         print(f"  auto_theta: mase={mase_auto}, t={t_auto}s, "
-              f"selected={m_auto.selected_config_['label']}",
+              f"selected={(m_auto.selected_config_ or {}).get('label')}",
               file=sys.stderr)
 
         _, mase_stm, t_stm, _ = _run(

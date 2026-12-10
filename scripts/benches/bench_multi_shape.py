@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import numpy as np
 from cadw.ml.eif import fit_eif
-from cadw.ml.sub_pca import fit_sub_pca
+from cadw.ts.sub_pca import fit_sub_pca
 from cadw.ml.kmeans_ad import fit_kmeans_ad
 from cadw.ml.autoencoder import fit_autoencoder
 from docs.ml_tools.samples import gen_ts_shape_anomaly_multi
