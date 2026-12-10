@@ -52,7 +52,7 @@ def estimate_k_sample_arrow(
     ]
     joined = str_cols[0]
     for c in str_cols[1:]:
-        joined = pc.binary_join_element_wise(joined, c, "\x01")
+        joined = pc.binary_join_element_wise(joined, c, pa.array(["\x01"] * len(joined), type=pa.string()))
     enc = joined.dictionary_encode()
     if enc.dictionary is not None:
         return len(enc.dictionary)

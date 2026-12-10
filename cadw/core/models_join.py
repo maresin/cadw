@@ -126,6 +126,8 @@ class JoinMemoryModel(OpMemoryModel):
         )
         if left_shuffle is None or right_shuffle is None:
             return None
+        from cadw.core.models_groupby import HashShuffleParams
+        assert isinstance(left_shuffle, HashShuffleParams) and isinstance(right_shuffle, HashShuffleParams)
         P = max(left_shuffle.num_partitions, right_shuffle.num_partitions)
         if P < 2:
             return None

@@ -41,7 +41,9 @@ def _validate_timestamp_only(df: "CadwDataFrame", column: str) -> None:
     AttributeError mid-iteration instead of clear TypeError in init.
     Only timestamp types supported for floor/ceil/round.
     """
-    t = df._dataset.schema.field(column).type
+    schema = df._dataset.schema
+    assert schema is not None
+    t = schema.field(column).type
     if not pa.types.is_timestamp(t):
         raise TypeError(
             f".dt.floor/ceil/round: column {column!r} has type {t}; "
@@ -147,26 +149,32 @@ class _DtAccessor:
 
     def floor(self, freq: str) -> "CadwDataFrame":
         _validate_timestamp_only(self._parent, self._column)
+        schema = self._parent._dataset.schema
+        assert schema is not None
         return self._feature_custom(
             "floor",
             lambda arr: _freq_bucket(arr, freq, "floor"),
-            self._parent._dataset.schema.field(self._column).type,
+            schema.field(self._column).type,
         )
 
     def ceil(self, freq: str) -> "CadwDataFrame":
         _validate_timestamp_only(self._parent, self._column)
+        schema = self._parent._dataset.schema
+        assert schema is not None
         return self._feature_custom(
             "ceil",
             lambda arr: _freq_bucket(arr, freq, "ceil"),
-            self._parent._dataset.schema.field(self._column).type,
+            schema.field(self._column).type,
         )
 
     def round(self, freq: str) -> "CadwDataFrame":
         _validate_timestamp_only(self._parent, self._column)
+        schema = self._parent._dataset.schema
+        assert schema is not None
         return self._feature_custom(
             "round",
             lambda arr: _freq_bucket(arr, freq, "round"),
-            self._parent._dataset.schema.field(self._column).type,
+            schema.field(self._column).type,
         )
 
     @property
@@ -243,9 +251,9 @@ class _DtAccessor:
         if not tz:
             raise ValueError("dt.tz_convert: tz must be non-empty")
 
-        src_type = self._parent._dataset.schema.field(
-            self._column
-        ).type
+        schema = self._parent._dataset.schema
+        assert schema is not None
+        src_type = schema.field(self._column).type
         if not pa.types.is_timestamp(src_type):
             raise TypeError(
                 f"dt.tz_convert: column {self._column!r} has type "
@@ -280,7 +288,7 @@ class _DtAccessor:
             ) from e
 
         out_fields = [
-            self._parent._dataset.schema.field(c)
+            schema.field(c)
             for c in self._parent._columns
         ]
         out_fields.append(

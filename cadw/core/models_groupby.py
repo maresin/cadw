@@ -140,6 +140,7 @@ class GroupByMemoryModel(OpMemoryModel):
         file_budget = budget * self.partition_ratio
         if file_budget <= 0:
             return None
+        assert isinstance(shuffle_params, HashShuffleParams)
 
         k_per = data_chars.k_est / shuffle_params.num_partitions
         if k_per <= 0:

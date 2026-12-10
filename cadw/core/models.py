@@ -186,7 +186,7 @@ def type_size(dtype: pa.DataType, sample: Optional[pa.Array] = None) -> int:
         n = len(sample)
         if n == 0:
             raise ValueError(f"type_size({dtype}): empty sample")
-        lens = [len(s) for s in sample.to_pylist()]
+        lens = [len(s) for s in sample.to_pylist() if s is not None]
         avg = sum(lens) / n
         return int(np.ceil(avg)) + _arrow_offset_bytes()
     if pa.types.is_dictionary(dtype):

@@ -1200,7 +1200,7 @@ class MemoryGuard:
                     ]
                     joined = str_cols[0]
                     for c in str_cols[1:]:
-                        joined = pc.binary_join_element_wise(joined, c, "|")
+                        joined = pc.binary_join_element_wise(joined, c, pa.array(["|"] * len(joined), type=pa.string()))
                     enc = joined.dictionary_encode()
                     if enc.dictionary is not None:
                         k_sample = len(enc.dictionary)

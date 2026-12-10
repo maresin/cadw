@@ -599,7 +599,7 @@ def _plan_pipeline_v2(
             # v0.9.119-fw4: applies to ALL steps, including propagator-only
             # (filter/with_column with model=None) — they take O(n) time too.
             t_model = None
-            if model is not None:
+            if model is not None and params is not None:
                 try:
                     t_model = model.estimate_time(params, current_chars)
                 except Exception:

@@ -102,7 +102,7 @@ class Fittable(ABC):
             schema=schema,
             n_rows=int(n_rows),
             row_size_bytes=int(row_size),
-            extras=merged or None,
+            extras=merged,
         )
         return mg.plan_op(cf, dc)
 

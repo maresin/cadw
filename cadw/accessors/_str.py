@@ -13,10 +13,13 @@ import pyarrow.compute as pc
 
 if TYPE_CHECKING:
     from cadw.dataframe import CadwDataFrame
+    from cadw.dataset.row_filter import MaskFilter
 
 
 def _validate_string(df: "CadwDataFrame", column: str) -> None:
-    t = df._dataset.schema.field(column).type
+    schema = df._dataset.schema
+    assert schema is not None
+    t = schema.field(column).type
     if not (pa.types.is_string(t) or pa.types.is_large_string(t)
             or pa.types.is_binary(t) or pa.types.is_large_binary(t)):
         raise TypeError(
@@ -177,8 +180,10 @@ class _StrAccessor:
                 "str.cat: cannot concatenate column with itself"
             )
 
+        schema = self._parent._dataset.schema
+        assert schema is not None
         for c in (self._column, other):
-            t = self._parent._dataset.schema.field(c).type
+            t = schema.field(c).type
             if not (
                 pa.types.is_string(t) or pa.types.is_large_string(t)
             ):
@@ -194,7 +199,7 @@ class _StrAccessor:
             )
 
         out_fields = [
-            self._parent._dataset.schema.field(c)
+            schema.field(c)
             for c in self._parent._columns
         ]
         # §13.4/272: nullable=True (Dataset.from_batches singleton
@@ -210,7 +215,7 @@ class _StrAccessor:
                 a_arr = _pc.cast(b.column(self._column), pa.string())
                 o_arr = _pc.cast(b.column(other), pa.string())
                 joined = _pc.binary_join_element_wise(
-                    a_arr, o_arr, sep,
+                    a_arr, o_arr, pa.array([sep] * len(a_arr), type=pa.string()),
                 )
                 arrays = [
                     b.column(c) for c in self._parent._columns

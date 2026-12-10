@@ -89,6 +89,7 @@ class YamlFormulaModel(OpMemoryModel):
         env.update(me._load_constants())
         env.update({"max": max, "min": min, "abs": abs})
         env.update(extra)
+        assert self._formula is not None
         return int(me._safe_eval(self._formula, env))
 
     def _eval_state(self, dc: DataChars, **extra) -> int:
@@ -272,7 +273,7 @@ def plan_chain(ops: list[str], dc: DataChars, *,
                          "estimate": peak_k}
         else:
             peak_k = m.estimate(params, dc)
-            state_k = params.state_bytes
+            state_k = int(getattr(params, 'state_bytes', 0))
             step_info = {"op_name": op, "params": params,
                          "estimate": peak_k}
         step_total = cumulative_state + peak_k
@@ -296,6 +297,7 @@ def estimate_card_state_bytes(op_name: str, dc_or_df, *,
                               **extra) -> int:
     """Evaluate YAML card ram_formula at batch=0 (transient=0) for step planning."""
     from dataclasses import replace
+    import pyarrow as pa
     m = get_registered_model(op_name)
     if m is None:
         raise KeyError(f"estimate_card_state_bytes: {op_name!r} not in YAML registry")
@@ -305,9 +307,9 @@ def estimate_card_state_bytes(op_name: str, dc_or_df, *,
         n_r = int(dc_or_df.count()) if hasattr(dc_or_df, "count") else 1
         cols = list(getattr(dc_or_df, "columns", []))
         dc_eff = DataChars(n_rows=max(1, n_r), row_size_bytes=max(8, len(cols) * 8),
-                           schema={c: "float64" for c in cols})
+                           schema=pa.schema([pa.field(c, pa.float64()) for c in cols]))
     if d_override is not None:
-        dc_eff = replace(dc_eff, schema={f"c{i}": "float64" for i in range(int(d_override))})
+        dc_eff = replace(dc_eff, schema=pa.schema([pa.field(f"c{i}", pa.float64()) for i in range(int(d_override))]))
     kw = {"external_sort_buffer": 0}
     kw.update(extra)
     return int(m._eval_state(dc_eff, **kw))

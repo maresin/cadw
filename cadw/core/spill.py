@@ -324,6 +324,7 @@ class SpillBuffer:
             return
         self._rows += batch.num_rows
         if self._spilled:
+            assert self._writer is not None
             self._writer.write_batch(batch)
             return
         self._buf.append(batch)
@@ -355,6 +356,7 @@ class SpillBuffer:
         if not self._spilled:
             return InMemoryResult(
                 pa.Table.from_batches(self._buf, schema=self.schema))
+        assert self._writer is not None
         self._writer.close()
         result = OnDiskResult(
             self._path, self.schema, rows=self._rows,
@@ -599,6 +601,7 @@ class SpillArray:
         if arr.shape[0] == 0:
             return
         if self._spilled:
+            assert self._writer is not None
             self._writer.write_batch(array_to_record_batch(arr))
             self._rows += arr.shape[0]
             return
@@ -638,6 +641,7 @@ class SpillArray:
             if self.width == 1 and arr.ndim == 2:
                 arr = arr.ravel()
             return InMemoryArrayResult(arr)
+        assert self._writer is not None
         self._writer.close()
         result = OnDiskArrayResult(
             self._path, self.width, self.dtype, self._rows,
