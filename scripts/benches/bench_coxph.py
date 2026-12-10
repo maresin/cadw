@@ -1,7 +1,8 @@
-from typing import Any
 #!/usr/bin/env python3
 """Bench: D.3.1 CoxPH vs lifelines (coef agreement, time, RSS)."""
 from __future__ import annotations
+
+from typing import Any
 import gc, json, sys, threading, time
 from pathlib import Path
 sys.path.insert(0, ".")
@@ -50,7 +51,7 @@ def run(n, d=5):
         t0 = time.time()
         m = fit_coxph(df, cols, "T", "E", max_iter=100)
         dt = time.time() - t0
-    out = dict(n=n, d=d, fit_s=round(dt, 2), iters=m.n_iter_,
+    out: dict[str, Any] = dict(n=n, d=d, fit_s=round(dt, 2), iters=m.n_iter_,
                converged=m.converged_, peak_mb=round(s.delta / 1048576, 1),
                state_b=m.state_nbytes(), c_index=round(m.concordance_index(df, "T", "E"), 4))
     try:

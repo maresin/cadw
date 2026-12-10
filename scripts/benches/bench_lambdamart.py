@@ -1,7 +1,8 @@
-from typing import Any
 #!/usr/bin/env python3
 """Bench: D.2.1 LambdaMART — time/RSS vs sklearn pointwise GBDT."""
 from __future__ import annotations
+
+from typing import Any
 import gc, json, sys, threading, time
 from pathlib import Path
 sys.path.insert(0, ".")

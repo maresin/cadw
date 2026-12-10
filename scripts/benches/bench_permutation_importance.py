@@ -51,7 +51,7 @@ def run(n, d=5):
         dt = time.time() - t0
     means = imp.column("importance_mean").to_pylist()
     return dict(n=n, wall_s=round(dt, 3), peak_mb=round(s.delta/1048576, 1),
-                importance_mean=[round(float(v), 3) for v in means])
+                importance_mean=[round(float(v or 0.0), 3) for v in means])
 
 if __name__ == "__main__":
     for n in (100_000, 1_000_000):
