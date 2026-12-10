@@ -1,53 +1,80 @@
-"""CADW time-series toolkit (v0.9.24).
+"""CADW time-series toolkit.
 
 See README.md Time series section and DECISIONS.md for design notes.
 """
 from cadw.prep.ts_features import (
-    calendar_features, cyclical_features, diff_features,
-    fourier_features, holiday_features, lag_features, lead_features,
+    calendar_features,
+    cyclical_features,
+    diff_features,
+    fourier_features,
+    holiday_features,
+    lag_features,
+    lead_features,
     make_features,
 )
-from .rolling_stats import rolling_crosscorr, rolling_stats
-from .forecaster_base import (
-    ForecasterBase, GBDTForecaster, NaiveForecaster,
-    SARIMAForecaster, get_forecaster,
-)
+from .auto_ets import AutoETSForecaster
+from .auto_theta import AutoThetaForecaster
 from .backtest import backtest_forecaster
-from .thf import TemporalHierarchy
+from .bvar import BVARModel
+from .ensemble import EnsembleForecaster
 from .ets import ETSForecaster
-from .auto_ets import AutoETSForecaster  # noqa: E402,F401  v0.9.76b
-
-from .theta import ThetaForecaster
+from .forecaster_base import ForecasterBase, get_forecaster
+from .gbdt_forecaster import GBDTForecaster
+from .meta_forecasters import AutoForecastPipeline, TransformedTargetForecaster
+from .naive import NaiveForecaster
 from .otm import OTMThetaForecaster
-from .auto_theta import AutoThetaForecaster  # noqa: E402,F401  v0.9.78b
-from .ensemble import EnsembleForecaster  # noqa: E402,F401  v0.9.81a
-  # noqa: E402,F401  v0.9.78a
-
-from .var import VARModel
-
-__all__ = sorted([
-    # features
-    "calendar_features", "cyclical_features", "diff_features",
-    "fourier_features", "holiday_features", "lag_features",
-    "lead_features", "make_features",
-    # window stats
-    "rolling_crosscorr", "rolling_stats",
-    # forecasters
-    "ForecasterBase", "NaiveForecaster", "SARIMAForecaster",
-    "GBDTForecaster", "get_forecaster",
-    # backtesting
-    "backtest_forecaster",
-    # temporal hierarchy
-    "TemporalHierarchy",
-    "ETSForecaster", "ThetaForecaster", "VARModel",
-])
-# v0.9.79a: Transforms (Differencer, TransformedTargetForecaster)
-from .target_transforms import (  # noqa: E402,F401
-    AutoForecastPipeline,
+from .rolling_stats import rolling_crosscorr, rolling_stats
+from .sarima import SARIMAForecaster
+from .target_transforms import (
     AutoStationarizer,
     BaseTransformer,
     Differencer,
     MSTLTransformer,
     STLTransformer,
-    TransformedTargetForecaster,
 )
+from .theta import ThetaForecaster
+from .thf import TemporalHierarchy
+from .var import VARModel
+from .vecm import VECMModel
+
+__all__ = sorted([
+    # features (re-exported from cadw.prep.ts_features)
+    "calendar_features",
+    "cyclical_features",
+    "diff_features",
+    "fourier_features",
+    "holiday_features",
+    "lag_features",
+    "lead_features",
+    "make_features",
+    # window stats
+    "rolling_crosscorr",
+    "rolling_stats",
+    # base & registry
+    "ForecasterBase",
+    "get_forecaster",
+    # forecasters
+    "AutoETSForecaster",
+    "AutoForecastPipeline",
+    "AutoThetaForecaster",
+    "BVARModel",
+    "ETSForecaster",
+    "EnsembleForecaster",
+    "GBDTForecaster",
+    "NaiveForecaster",
+    "OTMThetaForecaster",
+    "SARIMAForecaster",
+    "TemporalHierarchy",
+    "ThetaForecaster",
+    "TransformedTargetForecaster",
+    "VARModel",
+    "VECMModel",
+    # target transforms
+    "AutoStationarizer",
+    "BaseTransformer",
+    "Differencer",
+    "MSTLTransformer",
+    "STLTransformer",
+    # backtesting
+    "backtest_forecaster",
+])
