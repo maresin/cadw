@@ -415,6 +415,7 @@ class TimeSeriesSplit:
             test_end = fs * (i + 2) if i < self.n_splits - 1 else n
             train = sorted_df.iloc[0:train_end]
             test = sorted_df.iloc[train_end:test_end]
+            assert isinstance(train, CadwDataFrame) and isinstance(test, CadwDataFrame)
             yield i, train, test
 
 

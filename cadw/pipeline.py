@@ -14,6 +14,10 @@ Design:
     re-applies pure steps.
 """
 from __future__ import annotations
+
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    import pyarrow as pa
 from dataclasses import dataclass, field
 
 import logging
@@ -589,8 +593,9 @@ class Pipeline:
                     f"(steps were {list(fit_names)}, now {list(cur_names)}). "
                     f"Call fit() again before {op}().")
         # Input schema check: fit input columns must be present
-        if getattr(self, "_fit_input_schema", None) is not None:
-            fit_cols = list(self._fit_input_schema.names)
+        fit_schema = getattr(self, "_fit_input_schema", None)
+        if fit_schema is not None:
+            fit_cols = list(fit_schema.names)
             try:
                 cur_cols = list(df._columns)
             except AttributeError:
@@ -1062,8 +1067,9 @@ class Pipeline:
                 n_rows = int(dc.n_rows) if dc.n_rows else 1
                 try:
                     params = model.solve(budget, dc, safety=0.7, **extra)
-                    if params is not None:
-                        effective = min(n_rows, int(params.batch_size))
+                    b_sz = getattr(params, "batch_size", None)
+                    if params is not None and b_sz is not None:
+                        effective = min(n_rows, int(b_sz))
                         if effective < 1:
                             effective = 1
                         _log.debug(

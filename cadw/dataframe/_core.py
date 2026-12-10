@@ -14,7 +14,7 @@ from __future__ import annotations
 import tempfile
 import uuid
 from pathlib import Path
-from typing import Any, Iterator, Sequence
+from typing import Any, Iterator, Sequence, overload
 
 import numpy as np
 
@@ -189,6 +189,10 @@ class CadwDataFrame(_ExportsMixin, _IteratorsMixin, _MiscMixin, _IndexingMixin, 
 
     # ---------------- __getitem__ ----------------
 
+    @overload
+    def __getitem__(self, key: str) -> _ColumnProxy: ...
+    @overload
+    def __getitem__(self, key: slice | list[str] | RowFilter) -> CadwDataFrame: ...
     def __getitem__(self, key):
         # 1. slice: df[10:50], df[10:50:2]
         if isinstance(key, slice):

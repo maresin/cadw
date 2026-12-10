@@ -270,6 +270,7 @@ class _EwmState:
             if self._count == 1:
                 self._ewm = x
             else:
+                assert self._ewm is not None
                 self._ewm = (
                     (1.0 - self._alpha) * self._ewm
                     + self._alpha * x
@@ -318,6 +319,7 @@ def _group_boundaries_arrow(batch, group_cols):
             same = col_same
         else:
             same = _pc.and_(same, col_same)
+    assert same is not None
     same_np = same.to_numpy(zero_copy_only=False)
     changes = np.flatnonzero(~same_np) + 1
     return [0] + changes.tolist() + [n]
@@ -346,7 +348,7 @@ def _convert_batch(batch: pa.RecordBatch, format: str):
             for i, name in enumerate(batch.schema.names)
         }
     if format == "torch":
-        import torch  # ленивый импорт
+        import torch  # type: ignore[import-not-found]  # ленивый импорт
         return {
             name: torch.from_numpy(
                 batch.column(i).to_numpy(zero_copy_only=False)

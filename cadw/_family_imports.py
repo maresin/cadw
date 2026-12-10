@@ -150,7 +150,7 @@ def install():
                 setattr(mod, real, obj)
                 if real not in all_names:
                     all_names.append(real)
-        mod.__all__ = all_names
+        setattr(mod, "__all__", all_names)
         mod.__file__ = getattr(real_mod, "__file__", None)      # go-to-definition → cadw/ml/logistic.py
         mod.__path__ = []                 # seeded-пакет: import cadw.classification больше не «not a package»
         sys.modules[f"cadw.{family}"] = mod

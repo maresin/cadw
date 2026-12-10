@@ -165,6 +165,7 @@ def _rebuild_index(parent: "CadwDataFrame", raw_positions: list[int]):
         return MaterializedMultiIndex(new_levels)
 
     src = parent._index_values
+    assert src is not None
     vals = [src[p] for p in raw_positions]
     return MaterializedIndex(pa.array(vals, type=src.type))
 
@@ -299,6 +300,7 @@ class _LocIndexer:
                 raise NotImplementedError(
                     "loc[slice]: requires monotonic index (incr or decr)."
                 )
+            assert ph is not None
             return self._parent.iloc[list(range(0, ph + 1))]
 
         # [lo : ] — from lo to end.
