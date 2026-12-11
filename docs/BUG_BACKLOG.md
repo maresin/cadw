@@ -164,10 +164,10 @@ full `test_lambdamart.py` to confirm green.
 
 ## Primitive-reuse baseline (gate G2, v1.1)
 
-- **BACKLOG-BVAR-1**: `cadw/ts/bvar.py::fit` — ручная XTX-аккумуляция → `ReduceOp`
-- **BACKLOG-VECM-1**: `cadw/ts/vecm.py::fit` — ручные M00..M22 → `ReduceOp`
+- **BACKLOG-BVAR-1** [CLOSED]: `cadw/ts/bvar.py::fit` migrated to `_BVARReduceOp(ReduceOp)` with `MemoryGuard`.
+- **BACKLOG-VECM-1** [CLOSED]: `cadw/ts/vecm.py::fit` migrated to `_VECMReduceOp(ReduceOp)` with `MemoryGuard`.
 - **BACKLOG-THF-1** [CLOSED]: `cadw/ts/thf.py::fit` migrated to `_UniqueGroupsOp(ReduceOp)` with `MemoryGuard`.
-- **BACKLOG-NYS-1**: `cadw/ml/nystroem.py::fit_transform` — `np.vstack(parts)` n-sized, нужен `SpillDir` или chunked API (leaf-layer ok для sklearn-parity, но не для OOC-fit)
+- **BACKLOG-NYS-1** [CLOSED]: `cadw/ml/nystroem.py::fit_transform` now supports `output='dataframe'` (OOC `CadwDataFrame`) and `output='memmap'` (`SpillDir`), with `MemoryGuard` check on `output='memory'`.
 
 - **BACKLOG-KNNML-1**: `cadw/ml/knn_multilabel.py::predict*` — n-sized output (leaf-layer); нужен chunked API или SpillDir
 - **BACKLOG-OPROBIT-1**: `cadw/ml/ordered_probit.py::fit/predict_proba` — n-sized state; нужен SpillDir

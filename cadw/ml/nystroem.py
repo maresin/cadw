@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
 import numpy as np
+from cadw.core.spill import SpillDir
 import pyarrow as pa
 
 from cadw.core.approximation import ApproximationInfo
@@ -201,18 +202,44 @@ class NystroemResult:
         return CadwDataFrame(ds, memory_guard=mg,
                              spill_dir=getattr(df, "_spill_dir", None))
 
-    def fit_transform(self, df, *, batch_size=None, memory_guard=None):
-        """Feature map for training data (sklearn parity fit_transform)."""
+    def fit_transform(self, df, *, batch_size=None, memory_guard=None, output: str = "memory"):
+        """Feature map for training data (supports 'memory', 'dataframe', and 'memmap' via SpillDir)."""
         if self.components_ is None:
             raise RuntimeError(
                 "NystroemResult.fit_transform: model released")
-        mg = memory_guard or getattr(df, "_memory_guard", None)
-        if mg is not None and hasattr(mg, "check_state"):
-            mg.check_state(int(df.count()) * self.n_components * 8,
-                           name="nystroem.fit_transform")
+        if output not in ("memory", "dataframe", "memmap"):
+            raise ValueError(f"NystroemResult.fit_transform: invalid output={output!r}")
         out_df = self.transform(df, X_cols=self.X_cols,
                                 batch_size=batch_size,
                                 memory_guard=memory_guard)
+        if output == "dataframe":
+            return out_df
+        mg = memory_guard or getattr(df, "_memory_guard", None)
+        n_total = int(out_df.count())
+        if n_total == 0:
+            return np.empty((0, self.n_components), dtype=np.float64)
+        if output == "memmap":
+            spill = SpillDir(guard=mg, name="nystroem_fit_transform")
+            spill.__enter__()
+            mm = np.memmap(
+                str(spill.path("features.bin")),
+                dtype=np.float64,
+                mode="w+",
+                shape=(n_total, self.n_components),
+            )
+            offset = 0
+            for b in out_df._iter_filtered_batches():
+                block = np.column_stack([
+                    b.column(f"nys_{i}").to_numpy(zero_copy_only=False)
+                    for i in range(self.n_components)
+                ])
+                mm[offset:offset + len(block)] = block
+                offset += len(block)
+            mm.flush()
+            return mm
+        if mg is not None and hasattr(mg, "check_state"):
+            mg.check_state(n_total * self.n_components * 8,
+                           name="nystroem.fit_transform")
         parts = []
         for b in out_df._iter_filtered_batches():
             parts.append(np.column_stack([
