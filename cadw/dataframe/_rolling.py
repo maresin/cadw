@@ -127,6 +127,33 @@ class _RollingMixin(_DataFrameMixinBase):
             out_fields.append(pa.field(out_name, ot, nullable=True))
         out_schema = pa.schema(out_fields)
 
+        if not self._row_filters:
+            from cadw.dataframe_helpers import _append_columns_via_add_column
+            new_only_schema = pa.schema([
+                pa.field(f"{c}_rolling_{agg}", out_type_by_col[c], nullable=True)
+                for c in cols
+            ])
+
+            def _iter_rolling_new_only():
+                states = {c: _RollState(window, mp, agg) for c in cols}
+                for b in self._iter_filtered_batches():
+                    self._memory_guard.check_batch(b, name="rolling.input", extra_factor=3.5)
+                    new_arrays = []
+                    for c in cols:
+                        state = states[c]
+                        src_vals = b.column(c).to_pylist()
+                        rolling_vals = [state.push(v) for v in src_vals]
+                        new_arrays.append(
+                            pa.array(rolling_vals, type=out_type_by_col[c])
+                        )
+                    yield pa.RecordBatch.from_arrays(new_arrays, schema=new_only_schema)
+
+            partial = _append_columns_via_add_column(
+                self._as_df(), out_schema, _iter_rolling_new_only
+            )
+            if partial is not None:
+                return partial
+
         def _iter_rolling():
             states = {c: _RollState(window, mp, agg) for c in cols}
             for b in self._iter_filtered_batches():
@@ -673,6 +700,33 @@ class _RollingMixin(_DataFrameMixinBase):
             out_fields.append(pa.field(out_name, ot, nullable=True))
         out_schema = pa.schema(out_fields)
 
+        if not self._row_filters:
+            from cadw.dataframe_helpers import _append_columns_via_add_column
+            new_only_schema = pa.schema([
+                pa.field(f"{c}_expanding_{agg}", out_type_by_col[c], nullable=True)
+                for c in cols
+            ])
+
+            def _iter_expanding_new_only():
+                states = {c: _ExpandingState(agg, min_periods) for c in cols}
+                for b in self._iter_filtered_batches():
+                    self._memory_guard.check_batch(b, name="expanding.input", extra_factor=3.5)
+                    new_arrays = []
+                    for c in cols:
+                        state = states[c]
+                        src_vals = b.column(c).to_pylist()
+                        vals = [state.push(v) for v in src_vals]
+                        new_arrays.append(
+                            pa.array(vals, type=out_type_by_col[c])
+                        )
+                    yield pa.RecordBatch.from_arrays(new_arrays, schema=new_only_schema)
+
+            partial = _append_columns_via_add_column(
+                self._as_df(), out_schema, _iter_expanding_new_only
+            )
+            if partial is not None:
+                return partial
+
         def _iter_expanding():
             states = {c: _ExpandingState(agg, min_periods) for c in cols}
             for b in self._iter_filtered_batches():
@@ -795,6 +849,33 @@ class _RollingMixin(_DataFrameMixinBase):
                 pa.field(f"{c}_ewm", pa.float64(), nullable=True)
             )
         out_schema = pa.schema(out_fields)
+
+        if not self._row_filters:
+            from cadw.dataframe_helpers import _append_columns_via_add_column
+            new_only_schema = pa.schema([
+                pa.field(f"{c}_ewm", pa.float64(), nullable=True)
+                for c in cols
+            ])
+
+            def _iter_ewm_new_only():
+                states = {c: _EwmState(a, adjust, min_periods) for c in cols}
+                for b in self._iter_filtered_batches():
+                    self._memory_guard.check_batch(b, name="ewm.input", extra_factor=3.5)
+                    new_arrays = []
+                    for c in cols:
+                        state = states[c]
+                        src_vals = b.column(c).to_pylist()
+                        vals = [state.push(v) for v in src_vals]
+                        new_arrays.append(
+                            pa.array(vals, type=pa.float64())
+                        )
+                    yield pa.RecordBatch.from_arrays(new_arrays, schema=new_only_schema)
+
+            partial = _append_columns_via_add_column(
+                self._as_df(), out_schema, _iter_ewm_new_only
+            )
+            if partial is not None:
+                return partial
 
         def _iter_ewm():
             states = {c: _EwmState(a, adjust, min_periods) for c in cols}
