@@ -16,6 +16,16 @@
 
 ## [Unreleased]
 
+## — 2026-12-11 (close all remaining BUG_BACKLOG OOC/ReduceOp debt)
+
+### Changed
+- **Streaming OOC & `ReduceOp` migrations (`docs/BUG_BACKLOG.md` 100% closed):**
+  - `cadw/ts/thf.py`: migrated `TemporalHierarchy.fit` unique-group scan to `_UniqueGroupsOp(ReduceOp)` (`BACKLOG-THF-1`).
+  - `cadw/ts/bvar.py`, `cadw/ts/vecm.py`: migrated sufficient-statistics loops to `_BVARReduceOp` and `_VECMReduceOp` with `estimate_state_nbytes()` (`BACKLOG-BVAR-1`, `BACKLOG-VECM-1`).
+  - `cadw/ml/nystroem.py`: added `output="dataframe"` (OOC `CadwDataFrame`) and `output="memmap"` (`SpillDir`) modes to `NystroemResult.fit_transform` (`BACKLOG-NYS-1`).
+  - `cadw/ml/knn_multilabel.py`: migrated `MLKNNResult.predict` and `predict_proba` to streaming `Dataset.from_batches` (`BACKLOG-KNNML-1`).
+  - `cadw/ml/ordered_probit.py`: migrated `fit_ordered_probit` label-range detection to `_MinMaxLabelOp(ReduceOp)` (O(1) RAM) and `predict`/`predict_proba` to streaming `Dataset.from_batches` (`BACKLOG-OPROBIT-1`).
+
 ## — 2026-12-11 (package refactor, Model(Step) migration, full static typing, and repo cleanup)
 
 ### Changed
