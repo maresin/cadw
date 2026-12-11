@@ -222,6 +222,33 @@ class _CumulativeMixin(_DataFrameMixinBase):
             )
 
         # Streaming path (no on): global cumulative, row_id order
+        if not self._row_filters:
+            from cadw.dataframe_helpers import _append_columns_via_add_column
+            new_col_names = [out_cols[c] for c in cols]
+            new_only_schema = pa.schema([out_schema.field(nc) for nc in new_col_names])
+
+            def _iter_new_cum_only():
+                states = {c: _ExpandingState(op, 1) for c in cols}
+                for b in self._iter_filtered_batches():
+                    self._memory_guard.check_batch(
+                        b, name=f"{suffix}.input", extra_factor=3.5,
+                    )
+                    new_arrays = []
+                    for c in cols:
+                        state = states[c]
+                        vals = b.column(c).to_pylist()
+                        cum_vals = [state.push(v) for v in vals]
+                        new_arrays.append(
+                            pa.array(cum_vals, type=out_schema.field(out_cols[c]).type)
+                        )
+                    yield pa.RecordBatch.from_arrays(new_arrays, schema=new_only_schema)
+
+            partial = _append_columns_via_add_column(
+                self._as_df(), out_schema, _iter_new_cum_only,
+            )
+            if partial is not None:
+                return partial
+
         def _iter_cumulative():
             states = {c: _ExpandingState(op, 1) for c in cols}
             for b in self._iter_filtered_batches():
@@ -627,6 +654,39 @@ class _CumulativeMixin(_DataFrameMixinBase):
         out_fields = [self._dataset.schema.field(c) for c in self._columns]
         out_fields.append(pa.field(output_col, rank_dtype))
         out_schema = pa.schema(out_fields)
+
+        if not self._row_filters:
+            from cadw.dataframe_helpers import _append_columns_via_add_column
+            rank_only_schema = pa.schema([pa.field(output_col, rank_dtype)])
+
+            def _iter_rank_only():
+                rank_iter = iter(rank_ds.iter_batches(batch_size=batch_size, columns=[output_col]))
+                buf_arr = None
+                for ob in self._iter_arrow_batches():
+                    need = ob.num_rows
+                    chunks = []
+                    got = 0
+                    if buf_arr is not None and len(buf_arr) > 0:
+                        take = min(need, len(buf_arr))
+                        chunks.append(buf_arr.slice(0, take))
+                        buf_arr = buf_arr.slice(take) if take < len(buf_arr) else None
+                        got += take
+                    while got < need:
+                        rb = next(rank_iter)
+                        col = rb.column(output_col)
+                        take = min(need - got, len(col))
+                        chunks.append(col.slice(0, take))
+                        if take < len(col):
+                            buf_arr = col.slice(take)
+                        got += take
+                    out_arr = chunks[0] if len(chunks) == 1 else pa.concat_arrays(chunks)
+                    yield pa.RecordBatch.from_arrays([out_arr], schema=rank_only_schema)
+
+            partial_rank = _append_columns_via_add_column(
+                self._as_df(), out_schema, _iter_rank_only,
+            )
+            if partial_rank is not None:
+                return partial_rank
 
         def _iter_zipped():
             orig_iter = self._iter_arrow_batches(batch_size=batch_size)
