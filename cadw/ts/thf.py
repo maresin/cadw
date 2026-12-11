@@ -62,6 +62,10 @@ from cadw.core.approximation import ApproximationMixin
 
 import numpy as np
 import pyarrow as pa
+import pyarrow.compute as pc
+
+from cadw.ops.reduce import ReduceOp, reduce
+import pyarrow as pa
 
 from cadw import CadwDataFrame
 from .forecaster_base import _extract_series
@@ -80,6 +84,34 @@ def _aggregate(y, m, agg):
     if agg == "mean":
         return red / m
     return red
+
+
+
+class _UniqueGroupsOp(ReduceOp):
+    """Streaming unique group collector preserving first-seen order via ReduceOp."""
+
+    def __init__(self, col: str) -> None:
+        self.col = col
+
+    def init(self) -> dict:
+        return {}
+
+    def update(self, state: dict, batch: pa.RecordBatch) -> dict:
+        uniq = pc.unique(batch.column(self.col)).to_pylist()
+        for v in uniq:
+            state[v] = None
+        return state
+
+    def merge(self, a: dict, b: dict) -> dict:
+        for v in b:
+            a[v] = None
+        return a
+
+    def finalize(self, state: dict) -> list:
+        return list(state.keys())
+
+    def state_nbytes(self, state: dict) -> int:
+        return 64 + len(state) * 64
 
 
 class TemporalHierarchy(ForecasterBase):
@@ -154,11 +186,13 @@ class TemporalHierarchy(ForecasterBase):
                     f"TemporalHierarchy.fit: group_col {group_col!r} "
                     f"not in df"
                 )
-            seen = []
-            for batch in df._iter_arrow_batches(batch_size=10_000):
-                for v in batch.column(group_col).to_pylist():
-                    if v not in seen:
-                        seen.append(v)
+            assert self._mg is not None
+            seen = reduce(
+                df._iter_filtered_batches(batch_size=10_000),
+                _UniqueGroupsOp(group_col),
+                self._mg,
+                log=False,
+            )
             self.group_values_ = seen
             self._group_models = {}
             self._group_y_base = {}

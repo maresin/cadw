@@ -166,7 +166,7 @@ full `test_lambdamart.py` to confirm green.
 
 - **BACKLOG-BVAR-1**: `cadw/ts/bvar.py::fit` — ручная XTX-аккумуляция → `ReduceOp`
 - **BACKLOG-VECM-1**: `cadw/ts/vecm.py::fit` — ручные M00..M22 → `ReduceOp`
-- **BACKLOG-THF-1**: `cadw/ts/thf.py::fit` — `to_pylist()` unique → `ReduceOp(SET)`
+- **BACKLOG-THF-1** [CLOSED]: `cadw/ts/thf.py::fit` migrated to `_UniqueGroupsOp(ReduceOp)` with `MemoryGuard`.
 - **BACKLOG-NYS-1**: `cadw/ml/nystroem.py::fit_transform` — `np.vstack(parts)` n-sized, нужен `SpillDir` или chunked API (leaf-layer ok для sklearn-parity, но не для OOC-fit)
 
 - **BACKLOG-KNNML-1**: `cadw/ml/knn_multilabel.py::predict*` — n-sized output (leaf-layer); нужен chunked API или SpillDir
