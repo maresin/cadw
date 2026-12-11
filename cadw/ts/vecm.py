@@ -35,6 +35,9 @@ from typing import Optional, Sequence
 import numpy as np
 import pyarrow as pa
 
+from cadw.ops.reduce import ReduceOp, reduce
+import pyarrow as pa
+
 from cadw.ml._logging import log_fit
 from cadw.ts.forecaster_base import ForecasterBase
 
@@ -49,6 +52,88 @@ def _short_run_stack(dY_block):
     lag-stack (ΔY_{t-1}, ..., ΔY_{t-p+1}) and aligned dY at valid t."""
     p = dY_block.shape  # placeholder; ignore
     return None
+
+
+
+class _VECMReduceOp(ReduceOp):
+    """Streaming Johansen moment-matrix accumulator (M00..M22, T, buf) for VECM."""
+
+    def __init__(self, cols: list[str], k: int, n_lag_dy: int, window: int, mg) -> None:
+        self.cols = cols
+        self.k = k
+        self.n_lag_dy = n_lag_dy
+        self.window = window
+        self.mg = mg
+
+    def init(self) -> dict:
+        m1_dim = self.n_lag_dy * self.k
+        return {
+            "M00": np.zeros((self.k, self.k), dtype=np.float64),
+            "M01": np.zeros((self.k, m1_dim), dtype=np.float64),
+            "M02": np.zeros((self.k, self.k), dtype=np.float64),
+            "M11": np.zeros((m1_dim, m1_dim), dtype=np.float64),
+            "M12": np.zeros((m1_dim, self.k), dtype=np.float64),
+            "M22": np.zeros((self.k, self.k), dtype=np.float64),
+            "T": 0,
+            "buf": None,
+        }
+
+    def update(self, state: dict, batch: pa.RecordBatch) -> dict:
+        self.mg.check_batch(batch, name="vecm.batch", extra_factor=2.0)
+        Y_b = _extract_cols(batch, self.cols)
+        if Y_b.size == 0:
+            return state
+        buf = state["buf"]
+        Y_full = Y_b if buf is None else np.vstack([buf, Y_b])
+        if len(Y_full) < self.window + 1:
+            state["buf"] = Y_full[-self.window:] if len(Y_full) >= self.window else Y_full
+            return state
+        dY = np.diff(Y_full, axis=0)
+        if self.n_lag_dy == 0:
+            target = dY
+            y_lag1 = Y_full[:-1]
+            dY_lags = None
+        else:
+            if len(dY) <= self.n_lag_dy:
+                state["buf"] = Y_full[-self.window:]
+                return state
+            target = dY[self.n_lag_dy:]
+            y_lag1 = Y_full[self.n_lag_dy:-1]
+            lag_arrays = [dY[self.n_lag_dy - 1 - j:len(dY) - 1 - j] for j in range(self.n_lag_dy)]
+            dY_lags = np.hstack(lag_arrays)
+        z0 = target
+        z2 = y_lag1
+        state["M00"] += z0.T @ z0
+        state["M02"] += z0.T @ z2
+        state["M22"] += z2.T @ z2
+        if self.n_lag_dy > 0 and dY_lags is not None:
+            state["M01"] += z0.T @ dY_lags
+            state["M12"] += dY_lags.T @ z2
+            state["M11"] += dY_lags.T @ dY_lags
+        state["T"] += z0.shape[0]
+        state["buf"] = Y_full[-self.window:]
+        return state
+
+    def merge(self, a: dict, b: dict) -> dict:
+        return {
+            "M00": a["M00"] + b["M00"],
+            "M01": a["M01"] + b["M01"],
+            "M02": a["M02"] + b["M02"],
+            "M11": a["M11"] + b["M11"],
+            "M12": a["M12"] + b["M12"],
+            "M22": a["M22"] + b["M22"],
+            "T": a["T"] + b["T"],
+            "buf": b["buf"] if b["buf"] is not None else a["buf"],
+        }
+
+    def finalize(self, state: dict) -> dict:
+        return state
+
+    def state_nbytes(self, state: dict) -> int:
+        total = sum(int(state[m].nbytes) for m in ("M00", "M01", "M02", "M11", "M12", "M22"))
+        if state["buf"] is not None:
+            total += int(state["buf"].nbytes)
+        return total + 256
 
 
 class VECMModel(ForecasterBase):
@@ -123,56 +208,15 @@ class VECMModel(ForecasterBase):
         T = 0
         buf = None
 
-        def accumulate(dY_target, dY_lags, y_lag1):
-            nonlocal M00, M01, M02, M11, M12, M22, T
-            # Z0 = dY_target  (T_obs, k)
-            # Z1 = dY_lags    (T_obs, n_lag_dy*k) — flattened
-            # Z2 = y_lag1     (T_obs, k)
-            z0 = dY_target
-            z2 = y_lag1
-            M00 += z0.T @ z0
-            M02 += z0.T @ z2
-            M22 += z2.T @ z2
-            if n_lag_dy > 0:
-                z1 = dY_lags  # (T_obs, n_lag_dy*k)
-                M01 += z0.T @ z1
-                M12 += z1.T @ z2
-                M11 += z1.T @ z1
-            T += z0.shape[0]
-
-        for batch in df._iter_filtered_batches(batch_size=batch_size):
-            mg.check_batch(batch, name="vecm.batch", extra_factor=2.0)
-            Y_b = _extract_cols(batch, cols)
-            if Y_b.size == 0:
-                continue
-            Y_full = Y_b if buf is None else np.vstack([buf, Y_b])
-            if len(Y_full) < window + 1:  # need w+1 rows to form 1 obs (dY + w-1 for lags)
-                buf = Y_full[-(window):] if len(Y_full) >= window else Y_full
-                continue
-            # Row indices: obs i uses Y[i+1] as Y_t, Y[i] as Y_{t-1}, ...
-            # Y_full index j means Y at time t-j offset from end.
-            # dY[t] = Y[t] - Y[t-1]
-            dY = np.diff(Y_full, axis=0)  # (len-1, k); dY[i] = Y[i+1] - Y[i]
-            # For obs at position i (0-based in dY), target = dY[i]
-            # y_lag1 = Y_full[i]  (Y_{t-1})
-            # dY_lags[j] = dY[i-1-j] for j in 0..n_lag_dy-1
-            # Need i >= n_lag_dy
-            if n_lag_dy == 0:
-                target = dY
-                y_lag1 = Y_full[:-1]
-                dY_lags = None
-            else:
-                if len(dY) <= n_lag_dy:
-                    buf = Y_full[-window:]
-                    continue
-                target = dY[n_lag_dy:]
-                y_lag1 = Y_full[n_lag_dy:-1]
-                # short-run lags: dY[i-1-j]
-                lag_arrays = [dY[n_lag_dy - 1 - j:len(dY) - 1 - j]
-                              for j in range(n_lag_dy)]
-                dY_lags = np.hstack(lag_arrays)
-            accumulate(target, dY_lags, y_lag1)
-            buf = Y_full[-window:]
+        st = reduce(
+            df._iter_filtered_batches(batch_size=batch_size),
+            _VECMReduceOp(cols, k, n_lag_dy, window, mg),
+            mg,
+            log=False,
+        )
+        M00, M01, M02 = st["M00"], st["M01"], st["M02"]
+        M11, M12, M22 = st["M11"], st["M12"], st["M22"]
+        T, buf = st["T"], st["buf"]
 
         if T < k + 1:
             raise ValueError(

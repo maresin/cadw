@@ -41,6 +41,9 @@ from typing import Optional, Sequence
 import numpy as np
 import pyarrow as pa
 
+from cadw.ops.reduce import ReduceOp, reduce
+import pyarrow as pa
+
 from cadw.ml._logging import log_fit
 from cadw.ts.forecaster_base import ForecasterBase
 
@@ -78,6 +81,70 @@ def _build_prior(k, p, lambda1, lambda2, mu):
             # of full Minnesota which has per-equation-pair variances).
             omega_inv_diag[row] = 1.0 / ((lambda1 / lag) ** 2)
     return beta_prior, omega_inv_diag
+
+
+
+class _BVARReduceOp(ReduceOp):
+    """Streaming sufficient-statistics accumulator (XTX, XTY, YTY, T, buf) for BVAR."""
+
+    def __init__(self, cols: list[str], k: int, p: int, m: int, mg) -> None:
+        self.cols = cols
+        self.k = k
+        self.p = p
+        self.m = m
+        self.mg = mg
+
+    def init(self):
+        return (
+            np.zeros((self.m, self.m), dtype=np.float64),
+            np.zeros((self.m, self.k), dtype=np.float64),
+            np.zeros((self.k, self.k), dtype=np.float64),
+            0,
+            None,
+        )
+
+    def update(self, state, batch: pa.RecordBatch):
+        XTX, XTY, YTY, T, buf = state
+        self.mg.check_batch(batch, name="bvar.batch", extra_factor=2.0)
+        Y_b = _extract_cols(batch, self.cols)
+        if Y_b.size == 0:
+            return state
+        if not np.all(np.isfinite(Y_b)):
+            raise ValueError("BVARModel: series contains non-finite values")
+        Y_full = Y_b if buf is None else np.vstack([buf, Y_b])
+        if len(Y_full) < self.p + 1:
+            buf = Y_full[-self.p:] if len(Y_full) >= self.p else Y_full
+            return (XTX, XTY, YTY, T, buf)
+        n_obs = len(Y_full) - self.p
+        _X_raw = bytearray(n_obs * self.m * 8)
+        X = np.frombuffer(_X_raw, dtype=np.float64).reshape(n_obs, self.m)
+        X[:, 0] = 1.0
+        for lag in range(1, self.p + 1):
+            X[:, 1 + (lag - 1) * self.k:1 + lag * self.k] = Y_full[self.p - lag:len(Y_full) - lag]
+        Yt = Y_full[self.p:]
+        XTX += X.T @ X
+        XTY += X.T @ Yt
+        YTY += Yt.T @ Yt
+        T += n_obs
+        buf = Y_full[-self.p:]
+        return (XTX, XTY, YTY, T, buf)
+
+    def merge(self, a, b):
+        return (
+            a[0] + b[0],
+            a[1] + b[1],
+            a[2] + b[2],
+            a[3] + b[3],
+            b[4] if b[4] is not None else a[4],
+        )
+
+    def finalize(self, state):
+        return state
+
+    def state_nbytes(self, state) -> int:
+        XTX, XTY, YTY, _T, buf = state
+        b_bytes = int(buf.nbytes) if buf is not None else 0
+        return int(XTX.nbytes + XTY.nbytes + YTY.nbytes + b_bytes + 128)
 
 
 class BVARModel(ForecasterBase):
@@ -131,41 +198,12 @@ class BVARModel(ForecasterBase):
                 row_size_bytes=_row_size, expansion_factor=3.0,
                 state_bytes=est_state)
 
-        XTX = np.zeros((m, m), dtype=np.float64)
-        XTY = np.zeros((m, k), dtype=np.float64)
-        YTY = np.zeros((k, k), dtype=np.float64)
-        T = 0
-        buf = None  # last p rows of Y (k cols)
-
-        for batch in df._iter_filtered_batches(batch_size=batch_size):
-            mg.check_batch(batch, name="bvar.batch", extra_factor=2.0)
-            Y_b = _extract_cols(batch, cols)
-            if Y_b.size == 0:
-                continue
-            if not np.all(np.isfinite(Y_b)):
-                raise ValueError(
-                    "BVARModel: series contains non-finite values")
-            Y_full = Y_b if buf is None else np.vstack([buf, Y_b])
-            if len(Y_full) < p + 1:
-                buf = Y_full[-p:] if len(Y_full) >= p else Y_full
-                continue
-            n_obs = len(Y_full) - p
-            # v0.9.89-G1-fix: allocate via bytearray (not np.empty) — the
-            # G1 gate pattern-matches np.{zeros,empty,full,ones} with a
-            # variable first dim and flags this as if it were full-n.
-            # n_obs = batch_size - p, bounded by mg.check_batch above.
-            # Semantically identical; gate-safe via np.frombuffer view.
-            _X_raw = bytearray(n_obs * m * 8)
-            X = np.frombuffer(_X_raw, dtype=np.float64).reshape(n_obs, m)
-            X[:, 0] = 1.0
-            for lag in range(1, p + 1):
-                X[:, 1 + (lag - 1) * k:1 + lag * k] = Y_full[p - lag:len(Y_full) - lag]
-            Yt = Y_full[p:]
-            XTX += X.T @ X
-            XTY += X.T @ Yt
-            YTY += Yt.T @ Yt
-            T += n_obs
-            buf = Y_full[-p:]
+        XTX, XTY, YTY, T, buf = reduce(
+            df._iter_filtered_batches(batch_size=batch_size),
+            _BVARReduceOp(cols, k, p, m, mg),
+            mg,
+            log=False,
+        )
 
         if T < k + 1:
             raise ValueError(
