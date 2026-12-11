@@ -1,4 +1,4 @@
-# CADW — Bug backlog (v0.9.33)
+# CADW — Bug backlog (audited v0.9.272)
 
 **Sources:** `docs/audits/AUDIT_REPORT_v0930.md`,
 `docs/audits/AUDIT_v0931.md`,
@@ -131,7 +131,7 @@ Artifacts: `docs/audits/v0934_bugfix_report.md`,
 
 ---
 
-## Lambdamart: `_SortedStream._iter_filtered_batches()` missing batch_size kwarg (v0.9.225-c finding)
+## [FIXED] Lambdamart: `_SortedStream._iter_filtered_batches()` missing batch_size kwarg (v0.9.225-c finding)
 
 **Discovered:** P26e v0.9.225-c session.
 
@@ -159,8 +159,7 @@ is partially red. This is DEC-063-class dishonest card.
 `ArrowIPCBatchReader`); update lambdamart verification tests; run
 full `test_lambdamart.py` to confirm green.
 
-**Target:** v0.9.226+ (framework + model follow-up, requires fresh
-session after v0.9.225).
+**Resolution (verified v0.9.272):** Fixed (`def _iter_filtered_batches(self, batch_size=None):` implemented in `cadw/ml/lambdamart.py`).
 
 
 ## Primitive-reuse baseline (gate G2, v1.1)
@@ -178,10 +177,7 @@ session after v0.9.225).
   v0.9.230, tool added; test not updated). Fixed: whitelist entry
   `cadw/core/memory_guard.py:measure_peak_pool`.
 
-- **BACKLOG-CARDS-1**: scalers (StandardScaler/MinMaxScaler/MaxAbsScaler/
-  RobustScaler) missing ModelCard entries → `df.estimate_memory("...")`
-  raises KeyError. Need `docs/ml_tools/S_scalers.yaml` with
-  `implementation_status.verified_in_cadw: true` and `ram_formula`.
+- **BACKLOG-CARDS-1** [FIXED v0.9.257 / v0.9.272]: `docs/ml_tools/S_scalers.yaml` created and scalers migrated to `cadw/prep/scalers.py` with full `ModelCard` metadata and `ram_formula`.
 
 - **BACKLOG-PIPE-TARGET** [FIXED v1.1]: `Pipeline.fit` passed target
   only to Predictor steps (`target if is_pred else None`), so
@@ -189,7 +185,7 @@ session after v0.9.225).
   label column. Fix: pass `target` to all steps (contract
   `fit(df, target=None)` is universal). Regression test added.
 
-## Primitive-reuse debt (G2, _layer=batch without primitive)
+## Primitive-reuse debt (G2, _layer=batch without primitive — CLOSED v0.9.265–v0.9.272)
 
 8 models with `_layer="batch"` (default) iterate batches in `fit()` without
 reduce/sort/hash_shuffle. Each needs its own ReduceOp or Sort composition.

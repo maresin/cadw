@@ -1,6 +1,6 @@
 # CADW — Context Handoff
 
-**Version:** 0.9.32 (2026-10-23)
+**Version:** 0.9.272 (2026-12-11 — historical v0.9.32 snapshot below; see `CHANGELOG.md` and `docs/PIPELINE_MEMORY_ARCHITECTURE.md` for current state)
 **Goal:** out-of-core dataframe на Apache Arrow для данных, не
 влезающих в RAM, на слабых машинах.
 **Constraint:** ≤1 batch в RAM, всё тяжёлое через 3 примитива:

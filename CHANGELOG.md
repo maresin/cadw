@@ -1,6 +1,22 @@
+## [0.9.256 — 0.9.271] — 2026-11-24 .. 2026-12-05 (column-efficient dataset writes, ReduceOp migrations, G2 & layer architecture)
+
+### Added
+- **Column-efficient dataset writes (`v0.9.271`, `cadw/dataset/`):**
+  - Hardlink reuse for unchanged columns and partial column rewrite for modified/added columns (`PIPELINE_MEMORY_ARCHITECTURE.md` updated).
+- **Architecture pattern metadata & G2 primitive audit (`v0.9.256`–`v0.9.267`):**
+  - Added `_layer` classification (`batch | window | intrinsic`) across steps and extended gate `G2` (`PRIMITIVE_CALLS`) with streaming/disk primitives and Arrow-native `group_by`.
+  - Added `architecture_pattern`, `step_class`, and `step_module` fields + validator to `ModelCard` and backfilled all YAML cards (`docs/ml_tools/*.yaml`).
+  - Flattened `Step` hierarchy (`v0.9.263`) with architecture consistency tests.
+
+### Fixed
+- **Primitive migrations & baseline balance (`v0.9.261`–`v0.9.270`):**
+  - Migrated `geo.py` (`v0.9.268`) and `meta_learners.py` (`v0.9.269`) `fit()` scans to `ReduceOp` (`BACKLOG-REDUCE-GEO-1`, `BACKLOG-REDUCE-META-1` closed).
+  - Reclassified `bimax` and `importance` as `_layer="intrinsic"` (`v0.9.267`) and cleaned up false-positive primitive debt for `reservoir_sample` and `feature_select` (`v0.9.265`).
+  - Fixed `A.A3.ensemble` (`fit_linear -> Lasso`, `v0.9.261`), `L.L1` baseline+SOTA balance (`v0.9.262`), demo memory budget (`3000 -> 8000`, `v0.9.257`), and initial `basedpyright` sweep (`v0.9.270`).
+
 ## [Unreleased]
 
-## — 2026-12-11 (package refactor, Model(Step) migration, and full static typing)
+## — 2026-12-11 (package refactor, Model(Step) migration, full static typing, and repo cleanup)
 
 ### Changed
 - **Package layout & family imports (`cadw/_family_imports.py`, `docs/ml_tools/*.yaml`):**

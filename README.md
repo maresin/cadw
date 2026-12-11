@@ -83,7 +83,7 @@ crossings, slope, entropy, count_above_mean, autocorr_lagK, plus
 `rolling_crosscorr` between two series. One shared deque per group;
 explicit RAM formula per statistic.
 
-**Forecasters** (`cadw.ts.models`): `NaiveForecaster` (last/seasonal/
+**Forecasters** (`cadw.ts.naive`, `cadw.ts.sarima`, `cadw.ts.ets`, `cadw.ts.theta`, `cadw.ts.otm`, `cadw.ts.var`, `cadw.ts.bvar`, `cadw.ts.vecm`, `cadw.ts.gbdt_forecaster`, `cadw.ts.cadwboost_forecaster`): `NaiveForecaster` (last/seasonal/
 drift), `SARIMAForecaster` (CSS/Hannan-Rissanen, bounded auto-AIC grid,
 seasonal orders), `GBDTForecaster` (default mode='direct' with deferred
 per-horizon training; 'recursive' and 'multi_output' also available).

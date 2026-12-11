@@ -1,16 +1,13 @@
-# CADW — Algorithm backlog (v0.9.33)
+# CADW — Algorithm backlog (CLOSED at v0.9.243 / audited v0.9.272)
 
 **Sources:** `docs/roadmap_research/part2_todo_roadmap.md` (NEEDS
 N1-N40, TODO T1-T12),
 `docs/roadmap_research/consolidated_roadmap.md` §6 (Phase D),
 `docs/algorithm_notes/algorithm_notes.md`.
 
-**Already done:** 4 (D.1.1 IForest v0.9.31, D.1.3 cost-sensitive
-GBDT v0.9.32, D.6.3 perm importance v0.9.31, D.6.8 GMM density
-v0.9.31).
+**Status (v0.9.272):** **25 / 25 implemented and verified** (all 25 items below were implemented across v0.9.35–v0.9.243, migrated to `Step`/`Model` contracts, and covered by YAML cards + tests; `D.5.1` implemented via `cadw/ml/ordered_probit.py` / `OrderedProbit` & `OrdinalLogit`).
 
-**Pending:** 25 items. All must be implemented — see
-`docs/tasks/TASK_v0935_algorithms.md` for exact assignment.
+**Pending:** 0 items.
 
 ---
 
