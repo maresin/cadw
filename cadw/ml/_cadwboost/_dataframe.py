@@ -83,17 +83,32 @@ def predict_df(model, df, X_cols, *, output: str = "numpy",
     """Predict on CadwDataFrame, stream per batch.
 
     output="numpy" (default) → np.ndarray
-    output="df" → CadwDataFrame with column "prediction"
+    output="df" → CadwDataFrame with column "prediction" via streaming Dataset
     """
-    preds = predict_df_to_numpy(model, df, X_cols, memory_guard=memory_guard)
     if output == "numpy":
-        return preds
+        return predict_df_to_numpy(model, df, X_cols, memory_guard=memory_guard)
     if output == "df":
         import pyarrow as pa
         from cadw.dataframe import CadwDataFrame
-        tbl = pa.table({"prediction": pa.array(preds)})
+        from cadw.dataset import Dataset
+
         mg = memory_guard or df._memory_guard
-        return CadwDataFrame.from_table(tbl, memory_guard=mg)
+        out_schema = pa.schema([pa.field("prediction", pa.float64())])
+
+        def _iter():
+            for b in df._iter_filtered_batches():
+                if b.num_rows == 0:
+                    continue
+                mg.check_batch(b, name="cadwboost.predict_batch", extra_factor=2.0)
+                cols = [b.column(c).to_numpy(zero_copy_only=False) for c in X_cols]
+                X_b = np.column_stack(cols).astype(np.float64)
+                preds_b = np.asarray(model.predict(X_b), dtype=np.float64)
+                yield pa.RecordBatch.from_arrays(
+                    [pa.array(preds_b, type=pa.float64())], schema=out_schema
+                )
+
+        ds = Dataset.from_batches(out_schema, _iter(), df._new_dataset_dir())
+        return CadwDataFrame(ds, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None))
     raise ValueError(f"output must be 'numpy' or 'df'; got {output!r}")
 
 

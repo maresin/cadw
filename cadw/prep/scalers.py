@@ -41,39 +41,10 @@ if TYPE_CHECKING:
     from cadw.core.models import DataChars
 
 
-def _column_to_f64(arr: pa.Array) -> np.ndarray:
-    """Arrow Array → np.float64 with NaN for nulls."""
-    np_arr = arr.to_numpy(zero_copy_only=False)
-    if np_arr.dtype == object:
-        out = np.empty(len(np_arr), dtype=np.float64)
-        for i, v in enumerate(np_arr):
-            out[i] = np.nan if v is None else float(v)
-        return out
-    return np_arr.astype(np.float64, copy=False)
+from cadw.ml._common import _column_to_f64
 
 
-def _state_bytes_recursive(obj, seen=None):
-    """v0.9.242: honest state_bytes for Python containers (dict/list) + numpy.
-
-    Matches actual in-memory size; scalers use dict[str,float] which has
-    ~12x overhead vs 8*d (raw f64).
-    """
-    import sys as _sys
-    if seen is None:
-        seen = set()
-    if id(obj) in seen:
-        return 0
-    seen.add(id(obj))
-    if isinstance(obj, dict):
-        return (_sys.getsizeof(obj)
-                + sum(_sys.getsizeof(k) + _state_bytes_recursive(v, seen)
-                      for k, v in obj.items()))
-    if isinstance(obj, (list, tuple)):
-        return _sys.getsizeof(obj) + sum(
-            _state_bytes_recursive(v, seen) for v in obj)
-    if isinstance(obj, np.ndarray):
-        return obj.nbytes
-    return _sys.getsizeof(obj)
+from cadw.ml._common import _state_bytes_recursive
 
 
 def _resolve_columns(

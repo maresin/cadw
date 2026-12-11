@@ -75,3 +75,9 @@ def iter_series(df, value_col: str, id_col: Optional[str],
         raise ValueError("iter_series: empty input")
     if buf:
         yield cur_id, np.concatenate(buf)
+
+
+def _extract_cols(batch, cols):
+    """Stack numeric columns from RecordBatch into (n_rows, len(cols)) float64 array."""
+    arrs = [batch.column(c).to_numpy(zero_copy_only=False) for c in cols]
+    return np.column_stack(arrs)

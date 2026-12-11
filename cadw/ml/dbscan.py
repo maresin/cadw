@@ -46,28 +46,7 @@ from cadw.steps.base import Model
 _MAX_N_INTRINSIC = 1_000_000  # UF + labels: ~16 MB at 1e6
 
 
-def _state_bytes_recursive(obj, seen=None) -> int:
-    """Honest state_bytes for Python containers + numpy arrays."""
-    if seen is None:
-        seen = set()
-    if id(obj) in seen:
-        return 0
-    seen.add(id(obj))
-    if isinstance(obj, dict):
-        return (
-            _sys.getsizeof(obj)
-            + sum(
-                _sys.getsizeof(k) + _state_bytes_recursive(v, seen)
-                for k, v in obj.items()
-            )
-        )
-    if isinstance(obj, (list, tuple)):
-        return _sys.getsizeof(obj) + sum(
-            _state_bytes_recursive(v, seen) for v in obj
-        )
-    if isinstance(obj, np.ndarray):
-        return int(obj.nbytes)
-    return _sys.getsizeof(obj)
+from cadw.ml._common import _state_bytes_recursive
 
 
 class _UF:

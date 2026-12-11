@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Sequence
 
+import sys as _sys
 import numpy as np
 import pyarrow as pa
 
@@ -75,3 +76,22 @@ def _to_df_causal(
     d["__t"] = pa.array(t, type=pa.float64())
     d["__y"] = pa.array(y, type=pa.float64())
     return CadwDataFrame.from_table(pa.table(d))
+
+
+def _state_bytes_recursive(obj, seen=None) -> int:
+    """Canonical recursive memory estimator for Python containers + numpy/pyarrow objects."""
+    if seen is None:
+        seen = set()
+    if id(obj) in seen:
+        return 0
+    seen.add(id(obj))
+    if isinstance(obj, dict):
+        return _sys.getsizeof(obj) + sum(
+            _sys.getsizeof(k) + _state_bytes_recursive(v, seen)
+            for k, v in obj.items()
+        )
+    if isinstance(obj, (list, tuple, set)):
+        return _sys.getsizeof(obj) + sum(_state_bytes_recursive(v, seen) for v in obj)
+    if hasattr(obj, "nbytes"):
+        return int(obj.nbytes)
+    return _sys.getsizeof(obj)

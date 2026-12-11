@@ -48,10 +48,7 @@ from cadw.ml._logging import log_fit
 from cadw.ts.forecaster_base import ForecasterBase
 
 
-def _extract_cols(batch, cols):
-    arrs = [batch.column(c).to_numpy(zero_copy_only=False)
-            for c in cols]
-    return np.column_stack(arrs)
+from cadw.ts._series import _extract_cols
 
 
 def _build_prior(k, p, lambda1, lambda2, mu):

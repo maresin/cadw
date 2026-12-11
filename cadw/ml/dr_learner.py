@@ -49,28 +49,7 @@ from cadw.ops.batch import batch_to_float64_matrix as _stack_X
 from cadw.steps.base import Model
 
 
-def _state_bytes_recursive(obj, seen=None) -> int:
-    """Honest state_bytes for Python containers + numpy arrays."""
-    if seen is None:
-        seen = set()
-    if id(obj) in seen:
-        return 0
-    seen.add(id(obj))
-    if isinstance(obj, dict):
-        return (
-            _sys.getsizeof(obj)
-            + sum(
-                _sys.getsizeof(k) + _state_bytes_recursive(v, seen)
-                for k, v in obj.items()
-            )
-        )
-    if isinstance(obj, (list, tuple)):
-        return _sys.getsizeof(obj) + sum(
-            _state_bytes_recursive(v, seen) for v in obj
-        )
-    if isinstance(obj, np.ndarray):
-        return int(obj.nbytes)
-    return _sys.getsizeof(obj)
+from cadw.ml._common import _state_bytes_recursive
 
 
 def _one_model_state_nbytes(m: LogisticModel) -> int:
