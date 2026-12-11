@@ -169,7 +169,7 @@ full `test_lambdamart.py` to confirm green.
 - **BACKLOG-THF-1** [CLOSED]: `cadw/ts/thf.py::fit` migrated to `_UniqueGroupsOp(ReduceOp)` with `MemoryGuard`.
 - **BACKLOG-NYS-1** [CLOSED]: `cadw/ml/nystroem.py::fit_transform` now supports `output='dataframe'` (OOC `CadwDataFrame`) and `output='memmap'` (`SpillDir`), with `MemoryGuard` check on `output='memory'`.
 
-- **BACKLOG-KNNML-1**: `cadw/ml/knn_multilabel.py::predict*` — n-sized output (leaf-layer); нужен chunked API или SpillDir
+- **BACKLOG-KNNML-1** [CLOSED]: `cadw/ml/knn_multilabel.py::MLKNNResult.predict/predict_proba` migrated to streaming `Dataset.from_batches` with O(batch) RAM.
 - **BACKLOG-OPROBIT-1**: `cadw/ml/ordered_probit.py::fit/predict_proba` — n-sized state; нужен SpillDir
 
 - **BACKLOG-ARROW-1**: `test_arrow_call_memory_guard` false-positive on

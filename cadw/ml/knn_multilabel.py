@@ -157,60 +157,60 @@ class MLkNNModel:
 
     def predict_proba(self, df, *, memory_guard: Optional[MemoryGuard] = None,
                       batch_size: Optional[int] = None):
-        """Return CadwDataFrame {label}_proba per label (float64)."""
+        """Return CadwDataFrame {label}_proba per label (float64) via streaming Dataset."""
         from cadw import CadwDataFrame
         mg = memory_guard or df._memory_guard
         for c in self.feature_names_:
             if c not in df._columns:
                 raise KeyError(f"predict: column {c!r} not in df")
-        n_total = int(df.count())
         L = len(self.label_names_)
-        mg.check_state(
-            n_total * L * 8 + 256,
-            name="mlknn.predict_proba.output")
-        out = np.empty((n_total, L), dtype=np.float64)
-        off = 0
+        out_schema = pa.schema([
+            pa.field(f"{self.label_names_[j]}_proba", pa.float64())
+            for j in range(L)
+        ])
         _bs = batch_size if batch_size is not None else 1000
-        for b in df._iter_filtered_batches(batch_size=_bs):
-            mg.check_batch(b, name="mlknn.predict_proba", extra_factor=2.0)
-            X = _stack_X(b, self.feature_names_)
-            out[off:off + b.num_rows] = self._batch_posterior(X, mg)
-            off += b.num_rows
-        if off != n_total:
-            out = out[:off]
-        cols = {f"{self.label_names_[j]}_proba":
-                pa.array(out[:, j], type=pa.float64())
-                for j in range(L)}
-        return CadwDataFrame.from_table(pa.table(cols), memory_guard=mg)
+
+        def _iter():
+            for b in df._iter_filtered_batches(batch_size=_bs):
+                if b.num_rows == 0:
+                    continue
+                mg.check_batch(b, name="mlknn.predict_proba", extra_factor=2.0)
+                X = _stack_X(b, self.feature_names_)
+                post = self._batch_posterior(X, mg)
+                arrays = [pa.array(post[:, j], type=pa.float64()) for j in range(L)]
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        ds = Dataset.from_batches(out_schema, _iter(), df._new_dataset_dir())
+        return CadwDataFrame(ds, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None))
 
     def predict(self, df, *, memory_guard: Optional[MemoryGuard] = None,
                 batch_size: Optional[int] = None):
-        """Return CadwDataFrame {label}_pred per label (int64, 0/1)."""
+        """Return CadwDataFrame {label}_pred per label (int64, 0/1) via streaming Dataset."""
         from cadw import CadwDataFrame
         mg = memory_guard or df._memory_guard
         for c in self.feature_names_:
             if c not in df._columns:
                 raise KeyError(f"predict: column {c!r} not in df")
-        n_total = int(df.count())
         L = len(self.label_names_)
-        mg.check_state(
-            n_total * L * 8 + 256,
-            name="mlknn.predict.output")
-        out = np.zeros((n_total, L), dtype=np.int64)
-        off = 0
+        out_schema = pa.schema([
+            pa.field(f"{self.label_names_[j]}_pred", pa.int64())
+            for j in range(L)
+        ])
         _bs = batch_size if batch_size is not None else 1000
-        for b in df._iter_filtered_batches(batch_size=_bs):
-            mg.check_batch(b, name="mlknn.predict", extra_factor=2.0)
-            X = _stack_X(b, self.feature_names_)
-            post = self._batch_posterior(X, mg)  # (b, L) float
-            out[off:off + b.num_rows] = (post > 0.5).astype(np.int64)
-            off += b.num_rows
-        if off != n_total:
-            out = out[:off]
-        cols = {f"{self.label_names_[j]}_pred":
-                pa.array(out[:, j], type=pa.int64())
-                for j in range(L)}
-        return CadwDataFrame.from_table(pa.table(cols), memory_guard=mg)
+
+        def _iter():
+            for b in df._iter_filtered_batches(batch_size=_bs):
+                if b.num_rows == 0:
+                    continue
+                mg.check_batch(b, name="mlknn.predict", extra_factor=2.0)
+                X = _stack_X(b, self.feature_names_)
+                post = self._batch_posterior(X, mg)
+                preds = (post > 0.5).astype(np.int64)
+                arrays = [pa.array(preds[:, j], type=pa.int64()) for j in range(L)]
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        ds = Dataset.from_batches(out_schema, _iter(), df._new_dataset_dir())
+        return CadwDataFrame(ds, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None))
 
 
 def fit_knn_multilabel(
