@@ -27,5 +27,4 @@ def test_family_packages_integrity():
 
     # 3. Корневой неймспейс cadw не засорен
     surface = [n for n in dir(cadw) if not n.startswith("_")]
-    extra_pkgs = len(active_families) + (1 if "ts" in surface else 0)
-    assert len(surface) == base_count + extra_pkgs
+    assert len(surface) == base_count + len(active_families)
