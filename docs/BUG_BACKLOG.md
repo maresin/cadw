@@ -170,7 +170,7 @@ full `test_lambdamart.py` to confirm green.
 - **BACKLOG-NYS-1** [CLOSED]: `cadw/ml/nystroem.py::fit_transform` now supports `output='dataframe'` (OOC `CadwDataFrame`) and `output='memmap'` (`SpillDir`), with `MemoryGuard` check on `output='memory'`.
 
 - **BACKLOG-KNNML-1** [CLOSED]: `cadw/ml/knn_multilabel.py::MLKNNResult.predict/predict_proba` migrated to streaming `Dataset.from_batches` with O(batch) RAM.
-- **BACKLOG-OPROBIT-1**: `cadw/ml/ordered_probit.py::fit/predict_proba` — n-sized state; нужен SpillDir
+- BACKLOG-OPROBIT-1 [CLOSED]: cadw/ml/ordered_probit.py::fit_ordered_probit label detection migrated to _MinMaxLabelOp(ReduceOp) (O(1) RAM) and predict/predict_proba migrated to streaming Dataset.from_batches.
 
 - **BACKLOG-ARROW-1**: `test_arrow_call_memory_guard` false-positive on
   `threading.Thread.join` in `measure_peak_pool` (regression since

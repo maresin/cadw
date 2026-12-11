@@ -22,9 +22,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
 import numpy as np
+import pyarrow as pa
+import pyarrow.compute as pc
+
+from cadw.ops.reduce import ReduceOp, reduce
 import pyarrow as pa
 
 from cadw.core.memory_guard import MemoryGuard
@@ -155,66 +159,106 @@ class OrderedProbitModel:
     def predict_proba(self, df, *, n_draws: int = 100,
                       memory_guard: Optional[MemoryGuard] = None,
                       batch_size: Optional[int] = None):
-        """Average over n_draws posterior samples; returns CadwDataFrame."""
+        """Average over n_draws posterior samples; returns CadwDataFrame via streaming Dataset."""
         from cadw import CadwDataFrame
         mg = memory_guard or df._memory_guard
         for c in self.feature_names_:
             if c not in df._columns:
                 raise KeyError(f"predict_proba: column {c!r} not in df")
-        n_total = int(df.count())
         K = self.n_classes_
-        if mg is not None and hasattr(mg, "check_state"):
-            mg.check_state(n_total * K * 8 + 256,
-                           name="ordered_probit.predict_proba_output")
-        out = np.zeros((n_total, K), dtype=np.float64)
-
         rng = np.random.default_rng(self.seed_ + 1000)
         draws_eff = min(int(n_draws), self.n_samples_)
         idx = rng.choice(self.n_samples_, size=draws_eff, replace=False)
-
+        out_schema = pa.schema([
+            pa.field(f"class_{k}_proba", pa.float64()) for k in range(K)
+        ])
         _bs = batch_size if batch_size is not None else 1000
-        off = 0
-        for b in df._iter_filtered_batches(batch_size=_bs):
-            if mg is not None and hasattr(mg, "check_batch"):
-                mg.check_batch(b, name="ordered_probit.predict_proba",
-                               extra_factor=3.0)
-            X = _stack_X(b, self.feature_names_)
-            n_b = X.shape[0]
-            for si in idx:
-                beta = self.coef_samples_[si]
-                c = self.cutpoints_samples_[si]
-                out[off:off + n_b] += self._predict_proba_single(X, beta, c)
-            off += n_b
-        if off != n_total:
-            out = out[:off]
-        out /= float(draws_eff)
 
-        cols = {f"class_{k}_proba": pa.array(out[:, k], type=pa.float64())
-                for k in range(K)}
-        return CadwDataFrame.from_table(
-            pa.table(cols), memory_guard=mg)
+        def _iter():
+            for b in df._iter_filtered_batches(batch_size=_bs):
+                if b.num_rows == 0:
+                    continue
+                if mg is not None and hasattr(mg, "check_batch"):
+                    mg.check_batch(b, name="ordered_probit.predict_proba",
+                                   extra_factor=3.0)
+                X = _stack_X(b, self.feature_names_)
+                batch_out = np.zeros((X.shape[0], K), dtype=np.float64)
+                for si in idx:
+                    beta = self.coef_samples_[si]
+                    c = self.cutpoints_samples_[si]
+                    batch_out += self._predict_proba_single(X, beta, c)
+                batch_out /= float(draws_eff)
+                arrays = [pa.array(batch_out[:, k], type=pa.float64()) for k in range(K)]
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        ds = Dataset.from_batches(out_schema, _iter(), df._new_dataset_dir())
+        return CadwDataFrame(ds, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None))
 
     def predict(self, df, *, n_draws: int = 100,
                 memory_guard: Optional[MemoryGuard] = None,
                 batch_size: Optional[int] = None):
-        """argmax of predict_proba -> CadwDataFrame with class_pred."""
+        """argmax of predict_proba -> CadwDataFrame with class_pred via streaming Dataset."""
         from cadw import CadwDataFrame
         mg = memory_guard or df._memory_guard
         proba_df = self.predict_proba(
             df, n_draws=n_draws, memory_guard=mg, batch_size=batch_size)
-        n_total = int(df.count())
-        out = np.empty(n_total, dtype=np.int64)
-        off = 0
-        for b in proba_df._iter_filtered_batches():
-            K = self.n_classes_
-            cols = np.column_stack([
-                b.column(f"class_{k}_proba").to_numpy(zero_copy_only=False)
-                for k in range(K)])
-            out[off:off + b.num_rows] = np.argmax(cols, axis=1)
-            off += b.num_rows
-        return CadwDataFrame.from_table(
-            pa.table({"class_pred": pa.array(out, type=pa.int64())}),
-            memory_guard=mg)
+        out_schema = pa.schema([pa.field("class_pred", pa.int64())])
+        K = self.n_classes_
+
+        def _iter():
+            for b in proba_df._iter_filtered_batches():
+                if b.num_rows == 0:
+                    continue
+                cols = np.column_stack([
+                    b.column(f"class_{k}_proba").to_numpy(zero_copy_only=False)
+                    for k in range(K)])
+                preds = np.argmax(cols, axis=1).astype(np.int64)
+                yield pa.RecordBatch.from_arrays(
+                    [pa.array(preds, type=pa.int64())], schema=out_schema)
+
+        ds = Dataset.from_batches(out_schema, _iter(), df._new_dataset_dir())
+        return CadwDataFrame(ds, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None))
+
+
+
+class _MinMaxLabelOp(ReduceOp):
+    """Streaming O(1) min/max label detector for OrderedProbit."""
+
+    def __init__(self, y_col: str) -> None:
+        self.y_col = y_col
+
+    def init(self):
+        return (None, None)
+
+    def update(self, state, batch: pa.RecordBatch):
+        col = batch.column(self.y_col)
+        if len(col) == 0:
+            return state
+        mm: Any = pc.min_max(col).as_py()
+        if mm["min"] is None or mm["max"] is None:
+            return state
+        b_min, b_max = int(mm["min"]), int(mm["max"])
+        cur_min, cur_max = state
+        return (
+            b_min if cur_min is None else min(cur_min, b_min),
+            b_max if cur_max is None else max(cur_max, b_max),
+        )
+
+    def merge(self, a, b):
+        if a[0] is None:
+            return b
+        if b[0] is None:
+            return a
+        return (min(a[0], b[0]), max(a[1], b[1]))
+
+    def finalize(self, state):
+        return state
+
+    def state_nbytes(self, state) -> int:
+        return 64
+
+    def estimate_state_nbytes(self) -> int:
+        return 64
 
 
 def fit_ordered_probit(
@@ -266,26 +310,25 @@ def fit_ordered_probit(
     if n_total == 0:
         raise ValueError("fit_ordered_probit: empty input")
 
-    y_all = []
-    for b in df._iter_filtered_batches(batch_size=10000):
-        if mg is not None and hasattr(mg, "check_batch"):
-            mg.check_batch(b, name="ordered_probit.detect_K", extra_factor=2.0)
-        y_all.append(b.column(y_col).to_numpy(
-            zero_copy_only=False).astype(np.int64, copy=False))
-    y_concat = np.concatenate(y_all) if len(y_all) > 1 else y_all[0]
-    del y_all
-    K_detected = int(y_concat.max()) - int(y_concat.min()) + 1
+    y_min, y_max = reduce(
+        df._iter_filtered_batches(batch_size=10000),
+        _MinMaxLabelOp(y_col),
+        mg,
+        log=False,
+    )
+    if y_min is None or y_max is None:
+        raise ValueError("fit_ordered_probit: empty or all-null target column")
+    K_detected = int(y_max) - int(y_min) + 1
     if K_detected < 2:
         raise ValueError(
             f"fit_ordered_probit: need >= 2 classes; got {K_detected} "
-            f"(min={y_concat.min()}, max={y_concat.max()})")
+            f"(min={y_min}, max={y_max})")
     if n_classes is not None and n_classes != K_detected:
         raise ValueError(
             f"fit_ordered_probit: n_classes={n_classes} != detected "
-            f"{K_detected} (min={y_concat.min()}, max={y_concat.max()}); "
+            f"{K_detected} (min={y_min}, max={y_max}); "
             f"y must be 0-based contiguous")
     K = K_detected
-    del y_concat
 
     theta_init = np.zeros(d + (K - 1), dtype=np.float64)
     for kk in range(K - 1):

@@ -135,6 +135,10 @@ class _VECMReduceOp(ReduceOp):
             total += int(state["buf"].nbytes)
         return total + 256
 
+    def estimate_state_nbytes(self) -> int:
+        m1_dim = self.n_lag_dy * self.k
+        return int((3 * self.k * self.k + 2 * self.k * m1_dim + m1_dim * m1_dim + self.window * self.k) * 8 + 256)
+
 
 class VECMModel(ForecasterBase):
     cadw_function = "VECM"

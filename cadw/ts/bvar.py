@@ -146,6 +146,9 @@ class _BVARReduceOp(ReduceOp):
         b_bytes = int(buf.nbytes) if buf is not None else 0
         return int(XTX.nbytes + XTY.nbytes + YTY.nbytes + b_bytes + 128)
 
+    def estimate_state_nbytes(self) -> int:
+        return int((self.m * self.m + self.m * self.k + self.k * self.k + self.p * self.k) * 8 + 128)
+
 
 class BVARModel(ForecasterBase):
     cadw_function = "BVAR"

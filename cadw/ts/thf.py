@@ -113,6 +113,9 @@ class _UniqueGroupsOp(ReduceOp):
     def state_nbytes(self, state: dict) -> int:
         return 64 + len(state) * 64
 
+    def estimate_state_nbytes(self) -> int:
+        return 4096
+
 
 class TemporalHierarchy(ForecasterBase):
     cadw_function = "TemporalHierarchy"
