@@ -16,6 +16,17 @@
 
 ## [Unreleased]
 
+## — 2026-12-11 (architectural principle audit: deduplication, streaming OOC predict, and zero-I/O column writes)
+
+### Changed
+- **Zero-I/O hardlink column writes in `CadwDataFrame`:**
+  - `cadw/dataframe/_transformers_fill.py`: migrated `fillna` and `ffill` subset-column updates to `_modify_columns_via_partial_rewrite` (unchanged columns hardlinked on disk).
+  - `cadw/dataframe/_cumulative.py`: migrated `cumsum`, `cumprod`, `cummax`, `cummin`, and `rank` to `_append_columns_via_add_column` with chunk-boundary alignment.
+  - `cadw/dataframe/_rolling.py`: migrated `rolling`, `expanding`, and `ewm` to `_append_columns_via_add_column`.
+- **Single-source-of-truth deduplication & streaming OOC:**
+  - Consolidated 16 copies of `_state_bytes_recursive` and `_column_to_f64` into `cadw/ml/_common.py`, and `_extract_cols` into `cadw/ts/_series.py`.
+  - Migrated `CADWBoost.predict_df(..., output="df")` in `cadw/ml/_cadwboost/_dataframe.py` to streaming `Dataset.from_batches` with `MemoryGuard.check_batch`.
+
 ## — 2026-12-11 (close all remaining BUG_BACKLOG OOC/ReduceOp debt)
 
 ### Changed
