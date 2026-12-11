@@ -40,7 +40,7 @@ def main() -> None:
         "fit_time_s": round(elapsed, 3),
         "peak_rss_mb": round(peak / 1024 / 1024, 2),
     }
-    p = Path(".pingis/benches/stray.json")
+    p = Path("docs/benches/stray.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))

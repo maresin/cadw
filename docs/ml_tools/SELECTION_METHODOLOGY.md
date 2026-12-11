@@ -126,7 +126,7 @@ Channel L (libraries):    L1 → L2 → L3 → L4 → L5 → L6
 ### §15.6. Physical test
 P1 synthetic DGP → P2 primary metric + runtime + RAM →
 P3 compare with reported; verdict consistent/divergent →
-P4 pass to YAML cards (PINGIS).
+P4 pass to YAML cards (framework).
 
 ### §15.7. Funnel metrics
 Each step records N_before, N_after, reason_for_cut.
@@ -140,17 +140,17 @@ Final table in draft: N₀ → ... → N_final.
 |---|---|---|---|
 | A. Funnel pass | human + assistant | libraries + benchmarks | DU draft, full candidate tables with stage_in/stage_out |
 | B. Code review | assistant | draft, model sources | code_review block in draft; verdicts |
-| C. Physical test | assistant | testable candidates, samples.py | .pingis/benches/reproduction/*.json |
-| D. YAML cards | PINGIS | approved draft + reproduction JSONs | changes to docs/ml_tools/<Section>_*.yaml + tests |
+| C. Physical test | assistant | testable candidates, samples.py | docs/benches/reproduction/*.json |
+| D. YAML cards | framework | approved draft + reproduction JSONs | changes to docs/ml_tools/<Section>_*.yaml + tests |
 | E. Acceptance | human | YAML diff, tests, CHANGELOG | commit + accept/reject |
 
 ### Artifacts per phase
 
 | Phase | Artifact | Location | Committed? |
 |---|---|---|---|
-| A | DU draft | .pingis/drafts/DU<N>_*.md | no (working log) |
+| A | DU draft | docs/drafts/DU<N>_*.md | no (working log) |
 | B | code_review section | same draft | no |
-| C | reproduction JSON | .pingis/benches/reproduction/<model>.json | yes |
+| C | reproduction JSON | docs/benches/reproduction/<model>.json | yes |
 | D | YAML card updates | docs/ml_tools/<Section>_*.yaml | yes |
 | D | validator + tests | tests/test_ml_tools_*.py | yes |
 | E | CHANGELOG entry | CHANGELOG.md | yes |

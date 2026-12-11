@@ -56,7 +56,7 @@
 - **[cadw_reproduced]** cadw_internal → ndcg_at_k=0.3827250969586643 (n=1)
   - algorithm: `cadw.ml.als.fit_als` (code)
   - reproduces: `implicit.als.AlternatingLeastSquares`
-  - number: .pingis/benches/reproduction/als.json
+  - number: docs/benches/reproduction/als.json
   - code/paper: cadw/ml/als.py
   - note: M2 parity on synthetic_recsys_like DGP; cadw=0.38273, ref(implicit)=0.36734, verdict=consistent; NDCG@10 on 20% holdout, user-item matrix ~10% density
 
@@ -76,7 +76,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → ndcg_at_k=null
   - algorithm: `GBDT_ALS_embedding` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/1609.02464
   - note: no_public_benchmark: GBDT-on-MF per-dataset
 

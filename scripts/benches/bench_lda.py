@@ -51,5 +51,5 @@ def run(n):
 
 if __name__ == "__main__":
     res = [run(n) for n in (2_000, 10_000, 50_000)]
-    p = Path(".pingis/benches/lda.json"); p.parent.mkdir(parents=True, exist_ok=True)
+    p = Path("docs/benches/lda.json"); p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"algo": "D.6.6", "runs": res}, indent=2)); print("wrote", p)

@@ -68,7 +68,7 @@ killed) instead of clean raise = not stable.
 
 ```bash
 grep -rn '# BACKLOG:' cadw/ml/X.py            # must be empty
-grep 'fit_X' .pingis/plan_v0.9.87_refactor.md # must not be `[ ]`
+grep 'fit_X' docs/audits/plan_v0.9.87_refactor.md # must not be `[ ]`
 grep 'fit_X' docs/ROADMAP.md | grep -i deferred # must be empty
 ```
 

@@ -33,12 +33,12 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → fit_time_s=9.2618 (n=2)
   - algorithm: `cadw.CadwDataFrame.describe` (code)
-  - number: .pingis/benches/eda.json
+  - number: docs/benches/eda.json
   - code/paper: cadw/dataframe/_aggregations.py
   - note: CADW-native: describe fit_time_s=0.4961 @n=10k, 9.2618 @n=100k (d=11, single-chunk; eda.json). NOT comparable to external.
 - **[cadw_measured]** cadw_internal → peak_rss_mb=7.13 (n=2)
   - algorithm: `cadw.CadwDataFrame.describe` (code)
-  - number: .pingis/benches/eda.json
+  - number: docs/benches/eda.json
   - code/paper: cadw/dataframe/_aggregations.py
   - note: CADW-native: peak_mb=3.46 @n=10k, 7.13 @n=100k (eda.json). NOT comparable to external.
 
@@ -86,7 +86,7 @@
   - algorithm: `pandas.Series.value_counts` (docs)
   - number: https://scikit-learn.org/stable/modules/feature_selection.html
   - code/paper: https://pandas.pydata.org/docs/reference/api/pandas.Series.value_counts.html
-  - note: no_public_benchmark: frequency counting has no accuracy benchmark. CADW multi-chunk value_counts hits BUG-1 (see .pingis/audits/v0.9.48_bugs.md).
+  - note: no_public_benchmark: frequency counting has no accuracy benchmark. CADW multi-chunk value_counts hits BUG-1 (see docs/audits/v0.9.48_bugs.md).
 
 ### YDataProfiling — sota / tier2_wrapper
 

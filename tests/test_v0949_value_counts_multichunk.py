@@ -1,6 +1,6 @@
 """v0.9.49 BUG-1 reproducer: value_counts crashes on multi-chunk frames.
 
-Copied verbatim from .pingis/audits/v0.9.48_bugs.md (BUG-1 section).
+Copied verbatim from docs/audits/v0.9.48_bugs.md (BUG-1 section).
 Fails at HEAD 4e7e614 with ArrowInvalid schema mismatch;
 passes after v0.9.49 fix.
 """

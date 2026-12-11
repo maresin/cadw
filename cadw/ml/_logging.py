@@ -1,4 +1,4 @@
-"""Uniform training-log helper for cadw.ml models (PINGIS v0.9.31).
+"""Uniform training-log helper for cadw.ml models (framework v0.9.31).
 
 Format (one line per iteration/one-shot fit):
   [fit] <model_name> | iter=N/M | loss=X.XXXXXX | state_bytes=B | rss=Y MiB

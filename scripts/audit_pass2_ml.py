@@ -18,7 +18,7 @@ import ast
 from pathlib import Path
 
 ML_DIR = Path("cadw/ml")
-OUT_PATH = Path(".pingis/audits/state_class_pass2_ml.md")
+OUT_PATH = Path("docs/audits/state_class_pass2_ml.md")
 
 N_NAMES = {
     'n', 'N', 'n_total', 'n_w', 'n_windows', 'n_obs', 'n_rows',

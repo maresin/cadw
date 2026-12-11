@@ -12,7 +12,7 @@
 ## Benchmarks
 - **20Newsgroups** — https://scikit-learn.org/stable/datasets/real_world.html
   - metrics: perplexity, coherence_c_v
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: perplexity, fit_time_s, peak_rss_mb, vocab_size
 
 ## Models
@@ -40,21 +40,21 @@
   - note: no_public_benchmark: 20NG has no live public perplexity/coherence leaderboard; per-paper numbers use different vocab/preprocessing
 - **[cadw_measured]** cadw_internal → perplexity=4.131 ± 0.0005 (n=3)
   - algorithm: `cadw.ml.lda` (code)
-  - number: .pingis/benches/lda.json
+  - number: docs/benches/lda.json
   - code/paper: cadw/ml/lda.py
-  - note: CADW-native: perplexity=4.130/4.131/4.131 @n=2k/10k/50k, k=3 (scripts/bench_lda.py, .pingis/benches/lda.json); synthetic corpus; std=half-range.
+  - note: CADW-native: perplexity=4.130/4.131/4.131 @n=2k/10k/50k, k=3 (scripts/bench_lda.py, docs/benches/lda.json); synthetic corpus; std=half-range.
 - **[cadw_measured]** cadw_internal → fit_time_s=102.892 ± 49.2 (n=3)
   - algorithm: `cadw.ml.lda` (code)
-  - number: .pingis/benches/lda.json
+  - number: docs/benches/lda.json
   - code/paper: cadw/ml/lda.py
-  - note: CADW-native: fit_s=4.491/21.382/102.892 @n=2k/10k/50k (scripts/bench_lda.py, .pingis/benches/lda.json); std=half-range; hardware-specific.
+  - note: CADW-native: fit_s=4.491/21.382/102.892 @n=2k/10k/50k (scripts/bench_lda.py, docs/benches/lda.json); std=half-range; hardware-specific.
 
 ### NMF — sota / tier2_wrapper
 
 **Roles:** representation
 **Status:** desc
 
-**Purpose:** Lee & Seung 1999 - non-negative matrix factorization of the doc-term matrix. Inductive bias: additive parts-based topics with sparsity enforced by non-negativity; no probabilistic likelihood, so perplexity is undefined. Reference impl in .pingis/impl/J/nmf.py (smoke 9/9, REPORT.md §6).
+**Purpose:** Lee & Seung 1999 - non-negative matrix factorization of the doc-term matrix. Inductive bias: additive parts-based topics with sparsity enforced by non-negativity; no probabilistic likelihood, so perplexity is undefined. Reference impl in docs/impl/J/nmf.py (smoke 9/9, REPORT.md §6).
 
 **Use cases:**
 - Parts-based topic discovery
@@ -86,7 +86,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → perplexity=null
   - algorithm: `Top2Vec` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/2008.09470
   - note: no_public_benchmark: Top2Vec per-dataset
 

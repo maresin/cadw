@@ -58,9 +58,9 @@
   - note: [legacy v0.9.44, migrated v0.9.50]
 - **[cadw_measured]** cadw_internal → fit_time_s=17.153 (n=3)
   - algorithm: `cadw.ts.ets.ETSForecaster` (code)
-  - number: .pingis/benches/ets.json
+  - number: docs/benches/ets.json
   - code/paper: cadw/ts/ets.py
-  - note: CADW-native: fit_predict_s=0.18/1.74/17.15 @n=500/5k/50k (seasonal_period=12; scripts/bench_ets.py, .pingis/benches/ets.json). Residual sigma=0.61/0.54/0.52. Peak RSS 4.9/0.1/1.4 MB. Hardware-specific; NOT comparable to external LB. Range 1000x across n - O(n * grid_size) fit; no cross-n comparable fit_time.
+  - note: CADW-native: fit_predict_s=0.18/1.74/17.15 @n=500/5k/50k (seasonal_period=12; scripts/bench_ets.py, docs/benches/ets.json). Residual sigma=0.61/0.54/0.52. Peak RSS 4.9/0.1/1.4 MB. Hardware-specific; NOT comparable to external LB. Range 1000x across n - O(n * grid_size) fit; no cross-n comparable fit_time.
 
 ### AutoETS — sota / tier1_core
 
@@ -80,7 +80,7 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → mase=0.4998 (n=1)
   - algorithm: `cadw.ts.auto_ets.AutoETSForecaster` (code)
-  - number: .pingis/benches/auto_ets.json
+  - number: docs/benches/auto_ets.json
   - code/paper: cadw/ts/auto_ets.py
   - note: CADW-native: MASE=0.4998 on synthetic_seasonal_linear (n=500, seasonal_period=12); 9 configs evaluated, selected ETS(A,A,N) (trend dominates seasonal in this DGP); fit_time 44.1s. WARNING: 44s fit time is slow for n=500 — grid search is O(9 configs * 600 evals * n) Python loop. Backlog item "AutoETS grid search optimization" tracks vectorization / coordinate-descent fix.
 
@@ -102,9 +102,9 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → fit_time_s=0.981 (n=3)
   - algorithm: `cadw.ts.theta.ThetaForecaster` (code)
-  - number: .pingis/benches/theta.json
+  - number: docs/benches/theta.json
   - code/paper: cadw/ts/theta.py
-  - note: CADW-native: fit_predict_s=0.012/0.103/0.981 @n=1k/10k/100k (seasonal_period=12; scripts/bench_theta.py; .pingis/benches/theta.json). alpha=0.65 stable across n; sigma 0.677/0.674/0.680. Peak RSS 4.9/0.6/6.1 MB. Hardware-specific; NOT comparable to external LB. ~40x faster than AutoETS on same DGP (single alpha grid vs 600-eval grid).
+  - note: CADW-native: fit_predict_s=0.012/0.103/0.981 @n=1k/10k/100k (seasonal_period=12; scripts/bench_theta.py; docs/benches/theta.json). alpha=0.65 stable across n; sigma 0.677/0.674/0.680. Peak RSS 4.9/0.6/6.1 MB. Hardware-specific; NOT comparable to external LB. ~40x faster than AutoETS on same DGP (single alpha grid vs 600-eval grid).
 
 ### AutoTheta — sota / tier1_core
 
@@ -124,7 +124,7 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → mase=0.2093 (n=2)
   - algorithm: `cadw.ts.auto_theta.AutoThetaForecaster` (code)
-  - number: .pingis/benches/auto_theta.json
+  - number: docs/benches/auto_theta.json
   - code/paper: cadw/ts/auto_theta.py
   - note: CADW-native: M3-like MASE=0.209 (selected OTM_additive; beats AutoETS 0.276 by 24%, AutoTheta 1.4s vs AutoETS 38.6s); trend-dominated MASE=0.296 (selected OTM; beats STM 0.652 2.2x). HONEST LIMITATION: on M3-like, CV-holdout selected OTM but STM generalized slightly better (0.201 vs 0.209); holdout-selection risk documented. K-fold CV is backlog.
 - **[literature]** fev_bench → mase=1.381 (n=19)
@@ -193,9 +193,9 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → mase=null (n=3)
   - algorithm: `cadw.ts.ensemble.EnsembleForecaster` (code)
-  - number: .pingis/benches/ensemble.json
+  - number: docs/benches/ensemble.json
   - code/paper: cadw/ts/ensemble.py
-  - note: CADW-native ensemble; see .pingis/benches/ensemble.json (v0.9.82).
+  - note: CADW-native ensemble; see docs/benches/ensemble.json (v0.9.82).
 
 ### OTMThetaForecaster — sota / tier1_core
 
@@ -259,9 +259,9 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → mase=null
   - algorithm: `cadw.ts.transforms.TransformedTargetForecaster` (code)
-  - number: .pingis/benches/transforms.json
+  - number: docs/benches/transforms.json
   - code/paper: cadw/ts/transforms.py
-  - note: CADW-native pipeline; see .pingis/benches/transforms.json (v0.9.79).
+  - note: CADW-native pipeline; see docs/benches/transforms.json (v0.9.79).
 
 ### backtest_forecaster — baseline / tier2_wrapper
 

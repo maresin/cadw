@@ -10,7 +10,7 @@
 - Healthcare outcome equity
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: dp_diff, eo_diff, fit_time_s
 - **sklearn_reference** — https://fairlearn.org/main/user_guide/fairness_in_machine_learning.html
   - metrics: dp_diff, eo_diff
@@ -35,17 +35,17 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → dp_diff=0.0096 (n=2)
   - algorithm: `cadw.ml.fairness.fairness_metrics` (code)
-  - number: .pingis/benches/fairness.json
+  - number: docs/benches/fairness.json
   - code/paper: cadw/ml/fairness.py
   - note: CADW-native: dp=0.0096 @n=100k (8 groups), 0.0052 @n=1M (fairness.json). NOT comparable to external.
 - **[cadw_measured]** cadw_internal → eo_diff=0.0166 (n=2)
   - algorithm: `cadw.ml.fairness.fairness_metrics` (code)
-  - number: .pingis/benches/fairness.json
+  - number: docs/benches/fairness.json
   - code/paper: cadw/ml/fairness.py
   - note: CADW-native: eo=0.0166 @n=100k, 0.0085 @n=1M (fairness.json). NOT comparable to external.
 - **[cadw_measured]** cadw_internal → fit_time_s=0.098 (n=2)
   - algorithm: `cadw.ml.fairness.fairness_metrics` (code)
-  - number: .pingis/benches/fairness.json
+  - number: docs/benches/fairness.json
   - code/paper: cadw/ml/fairness.py
   - note: CADW-native: fairness metrics time_s=0.029 @n=100k, 0.098 @n=1M (fairness.json). NOT comparable to external.
 

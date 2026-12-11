@@ -102,7 +102,7 @@ def main():
         "dgp": "m3_like (trend=0.05, season_amp=5)",
         "results": results,
     }
-    p = Path(".pingis/benches/ensemble.json")
+    p = Path("docs/benches/ensemble.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))

@@ -70,6 +70,6 @@ if __name__ == "__main__":
     for nq, per_q in ((2000, 25), (8000, 50)):
         key = f"{nq}x{per_q}"
         res[key] = run(nq, per_q); print(res[key]); gc.collect()
-    Path(".pingis/benches").mkdir(parents=True, exist_ok=True)
-    Path(".pingis/benches/lambdamart.json").write_text(json.dumps(res, indent=2))
+    Path("docs/benches").mkdir(parents=True, exist_ok=True)
+    Path("docs/benches/lambdamart.json").write_text(json.dumps(res, indent=2))
     print("written")

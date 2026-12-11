@@ -45,5 +45,5 @@ def run(n):
 
 if __name__=="__main__":
     res=[run(n) for n in (5_000, 50_000, 200_000)]
-    p=Path(".pingis/benches/ordinal_logit.json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p=Path("docs/benches/ordinal_logit.json"); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps({"algo":"D.5.1","runs":res},indent=2)); print("wrote",p)

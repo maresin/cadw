@@ -11,7 +11,7 @@ ensemble candidates) and CADW implementation status.
 **Reading order:**
 1. This file — pick task type, see recommended tiers + CADW status
 2. `docs/roadmap_research/part2_taxonomy.md` — full taxonomy from
-   PINGIS research (54 types, exhaustive)
+   framework research (54 types, exhaustive)
 3. `docs/ALGORITHM_BACKLOG.md` — pending algorithms with test/bench
    criteria
 4. `docs/tasks/XX_<type>.md` — detailed recipe (Phase E, filled as
@@ -345,7 +345,7 @@ All `task_type` values in YAML today live inside `benchmark_results[]`
 | `probabilistic_inference` | W_probabilistic | VI / MCMC |
 
 **CADWBoost — SOTA candidate for A1/A2/A3:**
-`.pingis/drafts/cadwboost/`. 6/6 datasets better than `cadw.ml.gbdt`
+`docs/drafts/cadwboost/`. 6/6 datasets better than `cadw.ml.gbdt`
 (-12%..-80% rmse), OOC ratio 1.08. `not_implemented_in_cadw: true`.
 Promote target v0.9.124+.
 

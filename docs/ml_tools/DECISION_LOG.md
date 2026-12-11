@@ -961,7 +961,7 @@ adoption — v0.9.123+ (по разделу, вместе с подбором к
 
 **Q2:** CADWBoost — SOTA для A1/A2/A3?
 
-**A2:** Да. `.pingis/drafts/cadwboost/`: 6/6 better than cadw.ml.gbdt
+**A2:** Да. `docs/drafts/cadwboost/`: 6/6 better than cadw.ml.gbdt
 (-12%..-80% rmse), OOC ratio 1.08. Reference-only card в A_classification
 (`tier: sota`, `described_only: true`, `not_implemented_in_cadw: true`).
 Promote target v0.9.124+ (после P2: ordered boosting, exact SHAP,
@@ -1186,7 +1186,7 @@ fit-like имён, из них 5 — без карточек.
 - `cadw.ts` public fit-like (12): все carded (5 новых + 7 existing
   as `ETS`/`Theta`/`AutoETS`/`AutoTheta`/`NaiveForecaster`/`SARIMA`/
   `GBDTForecaster`).
-- `.pingis/impl/` models (11): все carded (v0.9.124 sync).
+- `docs/impl/` models (11): все carded (v0.9.124 sync).
 - Dangling `cadw_function` (real, R9): 0. (Naive probe v0.9.126 дал 37
   false-positive — `_load_cards` индексирует по 3 ключам включая
   `name`, а мой `importable()` не знал про подмодули `cadw.ml.*`.)
@@ -1260,7 +1260,7 @@ subtypes:
 **Что НЕ входит в freeze (post-freeze work):**
 - Verify 4 ts drafts (v0.9.129).
 - `expansion_factor` migration (v0.9.129+).
-- Promotion `.pingis/impl/` → `cadw/ml/` (v0.9.130+).
+- Promotion `docs/impl/` → `cadw/ml/` (v0.9.130+).
 - `cross_ref` schema field.
 - `fit_stacking` infrastructure.
 
@@ -1987,9 +1987,9 @@ runtime measurement — which is what v0.9.137 R13 test will do.
 
 ---
 
-## DEC-058 (2026-11-08, v0.9.142) — .pingis cleanup + impl/cadwboost promotion backlog
+## DEC-058 (2026-11-08, v0.9.142) — docs/audits cleanup + impl/cadwboost promotion backlog
 
-**Q:** Is `.pingis/` (22 MB, 154 tracked files) carrying stale artifacts?
+**Q:** Is `docs/audits/` (22 MB, 154 tracked files) carrying stale artifacts?
 What to clean, what to promote (impl/ 9 models, cadwboost)?
 
 **A:** 13 MB removed (gitignored only, zero risk). Promotion of
@@ -1998,8 +1998,8 @@ impl/cadwboost = separate multi-session effort, target v0.9.145+.
 ### Part 1 — Cleanup (applied v0.9.142)
 
 **Removed (29 files + 5 dirs, all gitignored via `.gitignore` rules
-`.pingis/audits/`, `.pingis/_*.py`, `.pingis/patch.py`,
-`.pingis/summary.md`, `.pingis/session.log`):**
+`docs/audits/`, `docs/audits/_*.py`, `docs/audits/patch.py`,
+`docs/audits/summary.md`, `docs/audits/session.log`):**
 
 - **11 stale audits** (no references in docs/cadw/tests/CHANGELOG):
   dynamic_ram.md, inventory.md, source_conformance.md,
@@ -2007,7 +2007,7 @@ impl/cadwboost = separate multi-session effort, target v0.9.145+.
   static_scan.md, v0935_algo_report.md, v0.9.48_final_report.md,
   v0.9.49_bug1_report.md, v0.9.50_final_report.md,
   v0.9.112/SUMMARY.md.
-- **15 scratch prototypes** (`.pingis/_*.py`): _bench_ram ×2,
+- **15 scratch prototypes** (`docs/audits/_*.py`): _bench_ram ×2,
   _bocpd_test, _conf_* ×6, _gbdt_test, _guard_order, _proto ×3,
   _ram_harness. All experiments completed; results in CHANGELOG.
 - **3 misc**: summary.md, experiments/v0935_summary.md, patch.py.
@@ -2037,16 +2037,16 @@ removed were gitignored; one tracked `v0935_summary.md` restored via
 **impl/ (9 models + smoke runner):**
 
 Files:
-- `.pingis/impl/I/kaplan_meier.py` (322L, external_sort + ReduceOp + SpillDir)
-- `.pingis/impl/I/weibull_aft.py` (240L)
-- `.pingis/impl/J/complement_nb.py` (204L)
-- `.pingis/impl/J/nmf.py` (173L)
-- `.pingis/impl/M/bandits.py` (238L, ArmStatsOp + 3 policies)
-- `.pingis/impl/N/kernel_density.py` (257L)
-- `.pingis/impl/O/one_hot_encoder.py` (149L) — DUPLICATE of `cadw/dataframe.encode_categorical`
-- `.pingis/impl/O/reservoir.py` (134L) — DUPLICATE of `cadw/core/sampling.py`
-- `.pingis/impl/O/stratified_split.py` (210L) — DUPLICATE of `cadw/cv.py` StratifiedKFold
-- `.pingis/impl/smoke/run_smoke.py` (103L, subprocess + RSS measurement)
+- `docs/impl/I/kaplan_meier.py` (322L, external_sort + ReduceOp + SpillDir)
+- `docs/impl/I/weibull_aft.py` (240L)
+- `docs/impl/J/complement_nb.py` (204L)
+- `docs/impl/J/nmf.py` (173L)
+- `docs/impl/M/bandits.py` (238L, ArmStatsOp + 3 policies)
+- `docs/impl/N/kernel_density.py` (257L)
+- `docs/impl/O/one_hot_encoder.py` (149L) — DUPLICATE of `cadw/dataframe.encode_categorical`
+- `docs/impl/O/reservoir.py` (134L) — DUPLICATE of `cadw/core/sampling.py`
+- `docs/impl/O/stratified_split.py` (210L) — DUPLICATE of `cadw/cv.py` StratifiedKFold
+- `docs/impl/smoke/run_smoke.py` (103L, subprocess + RSS measurement)
 
 **Quality assessment (from docstrings):** production-grade, not naive.
 - OOC-first design («No pa.Table, no read_all(), no per-row Python loops»).
@@ -2072,7 +2072,7 @@ KernelDensity, ReservoirSample, StratifiedSplit, OneHotEncoder) are
 **Estimated effort:** 9 unique models × 1-2 sessions each = **10-15
 sessions.** Target: v0.9.145-155.
 
-**cadwboost (`.pingis/drafts/cadwboost/`):**
+**cadwboost (`docs/drafts/cadwboost/`):**
 - 10 files, 3086L (ooc, binning, histogram, missing, boosting,
   multiclass, serialize, model, dataframe, __init__).
 - README: symmetric trees (CatBoost) + leaf-wise (LightGBM) +
@@ -2095,10 +2095,10 @@ sessions.** Target: v0.9.145-155.
 ### Discoverability
 
 After DEC-058:
-- `.pingis/impl/` and `.pingis/drafts/cadwboost/` are the only
+- `docs/impl/` and `docs/drafts/cadwboost/` are the only
   non-gitignored-or-tracked work-in-progress.
-- `.pingis/audits/` (432K) has 8 USED files + 1 kept (inefficiency).
-- Everything else in `.pingis/` is either referenced in docs or
+- `docs/audits/` (432K) has 8 USED files + 1 kept (inefficiency).
+- Everything else in `docs/audits/` is either referenced in docs or
   promotion subject.
 
 **Files (v0.9.142):**

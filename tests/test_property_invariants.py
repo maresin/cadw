@@ -1,4 +1,4 @@
-"""Property-based tests for CADW critical invariants (PINGIS v0.9.31).
+"""Property-based tests for CADW critical invariants (framework v0.9.31).
 
 Uses hypothesis to assert contract-level invariants vs pandas/sklearn
 references, not current implementation details.

@@ -11,7 +11,7 @@ subtypes:
   - Cohort modeling / mixture discovery
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - fit_time_s
     - peak_rss_mb
@@ -44,7 +44,7 @@ subtypes:
       max_iter: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/gmm.json
+      benchmark_url: docs/benches/gmm.json
       algorithm: cadw.ml.gmm
       algorithm_source_url: cadw/ml/gmm.py
       algorithm_source_kind: code
@@ -55,10 +55,10 @@ subtypes:
       value: -7.095
       std: 0.0005
       note: 'CADW-native: mean_ll=-7.095 @n=100k and -7.096 @n=1M (scripts/bench_gmm.py
-        run 2026-10-24, .pingis/benches/gmm.json); std=half-range; NOT comparable
+        run 2026-10-24, docs/benches/gmm.json); std=half-range; NOT comparable
         to external LB.'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/gmm.json
+      benchmark_url: docs/benches/gmm.json
       algorithm: cadw.ml.gmm
       algorithm_source_url: cadw/ml/gmm.py
       algorithm_source_kind: code
@@ -69,7 +69,7 @@ subtypes:
       value: 3.258
       std: 1.444
       note: 'CADW-native: fit_s=0.37 @n=100k and 3.258 @n=1M (scripts/bench_gmm.py,
-        .pingis/benches/gmm.json); std=half-range; hardware-specific.'
+        docs/benches/gmm.json); std=half-range; hardware-specific.'
     cadw_module: cadw.ml.gmm
     cadw_function: fit_gmm
     input_api: df
@@ -240,7 +240,7 @@ subtypes:
       n_clusters: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/birch.json
+      benchmark_url: docs/benches/birch.json
       algorithm: cadw.ml.birch
       algorithm_source_url: cadw/ml/birch.py
       algorithm_source_kind: code
@@ -251,7 +251,7 @@ subtypes:
       value: 3.388
       std: 1.551
       note: 'CADW-native: fit_s=0.286/1.336/3.388 @n=5k/20k/50k (scripts/bench_birch.py,
-        .pingis/benches/birch.json); std=half-range; hardware-specific.'
+        docs/benches/birch.json); std=half-range; hardware-specific.'
     cadw_module: cadw.ml.birch
     cadw_function: fit_birch
     input_api: df

@@ -98,7 +98,7 @@ def main() -> None:
             "peaks (deterministic node count; comparable on synthetic)."
         ),
     }
-    p = Path(".pingis/benches/s2g.json")
+    p = Path("docs/benches/s2g.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))

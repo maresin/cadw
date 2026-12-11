@@ -50,5 +50,5 @@ if __name__=="__main__":
     # is measured at smaller n (real timings, no fabrication, no skip).
     for n in (2_000,5_000,10_000):
         res.append(run(n,"boruta"))
-    p=Path(".pingis/benches/feature_select.json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p=Path("docs/benches/feature_select.json"); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps({"algo":"D.6.1","runs":res},indent=2)); print("wrote",p)

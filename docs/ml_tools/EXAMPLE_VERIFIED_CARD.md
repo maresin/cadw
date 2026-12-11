@@ -42,7 +42,7 @@ def test_linear_spill():
 **Result:** raises `MemoryLimitExceeded` (state 2·d²·8 = 16 MB > 1 MB budget). PASS.
 
 **No open backlog:** `grep '# BACKLOG:' cadw/ml/linear.py` — empty.
-`.pingis/plan_v0.9.87_refactor.md` — no `fit_linear` entry.
+`docs/audits/plan_v0.9.87_refactor.md` — no `fit_linear` entry.
 `ROADMAP.md` — no "fit_linear deferred". PASS.
 
 ---

@@ -10,7 +10,7 @@
 - Anomaly via distance-to-centroid
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: silhouette, inertia, fit_time_s
 
 ## Models
@@ -96,7 +96,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → adjusted_rand_score=null
   - algorithm: `GaussianMixtureClustering` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/mixture.html
   - note: no_public_benchmark: GMM clustering per-dataset
 
@@ -116,7 +116,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → adjusted_rand_score=null
   - algorithm: `SpectralClustering` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://papers.nips.cc/paper/2001/hash/f4b9ec30ad9f68f89b29639786cb62ef-Abstract.html
   - note: no_public_benchmark: spectral clustering per-dataset
 

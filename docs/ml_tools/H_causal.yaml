@@ -243,7 +243,7 @@ subtypes:
       honesty: bool
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: CausalForest
       algorithm_source_url: https://arxiv.org/abs/1510.04342
       algorithm_source_kind: paper
@@ -436,7 +436,7 @@ subtypes:
       honesty: bool
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: CausalForest
       algorithm_source_url: https://arxiv.org/abs/1510.04342
       algorithm_source_kind: paper
@@ -465,7 +465,7 @@ subtypes:
       propensity: logistic
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: DR_learner_uplift
       algorithm_source_url: https://arxiv.org/abs/1712.05898
       algorithm_source_kind: paper

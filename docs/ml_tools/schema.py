@@ -64,7 +64,7 @@ class ImplStatus:
     verified_by_agent: bool = False
     described_only: bool = False
     not_implemented_in_cadw: bool = False
-    # v0.9.89: working reference impl in .pingis/impl/ (smoke-tested,
+    # v0.9.89: working reference impl in docs/impl/ (smoke-tested,
     # primitives-compliant), NOT yet in cadw/. Mutually exclusive with
     # verified_in_cadw (validator enforces). Flip to verified_in_cadw
     # when integrated.
@@ -741,7 +741,7 @@ def _validate_model_state(m: ModelCard, m_label: str, err) -> None:
        m.implementation_status.reference_impl_ready:
         err(f"{m_label}: requires_torch and reference_impl_ready mutually "
             f"exclusive")
-    # v0.9.89: reference_impl_ready means impl lives in .pingis/impl/,
+    # v0.9.89: reference_impl_ready means impl lives in docs/impl/,
     # not cadw/. cadw_module/cadw_function must be empty.
     if m.implementation_status.reference_impl_ready:
         if m.cadw_module or m.cadw_function:

@@ -197,7 +197,7 @@ Remaining 45+ cards + pelt max_window='auto' + MemoryGuard.get_window_size wirin
 
 ---
 
-## Historical: v0.9.142 — depends_on 100% coverage + .pingis cleanup + §1 done
+## Historical: v0.9.142 — depends_on 100% coverage + docs/audits cleanup + §1 done
 
 **12 releases since v0.9.128.** Initial goal from §1 list achieved:
 all 10 draft models -> verified (35 -> 37 verified fns, 51 -> 53
@@ -430,7 +430,7 @@ All **implementation**, not card-filling:
    (batch increases → tighter peak → OOC regression risk).
 4. **`cross_ref` schema field** — formalize DEC-049 markdown comments
    into validated field.
-5. **Promotion `.pingis/impl/` → `cadw/ml/`** (11 models: KM, WeibullAFT,
+5. **Promotion `docs/impl/` → `cadw/ml/`** (11 models: KM, WeibullAFT,
    ComplementNB, NMF, bandits ×3, KernelDensity, reservoir, stratified
    split, OHE).
 
@@ -484,7 +484,7 @@ Then R12 (code-sync) + described_only depends_on.
 
 **Note:** v0.9.129 actually did 3 ts drafts (not 4 — EnsembleForecaster
 excluded); DEC-054 dedup (v0.9.130-133) took priority over the planned
-`fit_stacking` / `expansion_factor` migration / `.pingis/impl`
+`fit_stacking` / `expansion_factor` migration / `docs/impl`
 promotion. These remain deferred to v0.9.137+. Original plan text below.
 
 **Part A (~1-1.5 h): verify 4 ts drafts.**
@@ -511,7 +511,7 @@ Mapping `ReduceOp`-class → `cadw_function` (e.g., `XTXOp` → `fit_linear`,
 14 models with `solve_batch`. Separate commit per model group. High OOC
 regression risk — see A21 in SESSION_BRIEF for protocol.
 
-### v0.9.131 — promotion `.pingis/impl/` → `cadw/ml/`
+### v0.9.131 — promotion `docs/impl/` → `cadw/ml/`
 
 11 models: KaplanMeier, WeibullAFT, ComplementNB, NMF, EpsilonGreedy,
 UCB1, ThompsonSampling, KernelDensity, ReservoirSample,
@@ -973,7 +973,7 @@ Component-wise verify per pending card. Some have `status: None` legacy
 - v0.9.121: R10 gate (public `fit_*` coverage) + GBDT_multiclass fix (DEC-047).
 - v0.9.122: TASK_TYPES 14→28 (DEC-048) + CADWBoost SOTA reference + ElasticNet.
 - v0.9.123: B/C sections (from P/Q) + DEC-049 cross-ref policy.
-- v0.9.124: `.pingis/impl/` sync (14 purpose refs).
+- v0.9.124: `docs/impl/` sync (14 purpose refs).
 - v0.9.125: R/S/T/U/V/W sections (27 described_only).
 - v0.9.126: cleanup — −21 cards, −1 section (U), rename P→B/Q→C, weak-machine (DEC-050).
 - v0.9.127: `cadw.ts` coverage gap — 5 cards + R10 ts extension (DEC-051).
@@ -1089,11 +1089,11 @@ Per STREAMING §6.1 — won't-fix with rationale:
 - **impl/ 9 models promotion** (DEC-058 Part 2): KaplanMeier,
   WeibullAFT, ComplementNB, NMF, EpsilonGreedy, UCB1,
   ThompsonSampling, KernelDensity — production-grade OOC-first
-  in `.pingis/impl/`. Adapt + CW-1..5 + YAML verified. 3 duplicates
+  in `docs/impl/`. Adapt + CW-1..5 + YAML verified. 3 duplicates
   (OneHotEncoder/ReservoirSample/StratifiedSplit) — verify against
   existing cadw API. ~10-15 sessions. Target: v0.9.145-155.
 - **cadwboost promotion** (DEC-058 Part 2): 3086L in
-  `.pingis/drafts/cadwboost/`, symmetric+leaf-wise trees, quantile
+  `docs/drafts/cadwboost/`, symmetric+leaf-wise trees, quantile
   binning. Compare vs `cadw.ml.gbdt`; promote if wins. ~2-3
   sessions. Target: v0.9.148+.
 - **scripts/ cleanup** (DEC-058 Part 3): 4.6 MB, 163 tracked files.
@@ -1107,11 +1107,11 @@ Per STREAMING §6.1 — won't-fix with rationale:
   `collect_project.py`, `reproduce_benchmark.py`). Target: v0.9.156+.
   Precedent: `docs/roadmap_research/consolidated_roadmap.md` already
   proposed `scripts/archive/patches/v0.9.0-0.9.20/`.
-- **`.pingis/` full removal** (DEC-058 Part 4, after impl/cadwboost
+- **`docs/audits/` full removal** (DEC-058 Part 4, after impl/cadwboost
   promotion): after v0.9.155 (impl promotion) + v0.9.150 (cadwboost),
-  the remaining `.pingis/` (session.log 4.4M + audits 432K + patches
+  the remaining `docs/audits/` (session.log 4.4M + audits 432K + patches
   16K + benchs 284K + algorithm_notes 120K + attachments 136K +
-  tasks 200K + plan_v0.9.87 12K) can be moved to `docs/archive/pingis/`
+  tasks 200K + plan_v0.9.87 12K) can be moved to `docs/archive/framework/`
   or removed. Bench JSONs may be promoted to `benchmarks/` first.
   Target: v0.9.157+.
 - **`fit_meta_learner` AP2 refactor**: T/S learner verify requires

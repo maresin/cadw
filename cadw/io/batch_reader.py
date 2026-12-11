@@ -78,7 +78,7 @@ class ArrowIPCBatchReader(BatchReader):
     def close(self) -> None:
         """Release underlying mmap and file reader eagerly.
 
-        v0.9.31 (PINGIS AUDIT A1): at N=1M with 20+ runs, keeping every
+        v0.9.31 (INTERNAL AUDIT A1): at N=1M with 20+ runs, keeping every
         run's mmap open across the k-way merge keeps OS-mapped pages
         resident (RSS drift 5-13x over pred_total; Arrow pool bytes
         drop to 0 but RSS stays high — mmap pages are not pool-tracked).

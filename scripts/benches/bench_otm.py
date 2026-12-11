@@ -94,7 +94,7 @@ def main() -> None:
         ),
         "results": results,
     }
-    p = Path(".pingis/benches/otm.json")
+    p = Path("docs/benches/otm.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))

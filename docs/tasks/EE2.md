@@ -72,7 +72,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → roc_auc=null
   - algorithm: `CalibratedClassifierCV` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/calibration.html
   - note: no_public_benchmark: calibration wrapper; use supervised anomaly LB upstream
 

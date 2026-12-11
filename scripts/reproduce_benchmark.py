@@ -34,7 +34,7 @@ from cadw import CadwDataFrame  # noqa: E402
 from cadw.core.memory_guard import MemoryGuard  # noqa: E402
 from docs.ml_tools import samples  # noqa: E402
 
-OUT_DIR = ROOT / ".pingis/benches/reproduction"
+OUT_DIR = ROOT / "docs/benches/reproduction"
 
 
 @dataclass

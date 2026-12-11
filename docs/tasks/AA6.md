@@ -73,7 +73,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → pr_auc=null
   - algorithm: `RUSBoost` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://ieeexplore.ieee.org/document/5438940
   - note: no_public_benchmark: RUSBoost per-dataset
 

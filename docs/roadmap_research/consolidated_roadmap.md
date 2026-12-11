@@ -505,8 +505,8 @@ scripts/
 │       └── ...
 └── patch_v0_9_25_*.py              # ← current phase only
 
-# _FOR_PINGIS/ — keep, but clean old run artifacts
-_FOR_PINGIS/
+# docs/audits/ — keep, but clean old run artifacts
+docs/audits/
 ├── AUDIT_FULL_v0922.md             # latest audit
 ├── part1_report.md
 ├── part2_taxonomy.md
@@ -522,7 +522,7 @@ _FOR_PINGIS/
 **`.gitignore` additions:**
 ```
 scripts/_tmp/
-_FOR_PINGIS/_scratch/
+docs/audits/_scratch/
 .backups/
 ```
 
@@ -598,11 +598,11 @@ git mv scripts/patch_v09{0,1,2}*.py scripts/archive/patches/v0.9.0-0.9.20/ 2>/de
 # keep: scripts/patch_v0923*.py (last 3)
 # move: everything older
 
-# 3. _FOR_PINGIS/archive old runs
-mkdir -p _FOR_PINGIS/_archive
-git mv _FOR_PINGIS/_out_*.json _FOR_PINGIS/_archive/ 2>/dev/null || true
-git mv _FOR_PINGIS/_measure_*.py _FOR_PINGIS/_archive/ 2>/dev/null || true
-git mv _FOR_PINGIS/_trace_*.py _FOR_PINGIS/_archive/ 2>/dev/null || true
+# 3. docs/audits/archive old runs
+mkdir -p docs/audits/_archive
+git mv docs/audits/_out_*.json docs/audits/_archive/ 2>/dev/null || true
+git mv docs/audits/_measure_*.py docs/audits/_archive/ 2>/dev/null || true
+git mv docs/audits/_trace_*.py docs/audits/_archive/ 2>/dev/null || true
 
 # 4. scripts/ reorganization
 mkdir -p scripts/{service,_measure,_prototypes,_tmp}
@@ -616,7 +616,7 @@ git mv scripts/_lib.sh scripts/service/
 
 # 5. .gitignore
 echo "scripts/_tmp/" >> .gitignore
-echo "_FOR_PINGIS/_scratch/" >> .gitignore
+echo "docs/audits/_scratch/" >> .gitignore
 
 # 6. Version sync — B6
 # README.md: change v0.8.8 / 0.9.24 to __version__
@@ -624,7 +624,7 @@ echo "_FOR_PINGIS/_scratch/" >> .gitignore
 # All docs point to single source
 ```
 
-**Acceptance:** `git status` clean; `scripts/` содержит только текущий цикл (≤5 patch_); `_FOR_PINGIS/` — только актуальные артефакты.
+**Acceptance:** `git status` clean; `scripts/` содержит только текущий цикл (≤5 patch_); `docs/audits/` — только актуальные артефакты.
 
 ---
 

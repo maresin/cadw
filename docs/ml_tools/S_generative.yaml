@@ -15,7 +15,7 @@ subtypes:
   - Simulation
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - downstream_accuracy
     - runtime_s
@@ -134,7 +134,7 @@ subtypes:
       n_epochs: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: TabNet
       algorithm_source_url: https://arxiv.org/abs/1908.07442
       algorithm_source_kind: paper
@@ -164,7 +164,7 @@ subtypes:
   - Generative modeling
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - downstream_accuracy
     note: No unified leaderboard.
@@ -251,7 +251,7 @@ subtypes:
       batch_size: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: TabDDPM_classifier
       algorithm_source_url: https://arxiv.org/abs/2209.15421
       algorithm_source_kind: paper

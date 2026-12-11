@@ -34,30 +34,18 @@ main.py
 # others
 
 # v0.9.22-fix1: user attachment folder (no underscore),
-FOR_PINGIS/
 ts_review_snapshot.md
 scripts/_tmp/
 _verify_*.py
 
-# PINGIS artifacts — tracked except _scratch/ and pycache
-.pingis/_scratch/
-.pingis/*/__pycache__/
 
 # Hypothesis (pytest cache) — auto-regenerated
 .hypothesis/
 **/.hypothesis/
 
-# PINGIS tool artifacts (local only)
-.pingis/attachments/
-.pingis/patch.py
-.pingis/summary.md
-.pingis/plan.md
-.pingis/session.log
-.pingis/audits/
-.pingis/drafts/
-.pingis/tasks/
 
-# Pingis temp diagnostic scripts
-.pingis/_*.py
 audit_bundles/
 docs/SESSION_BRIEF_v*.md
+.gigacode/
+.gigacode_vsc/
+docs/benches/

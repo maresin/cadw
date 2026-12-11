@@ -139,7 +139,7 @@ def _safe_materialize_partition(
     if n_batches == 0:
         return out_schema.empty_table()
 
-    # v0.8.9 (P-A1): generator form. Pingis audit v0.8.8 measured list
+    # v0.8.9 (P-A1): generator form. Internal audit v0.8.8 measured list
     # form = 0.93-1.03× file (retained batches) vs gen = 0.0× (zero-copy
     # into chunked array, buffers released as consumed). `stat()` above
     # guarantees file_size <= 0.5×avail, and `from_batches` for pyarrow 26
@@ -537,7 +537,7 @@ def _process_partition_pair(
                 f"Увеличьте budget или уменьшите num_partitions."
             )
         # v0.8.9 (P-A3): secondary pre-check — real row_bytes_out from schema,
-        # 5× multiplier from Pingis audit v0.8.8 (measured 6.85× RSS on
+        # 5× multiplier from Internal audit v0.8.8 (measured 6.85× RSS on
         # narrow int64 @ 1M rows). Catches wide-schema outputs that fit
         # max_output_rows (256 B/row heuristic) but exceed RSS budget.
         _row_bytes_out = _estimate_row_bytes(empty_schema)

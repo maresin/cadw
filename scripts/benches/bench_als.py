@@ -53,6 +53,6 @@ if __name__ == "__main__":
     for nu, ni, pu in ((2000, 800, 20), (10000, 4000, 20)):
         key = f"{nu}x{ni}x{pu}"
         res[key] = run(nu, ni, pu); print(res[key]); gc.collect()
-    Path(".pingis/benches").mkdir(parents=True, exist_ok=True)
-    Path(".pingis/benches/als.json").write_text(json.dumps(res, indent=2))
+    Path("docs/benches").mkdir(parents=True, exist_ok=True)
+    Path("docs/benches/als.json").write_text(json.dumps(res, indent=2))
     print("written")

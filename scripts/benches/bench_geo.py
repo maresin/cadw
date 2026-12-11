@@ -40,5 +40,5 @@ def run(n, cell=500.0):
 
 if __name__=="__main__":
     res=[run(10_000),run(100_000),run(1_000_000)]
-    p=Path(".pingis/benches/geo.json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p=Path("docs/benches/geo.json"); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps({"algo":"D.6.5","runs":res},indent=2)); print("wrote",p)

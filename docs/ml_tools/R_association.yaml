@@ -16,7 +16,7 @@ subtypes:
   - Web clickstream co-occurrence
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - mean_lift
     - runtime_s
@@ -43,7 +43,7 @@ subtypes:
       max_len: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+      benchmark_url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
       algorithm: mlxtend.frequent_patterns.apriori
       algorithm_source_url: https://rasbt.github.io/mlxtend/user_guide/frequent_patterns/apriori/
       algorithm_source_kind: docs
@@ -75,7 +75,7 @@ subtypes:
       max_len: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+      benchmark_url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
       algorithm: pyclustering.cluster.eclat
       algorithm_source_url: https://github.com/annoviko/pyclustering
       algorithm_source_kind: code
@@ -107,7 +107,7 @@ subtypes:
       max_len: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+      benchmark_url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
       algorithm: mlxtend.frequent_patterns.fpgrowth
       algorithm_source_url: https://rasbt.github.io/mlxtend/user_guide/frequent_patterns/fpgrowth/
       algorithm_source_kind: docs
@@ -138,7 +138,7 @@ subtypes:
   - Log sequence mining
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - sequence_coverage
     - runtime_s
@@ -165,7 +165,7 @@ subtypes:
       max_len: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+      benchmark_url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
       algorithm: SPMF GSP
       algorithm_source_url: https://www.philippe-fournier-viger.com/spmf/
       algorithm_source_kind: code
@@ -198,7 +198,7 @@ subtypes:
       max_len: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+      benchmark_url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
       algorithm: SPMF PrefixSpan
       algorithm_source_url: https://www.philippe-fournier-viger.com/spmf/
       algorithm_source_kind: code
@@ -226,7 +226,7 @@ subtypes:
       n_iter: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: HMM
       algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.mixture.GaussianMixture.html
       algorithm_source_kind: docs

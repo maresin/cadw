@@ -36,7 +36,7 @@
 - **[cadw_reproduced]** cadw_internal → rmse=5.83672798857639e-18 (n=1)
   - algorithm: `cadw.ts.models.fit_var` (code)
   - reproduces: `statsmodels VAR`
-  - number: .pingis/benches/reproduction/var.json
+  - number: docs/benches/reproduction/var.json
   - code/paper: cadw/ts/models.py
   - note: M2 parity on synthetic_m4_like_multivariate DGP: RMSE(cadw_forecast, statsmodels_forecast)=0.0 (5.8e-18 round-off); verdict=consistent
 
@@ -112,7 +112,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → mase=null
   - algorithm: `GaussianProcessForecaster` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/gaussian_process.html
   - note: no_public_benchmark: GP per-dataset
 

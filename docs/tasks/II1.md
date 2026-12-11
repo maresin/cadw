@@ -44,12 +44,12 @@
 - **[cadw_reproduced]** cadw_internal → c_index=0.6755 (n=1)
   - algorithm: `cadw.ml.coxph` (code)
   - reproduces: `lifelines.CoxPHFitter`
-  - number: .pingis/benches/reproduction/coxph.json
+  - number: docs/benches/reproduction/coxph.json
   - code/paper: cadw/ml/coxph.py
   - note: M2 parity on synthetic_survival_like DGP; cadw=0.675451, ref(lifelines)=0.675451, verdict=consistent (tol=0.10)
 - **[cadw_measured]** cadw_internal → c_index=0.7229 ± 0.0011 (n=2)
   - algorithm: `cadw.ml.coxph` (code)
-  - number: .pingis/benches/coxph.json
+  - number: docs/benches/coxph.json
   - code/paper: cadw/ml/coxph.py
   - note: CADW-native: c_index=0.7229 @n=5000 and 0.7244 @n=50000 (coxph.json); std=half-range; NOT comparable to external LB.
 
@@ -58,7 +58,7 @@
 **Roles:** probabilistic
 **Status:** ✓ agent, desc
 
-**Purpose:** Non-parametric product-limit estimator of the marginal survival curve. Inductive bias: no covariate effects — only the pooled survival function, so it is the canonical right-censored baseline that any covariate model must improve. Reference impl in .pingis/impl/I/kaplan_meier.py (smoke 9/9, REPORT.md §6).
+**Purpose:** Non-parametric product-limit estimator of the marginal survival curve. Inductive bias: no covariate effects — only the pooled survival function, so it is the canonical right-censored baseline that any covariate model must improve. Reference impl in docs/impl/I/kaplan_meier.py (smoke 9/9, REPORT.md §6).
 
 **Use cases:**
 - Unadjusted survival by trial arm
@@ -79,7 +79,7 @@
 **Roles:** linear_signal, probabilistic
 **Status:** ✓ agent, desc
 
-**Purpose:** Parametric accelerated-failure-time model with Weibull baseline. Inductive bias: log-time is linear in covariates plus a Weibull noise shape — stronger than Cox when the Weibull assumption holds; misspecified when hazard is non-monotone. Reference impl in .pingis/impl/I/weibull_aft.py (smoke 9/9, REPORT.md §6).
+**Purpose:** Parametric accelerated-failure-time model with Weibull baseline. Inductive bias: log-time is linear in covariates plus a Weibull noise shape — stronger than Cox when the Weibull assumption holds; misspecified when hazard is non-monotone. Reference impl in docs/impl/I/weibull_aft.py (smoke 9/9, REPORT.md §6).
 
 **Use cases:**
 - Industrial reliability with monotone hazard

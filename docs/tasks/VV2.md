@@ -10,7 +10,7 @@
 - Guaranteed coverage
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: empirical_coverage, mean_interval_width
 
 ## Models

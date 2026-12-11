@@ -96,7 +96,7 @@
           "complexity": "M",
           "file": "cadw/dataframe/_core.py, cadw/ops/{shuffle,rank,metrics,pivot,resample,groupby}.py, cadw/ts/{features,stats,models,thf,backtest}.py",
           "deferred_to": null,
-          "resolution_note": "v0.9.32: AST scan of all 160 to_pylist/as_py/to_numpy sites triaged (see _FOR_PINGIS/AUDIT_v0931.md). Only real gap was F9 (gbdt inner ReduceOps) — fixed via batch_memory_factor overrides. Remaining 15 sites verified guarded/bounded/by-design.",
+          "resolution_note": "v0.9.32: AST scan of all 160 to_pylist/as_py/to_numpy sites triaged (see docs/audits/AUDIT_v0931.md). Only real gap was F9 (gbdt inner ReduceOps) — fixed via batch_memory_factor overrides. Remaining 15 sites verified guarded/bounded/by-design.",
           "completed_in": "v0.9.32 (AUDIT_v0931 F9)",
           "resolution": "Closed by reference to AUDIT_v0931 (v0.9.32): 160 to_pylist/as_py/to_numpy sites scanned systematically; only F9 (gbdt per-batch stack, fixed v0.9.32) was real; remaining sites bounded by sample/group size, guarded upstream, or by design (MaterializedIndex). Original '18 sites' claim from v0.9.26 cannot be re-derived (audit absent), but the exhaustive 160-site audit supersedes it.",
           "closed_in": "0.9.43"
@@ -122,7 +122,7 @@
       ],
       "completed_at": "2026-10-23",
       "caveats": [
-        "A.6 deferred to Phase G: audit report absent from repo state; specific 18 to_pylist sites cannot be identified without _FOR_PINGIS/cadw_audit_report.md"
+        "A.6 deferred to Phase G: audit report absent from repo state; specific 18 to_pylist sites cannot be identified without docs/audits/cadw_audit_report.md"
       ]
     },
     {
@@ -879,7 +879,7 @@
           "status": "done",
           "complexity": "S",
           "file": "cadw/ops/groupby.py:741 (_groupby_with_skew concat_tables)",
-          "source": ".pingis/audits/v0.9.48_bugs.md (found by PINGIS v0.9.48)",
+          "source": "docs/audits/v0.9.48_bugs.md (found by framework v0.9.48)",
           "reproducer": "Multi-chunk CadwDataFrame (chunk_size=50k, n=100k), df.value_counts('cat')",
           "completed_at": "2026-10-25",
           "resolution": "Fixed in v0.9.49: _groupby_with_skew aligns per-chunk result schemas via safe Table.cast(target_schema) before concat_tables. Light path int64 counts preserved (pandas value_counts parity); heavy path float64 non-count aggs cast exactly (integers < 2^53 round-trip). No promote_options (would mask unrelated mismatches). M2 verified: multi-chunk == single-chunk == pandas on n=100k, 20 cats."
@@ -935,7 +935,7 @@
     {
       "id": "M2",
       "name": "ML-tools matrix: reproduction",
-      "description": "Run each CADW model against a reference on a synthetic benchmark-like DGP; record verdict in .pingis/benches/reproduction/.",
+      "description": "Run each CADW model against a reference on a synthetic benchmark-like DGP; record verdict in docs/benches/reproduction/.",
       "status": "in_progress",
       "started_at": "2026-10-24",
       "items": [

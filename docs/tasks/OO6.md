@@ -19,7 +19,7 @@
 **Roles:** probabilistic
 **Status:** ✓ agent, desc
 
-**Purpose:** Split preserving class proportions in each fold. Inductive bias: class is the stratifier; correct when the target is the source of imbalance. Reference impl in .pingis/impl/O/stratified_split.py (smoke 9/9, REPORT.md §6).
+**Purpose:** Split preserving class proportions in each fold. Inductive bias: class is the stratifier; correct when the target is the source of imbalance. Reference impl in docs/impl/O/stratified_split.py (smoke 9/9, REPORT.md §6).
 
 **Use cases:**
 - Cross-val on imbalanced target
@@ -40,7 +40,7 @@
 **Roles:** probabilistic
 **Status:** ✓ agent, desc
 
-**Purpose:** Uniform sample of k items from a stream in one pass, O(k) state. Inductive bias: uniform inclusion; unbiased but ignores strata. Reference impl in .pingis/impl/O/reservoir.py (smoke 9/9, REPORT.md §6).
+**Purpose:** Uniform sample of k items from a stream in one pass, O(k) state. Inductive bias: uniform inclusion; unbiased but ignores strata. Reference impl in docs/impl/O/reservoir.py (smoke 9/9, REPORT.md §6).
 
 **Use cases:**
 - Sample from a log stream
@@ -93,7 +93,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → accuracy=null
   - algorithm: `WeightedSample` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/generated/sklearn.utils.class_weight.compute_sample_weight.html
   - note: no_public_benchmark: sampling utility; downstream metric
 

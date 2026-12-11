@@ -156,7 +156,7 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/ets.json
+      benchmark_url: docs/benches/ets.json
       algorithm: cadw.ts.ets.ETSForecaster
       algorithm_source_url: cadw/ts/ets.py
       algorithm_source_kind: code
@@ -166,7 +166,7 @@ subtypes:
       metric: fit_time_s
       value: 17.153
       std: null
-      note: 'CADW-native: fit_predict_s=0.18/1.74/17.15 @n=500/5k/50k (seasonal_period=12; scripts/bench_ets.py, .pingis/benches/ets.json).
+      note: 'CADW-native: fit_predict_s=0.18/1.74/17.15 @n=500/5k/50k (seasonal_period=12; scripts/bench_ets.py, docs/benches/ets.json).
         Residual sigma=0.61/0.54/0.52. Peak RSS 4.9/0.1/1.4 MB. Hardware-specific; NOT comparable to external LB. Range 1000x
         across n - O(n * grid_size) fit; no cross-n comparable fit_time.'
     model_class: non_learning
@@ -256,7 +256,7 @@ subtypes:
     depends_on_status: implemented
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/auto_ets.json
+      benchmark_url: docs/benches/auto_ets.json
       algorithm: cadw.ts.auto_ets.AutoETSForecaster
       algorithm_source_url: cadw/ts/auto_ets.py
       algorithm_source_kind: code
@@ -357,7 +357,7 @@ subtypes:
     depends_on_status: implemented
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/theta.json
+      benchmark_url: docs/benches/theta.json
       algorithm: cadw.ts.theta.ThetaForecaster
       algorithm_source_url: cadw/ts/theta.py
       algorithm_source_kind: code
@@ -367,7 +367,7 @@ subtypes:
       metric: fit_time_s
       value: 0.981
       std: null
-      note: 'CADW-native: fit_predict_s=0.012/0.103/0.981 @n=1k/10k/100k (seasonal_period=12; scripts/bench_theta.py; .pingis/benches/theta.json).
+      note: 'CADW-native: fit_predict_s=0.012/0.103/0.981 @n=1k/10k/100k (seasonal_period=12; scripts/bench_theta.py; docs/benches/theta.json).
         alpha=0.65 stable across n; sigma 0.677/0.674/0.680. Peak RSS 4.9/0.6/6.1 MB. Hardware-specific; NOT comparable to
         external LB. ~40x faster than AutoETS on same DGP (single alpha grid vs 600-eval grid).'
     model_class: non_learning
@@ -457,7 +457,7 @@ subtypes:
     depends_on_status: implemented
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/auto_theta.json
+      benchmark_url: docs/benches/auto_theta.json
       algorithm: cadw.ts.auto_theta.AutoThetaForecaster
       algorithm_source_url: cadw/ts/auto_theta.py
       algorithm_source_kind: code
@@ -689,7 +689,7 @@ subtypes:
       has cur_leaf_c = np.zeros(n_total) (gbdt.py:127) unmemmapped.
 
 
-      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
+      Replacement path: CadwBoost (docs/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
       Promote target v0.9.222-224 (tests + wire + CW).
 
 
@@ -763,7 +763,7 @@ subtypes:
       weighting: uniform | inverse_mase | optimized
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/ensemble.json
+      benchmark_url: docs/benches/ensemble.json
       algorithm: cadw.ts.ensemble.EnsembleForecaster
       algorithm_source_url: cadw/ts/ensemble.py
       algorithm_source_kind: code
@@ -772,7 +772,7 @@ subtypes:
       n_datasets: 3
       metric: mase
       value: null
-      note: CADW-native ensemble; see .pingis/benches/ensemble.json (v0.9.82).
+      note: CADW-native ensemble; see docs/benches/ensemble.json (v0.9.82).
     ooc_status: achievable
     ooc_strategy: 'Plan: composite OOC when members OOC (Naive/Theta/ETS). Current: per-member pipeline state O(n). Target
       v0.9.194+.'
@@ -969,7 +969,7 @@ subtypes:
     depends_on: []
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/transforms.json
+      benchmark_url: docs/benches/transforms.json
       algorithm: cadw.ts.target_transforms.TransformedTargetForecaster
       algorithm_source_url: cadw/ts/target_transforms.py
       algorithm_source_kind: code
@@ -978,7 +978,7 @@ subtypes:
       n_datasets: null
       metric: mase
       value: null
-      note: CADW-native pipeline; see .pingis/benches/transforms.json (v0.9.79).
+      note: CADW-native pipeline; see docs/benches/transforms.json (v0.9.79).
     ram_formula: (3 + 8 * n_transformers) * n * f64 + 4096 + 256
     formula_evidence:
       y_extract: transforms.py:296 y = _extract_series(...) -- n*f64
@@ -1377,7 +1377,7 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/reproduction/var.json
+      benchmark_url: docs/benches/reproduction/var.json
       algorithm: cadw.ts.forecaster_base.fit_var
       algorithm_source_url: cadw/ts/forecaster_base.py
       algorithm_source_kind: code
@@ -1614,7 +1614,7 @@ subtypes:
       n_restarts: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: GaussianProcessForecaster
       algorithm_source_url: https://scikit-learn.org/stable/modules/gaussian_process.html
       algorithm_source_kind: docs
@@ -1724,7 +1724,7 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/zms.json
+      benchmark_url: docs/benches/zms.json
       algorithm: cadw.ts.zms.fit_zms
       algorithm_source_url: cadw/ts/zms.py
       algorithm_source_kind: code
@@ -1893,7 +1893,7 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/matrix_profile.json
+      benchmark_url: docs/benches/matrix_profile.json
       algorithm: cadw.ts.matrix_profile.fit_matrix_profile
       algorithm_source_url: cadw/ts/matrix_profile.py
       algorithm_source_kind: code
@@ -1968,7 +1968,7 @@ subtypes:
     depends_on: []
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/dwt_mlead.json
+      benchmark_url: docs/benches/dwt_mlead.json
       algorithm: cadw.ts.dwt_mlead.fit_dwt_mlead
       algorithm_source_url: cadw/ts/dwt_mlead.py
       algorithm_source_kind: code
@@ -2065,7 +2065,7 @@ subtypes:
     depends_on: []
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/sub_pca.json
+      benchmark_url: docs/benches/sub_pca.json
       algorithm: cadw.ts.sub_pca.fit_sub_pca
       algorithm_source_url: cadw/ts/sub_pca.py
       algorithm_source_kind: code
@@ -2177,7 +2177,7 @@ subtypes:
     depends_on: []
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/kshape.json
+      benchmark_url: docs/benches/kshape.json
       algorithm: cadw.ts.kshape.fit_kshape
       algorithm_source_url: cadw/ts/kshape.py
       algorithm_source_kind: code
@@ -2287,7 +2287,7 @@ subtypes:
         O(model) hyperparameter, excluded from state_nbytes; total model size higher but not n-dependent.
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/eif.json
+      benchmark_url: docs/benches/eif.json
       algorithm: cadw.ml.eif.fit_eif
       algorithm_source_url: cadw/ml/eif.py
       algorithm_source_kind: code
@@ -2383,7 +2383,7 @@ subtypes:
     depends_on: []
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/hampel.json
+      benchmark_url: docs/benches/hampel.json
       algorithm: cadw.ts.hampel.fit_hampel
       algorithm_source_url: cadw/ts/hampel.py
       algorithm_source_kind: code
@@ -2477,7 +2477,7 @@ subtypes:
       runtime_sec: ~10
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/zms.json
+      benchmark_url: docs/benches/zms.json
       algorithm: cadw.ts.zms.fit_zms
       algorithm_source_url: cadw/ts/zms.py
       algorithm_source_kind: code
@@ -2548,7 +2548,7 @@ subtypes:
     migration_target: v0.9.116
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/stray.json
+      benchmark_url: docs/benches/stray.json
       algorithm: cadw.ml.stray.fit_stray
       algorithm_source_url: cadw/ml/stray.py
       algorithm_source_kind: code
@@ -2662,7 +2662,7 @@ subtypes:
     - cadw.ops.stats.znormalize_rows
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/autoencoder.json
+      benchmark_url: docs/benches/autoencoder.json
       algorithm: cadw.ml.autoencoder.fit_autoencoder
       algorithm_source_url: cadw/ml/autoencoder.py
       algorithm_source_kind: code
@@ -2765,7 +2765,7 @@ subtypes:
         OOC needs streaming _map_max + reservoir threshold + SpillArray output (v0.9.115).
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/kmeans_ad.json
+      benchmark_url: docs/benches/kmeans_ad.json
       algorithm: cadw.ml.kmeans_ad.fit_kmeans_ad
       algorithm_source_url: cadw/ml/kmeans_ad.py
       algorithm_source_kind: code
@@ -2872,7 +2872,7 @@ subtypes:
     - cadw.ops.stats.znormalize_rows
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/patch_memory_ad.json
+      benchmark_url: docs/benches/patch_memory_ad.json
       algorithm: cadw.ts.patch_memory_ad.fit_patch_memory_ad
       algorithm_source_url: cadw/ts/patch_memory_ad.py
       algorithm_source_kind: code
@@ -3063,7 +3063,7 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/binseg.json
+      benchmark_url: docs/benches/binseg.json
       algorithm: cadw.ts.binseg.fit_binseg
       algorithm_source_url: cadw/ts/binseg.py
       algorithm_source_kind: code
@@ -3163,7 +3163,7 @@ subtypes:
         precedent. full_posterior=True -> O(n*max_run) quadratic, documented limitation.
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/bocpd.json
+      benchmark_url: docs/benches/bocpd.json
       algorithm: cadw.ts.bocpd.fit_bocpd
       algorithm_source_url: cadw/ts/bocpd.py
       algorithm_source_kind: code
@@ -3293,7 +3293,7 @@ subtypes:
     migration_target: v0.9.116
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/tspq.json
+      benchmark_url: docs/benches/tspq.json
       algorithm: cadw.ts.tspq.fit_t2q
       algorithm_source_url: cadw/ts/tspq.py
       algorithm_source_kind: code
@@ -3428,7 +3428,7 @@ subtypes:
       runtime_sec: ~8
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/cusum.json
+      benchmark_url: docs/benches/cusum.json
       algorithm: cadw.ts.cusum.fit_cusum
       algorithm_source_url: cadw/ts/cusum.py
       algorithm_source_kind: code
@@ -3605,7 +3605,7 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/zms.json
+      benchmark_url: docs/benches/zms.json
       algorithm: cadw.ts.zms.fit_zms
       algorithm_source_url: cadw/ts/zms.py
       algorithm_source_kind: code
@@ -3833,7 +3833,7 @@ subtypes:
         O(model) hyperparameter, excluded from state_nbytes; total model size higher but not n-dependent.
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/eif.json
+      benchmark_url: docs/benches/eif.json
       algorithm: cadw.ml.eif.fit_eif
       algorithm_source_url: cadw/ml/eif.py
       algorithm_source_kind: code
@@ -3846,7 +3846,7 @@ subtypes:
       note: 'CADW-native UNIVARIATE: segments recall=0.80 (479/600), fit_time=34.6s, RSS=8MB on univariate sine+segments (n=50000).
         Same fit_eif as D3.1; D3.3 role is shape (segment) not point.'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/multi_shape.json
+      benchmark_url: docs/benches/multi_shape.json
       algorithm: cadw.ml.eif.fit_eif
       algorithm_source_url: cadw/ml/eif.py
       algorithm_source_kind: code
@@ -3944,7 +3944,7 @@ subtypes:
     depends_on: []
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/sub_pca.json
+      benchmark_url: docs/benches/sub_pca.json
       algorithm: cadw.ts.sub_pca.fit_sub_pca
       algorithm_source_url: cadw/ts/sub_pca.py
       algorithm_source_kind: code
@@ -3956,7 +3956,7 @@ subtypes:
       std: null
       note: 'CADW-native UNIVARIATE: recall=1.0, fit_time=0.12s, RSS=196MB on gen_ts_point_anomaly (n=100000).'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/multi_shape.json
+      benchmark_url: docs/benches/multi_shape.json
       algorithm: cadw.ts.sub_pca.fit_sub_pca
       algorithm_source_url: cadw/ts/sub_pca.py
       algorithm_source_kind: code
@@ -4069,7 +4069,7 @@ subtypes:
         OOC needs streaming _map_max + reservoir threshold + SpillArray output (v0.9.115).
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/kmeans_ad.json
+      benchmark_url: docs/benches/kmeans_ad.json
       algorithm: cadw.ml.kmeans_ad.fit_kmeans_ad
       algorithm_source_url: cadw/ml/kmeans_ad.py
       algorithm_source_kind: code
@@ -4081,7 +4081,7 @@ subtypes:
       std: null
       note: 'CADW-native UNIVARIATE: recall=0.90, fit_time=0.28s, RSS=42MB on gen_ts_point_anomaly (n=50000).'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/multi_shape.json
+      benchmark_url: docs/benches/multi_shape.json
       algorithm: cadw.ml.kmeans_ad.fit_kmeans_ad
       algorithm_source_url: cadw/ml/kmeans_ad.py
       algorithm_source_kind: code
@@ -4187,7 +4187,7 @@ subtypes:
     - cadw.ops.stats.znormalize_rows
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/autoencoder.json
+      benchmark_url: docs/benches/autoencoder.json
       algorithm: cadw.ml.autoencoder.fit_autoencoder
       algorithm_source_url: cadw/ml/autoencoder.py
       algorithm_source_kind: code
@@ -4199,7 +4199,7 @@ subtypes:
       std: null
       note: 'CADW-native UNIVARIATE: recall=1.0, fit_time=12.2s, RSS=125MB on gen_ts_point_anomaly (n=50000).'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/multi_shape.json
+      benchmark_url: docs/benches/multi_shape.json
       algorithm: cadw.ml.autoencoder.fit_autoencoder
       algorithm_source_url: cadw/ml/autoencoder.py
       algorithm_source_kind: code
@@ -4296,7 +4296,7 @@ subtypes:
     depends_on: []
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/s2g.json
+      benchmark_url: docs/benches/s2g.json
       algorithm: cadw.ts.s2g.fit_s2g
       algorithm_source_url: cadw/ts/s2g.py
       algorithm_source_kind: code
@@ -4669,7 +4669,7 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/binseg.json
+      benchmark_url: docs/benches/binseg.json
       algorithm: cadw.ts.binseg.fit_binseg
       algorithm_source_url: cadw/ts/binseg.py
       algorithm_source_kind: code

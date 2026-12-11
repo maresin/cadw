@@ -55,7 +55,7 @@ def main() -> None:
                          "far neg; scoring still works via min-distance "
                          "to memory. Not a bug.",
     }
-    p = Path(".pingis/benches/patch_memory_ad.json")
+    p = Path("docs/benches/patch_memory_ad.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))

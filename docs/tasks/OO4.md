@@ -12,7 +12,7 @@
 ## Benchmarks
 - **OpenML_Benchmarks** — https://www.openml.org/search?type=benchmark
   - metrics: accuracy
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: fit_time_s, peak_rss_mb
 
 ## Models
@@ -35,12 +35,12 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → fit_time_s=3.962 (n=2)
   - algorithm: `cadw.ml.feature_select.fit_feature_select (mutual_info)` (code)
-  - number: .pingis/benches/feature_select.json
+  - number: docs/benches/feature_select.json
   - code/paper: cadw/ml/feature_select.py
   - note: CADW-native: mutual_info fit_s=1.508 @n=10k, 3.962 @n=50k, d=20 (feature_select.json). NOT comparable to external.
 - **[cadw_measured]** cadw_internal → peak_rss_mb=13.7 (n=2)
   - algorithm: `cadw.ml.feature_select.fit_feature_select (mutual_info)` (code)
-  - number: .pingis/benches/feature_select.json
+  - number: docs/benches/feature_select.json
   - code/paper: cadw/ml/feature_select.py
   - note: CADW-native: mutual_info peak_mb=85.0 @n=10k, 13.7 @n=50k (feature_select.json; higher at small n due to fixed overheads). NOT comparable to external.
 - **[literature]** OpenML_Benchmarks → accuracy=null
@@ -68,7 +68,7 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → fit_time_s=0.032 (n=2)
   - algorithm: `cadw.ml.feature_select.fit_feature_select (variance)` (code)
-  - number: .pingis/benches/feature_select.json
+  - number: docs/benches/feature_select.json
   - code/paper: cadw/ml/feature_select.py
   - note: CADW-native: variance fit_s=0.003 @n=10k, 0.032 @n=50k (feature_select.json). NOT comparable to external.
 
@@ -91,7 +91,7 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → fit_time_s=8.355 (n=3)
   - algorithm: `cadw.ml.feature_select.fit_feature_select (boruta)` (code)
-  - number: .pingis/benches/feature_select.json
+  - number: docs/benches/feature_select.json
   - code/paper: cadw/ml/feature_select.py
   - note: CADW-native: boruta fit_s=4.642 @n=2k, 5.394 @n=5k, 8.355 @n=10k; n_selected=2 of d=20 (feature_select.json). NOT comparable to external.
 

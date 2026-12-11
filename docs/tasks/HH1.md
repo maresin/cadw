@@ -89,7 +89,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → cate_rmse=null
   - algorithm: `CausalForest` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/1510.04342
   - note: no_public_benchmark: CausalForest per-dataset
 

@@ -10,7 +10,7 @@
 - Web clickstream co-occurrence
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: mean_lift, runtime_s
 
 ## Models
@@ -31,7 +31,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → mean_lift=null
   - algorithm: `mlxtend.frequent_patterns.apriori` (docs)
-  - number: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+  - number: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - code/paper: https://rasbt.github.io/mlxtend/user_guide/frequent_patterns/apriori/
   - note: no_public_benchmark: no unified ARM LB. mlxtend reference.
 
@@ -52,7 +52,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → mean_lift=null
   - algorithm: `pyclustering.cluster.eclat` (code)
-  - number: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+  - number: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - code/paper: https://github.com/annoviko/pyclustering
   - note: no_public_benchmark: no unified ARM LB.
 
@@ -73,7 +73,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → mean_lift=null
   - algorithm: `mlxtend.frequent_patterns.fpgrowth` (docs)
-  - number: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+  - number: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - code/paper: https://rasbt.github.io/mlxtend/user_guide/frequent_patterns/fpgrowth/
   - note: no_public_benchmark: Han et al. 2000 numbers per-dataset.
 

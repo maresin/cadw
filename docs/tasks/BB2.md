@@ -10,7 +10,7 @@
 - Spatial clustering
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: adjusted_rand_score, noise_ratio, fit_time_s
 
 ## Models
@@ -54,7 +54,7 @@
   - algorithm: `hdbscan.HDBSCAN` (code)
   - number: https://openml.github.io/automlbenchmark/
   - code/paper: https://github.com/scikit-learn-contrib/hdbscan
-  - note: no_public_benchmark: Campello 2013 per-dataset numbers. Reference impl in .pingis/impl/N/HDBSCAN.txt.
+  - note: no_public_benchmark: Campello 2013 per-dataset numbers. Reference impl in docs/impl/N/HDBSCAN.txt.
 
 ### GaussianMixtureClustering — sota / tier2_wrapper
 
@@ -72,7 +72,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → adjusted_rand_score=null
   - algorithm: `GaussianMixtureClustering` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/mixture.html
   - note: no_public_benchmark: GMM clustering per-dataset
 
@@ -92,7 +92,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → adjusted_rand_score=null
   - algorithm: `SpectralClustering` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://papers.nips.cc/paper/2001/hash/f4b9ec30ad9f68f89b29639786cb62ef-Abstract.html
   - note: no_public_benchmark: spectral clustering per-dataset
 

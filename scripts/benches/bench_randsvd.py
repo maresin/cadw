@@ -45,5 +45,5 @@ def run(n, d, k):
 if __name__=="__main__":
     # sizes chosen to fit the 100 MB batch guard (extra_factor=3.0)
     res=[run(10_000,20,3),run(50_000,50,5),run(150_000,20,3)]
-    p=Path(".pingis/benches/randsvd.json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p=Path("docs/benches/randsvd.json"); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps({"algo":"D.6.4","runs":res},indent=2)); print("wrote",p)

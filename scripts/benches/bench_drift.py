@@ -40,5 +40,5 @@ def run(n):
 
 if __name__=="__main__":
     res=[run(n) for n in (10_000,100_000,1_000_000)]
-    p=Path(".pingis/benches/drift.json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p=Path("docs/benches/drift.json"); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps({"algo":"D.6.2","runs":res},indent=2)); print("wrote",p)

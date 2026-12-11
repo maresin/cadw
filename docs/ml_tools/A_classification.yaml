@@ -168,7 +168,7 @@ subtypes:
       has cur_leaf_c = np.zeros(n_total) (gbdt.py:127) unmemmapped.
 
 
-      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
+      Replacement path: CadwBoost (docs/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
       Promote target v0.9.222-224 (tests + wire + CW).
 
 
@@ -510,7 +510,7 @@ subtypes:
       has cur_leaf_c = np.zeros(n_total) (gbdt.py:127) unmemmapped.
 
 
-      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
+      Replacement path: CadwBoost (docs/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
       Promote target v0.9.222-224 (tests + wire + CW).
 
 
@@ -889,7 +889,7 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/reproduction/gbdt_regressor.json
+      benchmark_url: docs/benches/reproduction/gbdt_regressor.json
       algorithm: cadw.ml.gbdt.fit_gbdt_regressor
       algorithm_source_url: cadw/ml/gbdt.py
       algorithm_source_kind: code
@@ -911,7 +911,7 @@ subtypes:
       has cur_leaf_c = np.zeros(n_total) (gbdt.py:127) unmemmapped.
 
 
-      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
+      Replacement path: CadwBoost (docs/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
       Promote target v0.9.222-224 (tests + wire + CW).
 
 
@@ -939,7 +939,7 @@ subtypes:
       alpha: float
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: GaussianProcessRegressor
       algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.GaussianProcessRegressor.html
       algorithm_source_kind: docs
@@ -1183,7 +1183,7 @@ subtypes:
       smoothing: float
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: ML-kNN
       algorithm_source_url: https://scikit.ml/api/skmultilearn.adapt.mlknn.html
       algorithm_source_kind: docs
@@ -1400,7 +1400,7 @@ subtypes:
       prior_scale: float
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: OrderedProbitBayesian
       algorithm_source_url: https://arxiv.org/abs/2104.05494
       algorithm_source_kind: paper
@@ -1589,7 +1589,7 @@ subtypes:
       has cur_leaf_c = np.zeros(n_total) (gbdt.py:127) unmemmapped.
 
 
-      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
+      Replacement path: CadwBoost (docs/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
       Promote target v0.9.222-224 (tests + wire + CW).
 
 
@@ -1616,7 +1616,7 @@ subtypes:
       sampling_rate: float
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: RUSBoost
       algorithm_source_url: https://ieeexplore.ieee.org/document/5438940
       algorithm_source_kind: paper
@@ -1781,7 +1781,7 @@ subtypes:
       n_folds: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: CQR
       algorithm_source_url: https://arxiv.org/abs/1905.03222
       algorithm_source_kind: paper

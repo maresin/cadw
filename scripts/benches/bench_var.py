@@ -44,5 +44,5 @@ def run(n, k=4, p_order=2):
 
 if __name__=="__main__":
     res=[run(1000,2,1),run(10000,4,2),run(50000,4,2)]
-    p=Path(".pingis/benches/var.json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p=Path("docs/benches/var.json"); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps({"algo":"D.4.5","runs":res},indent=2)); print("wrote",p)

@@ -70,6 +70,6 @@ if __name__ == "__main__":
     for U, I in ((300, 200), (1200, 800)):
         key = f"{U}x{I}"
         res[key] = run(U, I); print(res[key]); gc.collect()
-    Path(".pingis/benches").mkdir(parents=True, exist_ok=True)
-    Path(".pingis/benches/hybrid_mf.json").write_text(json.dumps(res, indent=2))
+    Path("docs/benches").mkdir(parents=True, exist_ok=True)
+    Path("docs/benches/hybrid_mf.json").write_text(json.dumps(res, indent=2))
     print("written")

@@ -97,7 +97,7 @@ def main() -> None:
         ),
         "results": results,
     }
-    p = Path(".pingis/benches/auto_theta.json")
+    p = Path("docs/benches/auto_theta.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))

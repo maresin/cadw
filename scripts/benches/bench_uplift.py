@@ -63,7 +63,7 @@ def run(n, d=3, est=100):
 
 if __name__ == "__main__":
     results = [run(n) for n in (20_000, 100_000)]
-    outp = Path(".pingis/benches/uplift.json")
+    outp = Path("docs/benches/uplift.json")
     outp.parent.mkdir(parents=True, exist_ok=True)
     outp.write_text(json.dumps({"algo": "D.3.3", "runs": results}, indent=2))
     print("wrote", outp)

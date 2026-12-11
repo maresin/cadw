@@ -10,7 +10,7 @@
 - Latent variable models
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: elbo, runtime_s
 
 ## Models
@@ -72,7 +72,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → elbo=null
   - algorithm: `SVI` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/1303.2225
   - note: no_public_benchmark: SVI convergence per-model
 

@@ -1,6 +1,6 @@
-"""v0.8.9: Pingis safety fixes — behavior tests.
+"""v0.8.9: MemoryGuard safety fixes — behavior tests.
 
-Covers each of the four guard-type fixes from the Pingis audit v0.8.8.
+Covers each of the four guard-type fixes from the Internal audit v0.8.8.
 Memory bounds are enforced BEFORE materialize, so most tests check that
 MemoryLimitExceeded fires (rather than measuring RSS in-unit).
 """

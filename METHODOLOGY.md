@@ -90,7 +90,7 @@ Every `BenchmarkResult` records **two URLs**:
 
 | Field | What | Example |
 |---|---|---|
-| `benchmark_url` | WHERE the number comes from | leaderboard page, or `.pingis/benches/<name>.json` |
+| `benchmark_url` | WHERE the number comes from | leaderboard page, or `docs/benches/<name>.json` |
 | `algorithm_source_url` | WHERE the algorithm is documented | paper DOI, arXiv, GitHub, official docs |
 
 These URLs are often on **different domains** and are **never the same
@@ -102,9 +102,9 @@ of source it is.
 
 | `attribution` | Meaning | When set |
 |---|---|---|
-| `literature` | Number from external publication | PINGIS fetched page, quoted number |
+| `literature` | Number from external publication | framework fetched page, quoted number |
 | `cadw_reproduced` | CADW matched the original within tolerance | M2 `reproduce_benchmark.py` verdict=consistent |
-| `cadw_measured` | CADW measured, no external reference (memory/runtime/synthetic DGP) | `.pingis/benches/<name>.json` |
+| `cadw_measured` | CADW measured, no external reference (memory/runtime/synthetic DGP) | `docs/benches/<name>.json` |
 
 **Rule:** before a `cadw_reproduced` exists, source = `literature` (with
 `algorithm` naming the external implementation and `algorithm_source_url`
@@ -130,7 +130,7 @@ are separate rows.
   note required when value set, std requires n_datasets >= 2).
 - `scripts/audit_url_log.py` — every literature entry needs a
   `url_log.jsonl` entry with `status=200` for BOTH `benchmark_url` and
-  `algorithm_source_url`; cadw_reproduced needs a `.pingis` JSON with
+  `algorithm_source_url`; cadw_reproduced needs a `docs/audits` JSON with
   `verdict=consistent`; cadw_measured needs both paths to exist.
 
 ## 5. Registration — how to add a model
@@ -141,7 +141,7 @@ are separate rows.
 3. `uv run python scripts/render_matrix.py` — regenerate MATRIX.md +
    `docs/tasks/*.md`.
 4. If `verified_in_cadw: true` — a reproducer in
-   `scripts/reproduce_benchmark.py` + `.pingis/benches/reproduction/<name>.json`.
+   `scripts/reproduce_benchmark.py` + `docs/benches/reproduction/<name>.json`.
 5. CHANGELOG entry.
 
 ## 6. Debugging divergence
@@ -169,15 +169,15 @@ parameters. Run this ladder in order:
 was found on step 1 (item-sweep sorted by `["i"]` = user_pos instead of
 `["u"]` = item_pos). Always start with step 1.
 
-## 7. PINGIS vs human
+## 7. framework vs human
 
 | Role | Does |
 |---|---|
-| **PINGIS** (research) | Discovery, triage, benchmark selection, literature verification, YAML cards. |
+| **framework** (research) | Discovery, triage, benchmark selection, literature verification, YAML cards. |
 | **Human** (reviewer) | Approve additions, spot-check 10% cards, run reproduction gates. |
 | **Auto-tests** | Schema validator + reproduction consistency. |
 
-PINGIS **does not implement** models without a separate TASK. Discovery
+framework **does not implement** models without a separate TASK. Discovery
 produces cards with `described_only: true` or `not_implemented_in_cadw: true`,
 no code.
 
@@ -189,4 +189,4 @@ no code.
 - `docs/ml_tools/schema.py` — dataclass contract + `validate_matrix()`.
 - `docs/ml_tools/README.md` — full debugging ladder (this file is a
   shorter bridge for chat sessions).
-- `.pingis/tasks/` — PINGIS assignments.
+- `docs/tasks/` — framework assignments.

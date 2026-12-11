@@ -70,7 +70,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → mae_ordinal=null
   - algorithm: `OrderedProbitBayesian` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/2104.05494
   - note: no_public_benchmark: ordered probit per-dataset
 

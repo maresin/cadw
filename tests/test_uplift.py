@@ -148,7 +148,7 @@ def test_qini_vs_t_learner_on_strong_signal():
     splits), (b) deep interactions (CT optimises divergence directly),
     (c) large n (honest split's variance reduction dominates). On simple
     single-threshold CATE — parity. See
-    .pingis/algorithm_notes/d3_3_uplift.md §"Empirical comparison".
+    docs/algorithm_notes/d3_3_uplift.md §"Empirical comparison".
     """
     from cadw.ml.meta_learners import fit_meta_learner
 

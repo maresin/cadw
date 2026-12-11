@@ -107,7 +107,7 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50] canonical cseweb.ucsd.edu/~jmcauley/datasets/amazon_v2/ currently refuses connection; using wayback 2024-01-01 snapshot'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/reproduction/als.json
+      benchmark_url: docs/benches/reproduction/als.json
       algorithm: cadw.ml.als.fit_als
       algorithm_source_url: cadw/ml/als.py
       algorithm_source_kind: code
@@ -155,7 +155,7 @@ subtypes:
       max_depth: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: GBDT_ALS_embedding
       algorithm_source_url: https://arxiv.org/abs/1609.02464
       algorithm_source_kind: paper
@@ -254,7 +254,7 @@ subtypes:
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50] canonical cseweb.ucsd.edu/~jmcauley/datasets/amazon_v2/ currently refuses connection; using wayback 2024-01-01 snapshot'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/reproduction/als.json
+      benchmark_url: docs/benches/reproduction/als.json
       algorithm: cadw.ml.als.fit_als
       algorithm_source_url: cadw/ml/als.py
       algorithm_source_kind: code
@@ -373,7 +373,7 @@ subtypes:
       n_epochs: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: SVDpp
       algorithm_source_url: https://arxiv.org/abs/0804.0861
       algorithm_source_kind: paper

@@ -102,7 +102,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → spearman_cosine=null
   - algorithm: `LDA_embedding` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/2104.08696
   - note: no_public_benchmark: LDA embedding quality = downstream proxy
 

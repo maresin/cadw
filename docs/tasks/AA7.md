@@ -68,7 +68,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → pinball_loss=null
   - algorithm: `CQR` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/1905.03222
   - note: no_public_benchmark: CQR per-dataset
 

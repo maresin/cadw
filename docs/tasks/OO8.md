@@ -35,7 +35,7 @@
   - algorithm: `sklearn.inspection.permutation_importance` (docs)
   - number: https://scikit-learn.org/stable/modules/permutation_importance.html
   - code/paper: https://scikit-learn.org/stable/modules/generated/sklearn.inspection.permutation_importance.html
-  - note: no_public_benchmark + cadw_measured_without_bench: sklearn docs page has usage but no cross-dataset fidelity leaderboard; CADW implements permutation_importance (cadw.ml.importance) but no .pingis/benches/importance.json exists — reproduce before ranking.
+  - note: no_public_benchmark + cadw_measured_without_bench: sklearn docs page has usage but no cross-dataset fidelity leaderboard; CADW implements permutation_importance (cadw.ml.importance) but no docs/benches/importance.json exists — reproduce before ranking.
 
 ### SHAPTreeExplainer — sota / tier3_export
 
@@ -74,7 +74,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → fidelity=null
   - algorithm: `Anchors` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://ojs.aaai.org/index.php/AAAI/article/view/11491
   - note: no_public_benchmark: Anchors precision/coverage per-dataset
 

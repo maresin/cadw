@@ -49,7 +49,7 @@ def main() -> None:
         "quantile_epsilon": result.quantile_epsilon,
         "min_anomaly_consistency": result.min_anomaly_consistency,
     }
-    out_path = Path(".pingis/benches/dwt_mlead.json")
+    out_path = Path("docs/benches/dwt_mlead.json")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(output, indent=2))
     print(json.dumps(output, indent=2))

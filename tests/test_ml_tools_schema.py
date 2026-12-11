@@ -173,7 +173,7 @@ def test_cadw_reproduced_reproduces_must_match_literature_algorithm():
         value=0.842, note="fetched; quote",
     )
     bad_repro = BenchmarkResult(
-        benchmark="AMLB", benchmark_url=".pingis/benches/reproduction/gbdt.json",
+        benchmark="AMLB", benchmark_url="docs/benches/reproduction/gbdt.json",
         algorithm="cadw.ml.gbdt.fit_gbdt_regressor",
         algorithm_source_url="cadw/ml/gbdt.py", algorithm_source_kind="code",
         attribution="cadw_reproduced",
@@ -348,7 +348,7 @@ def test_v03_cadw_reproduced_wrong_scope_raises():
     from docs.ml_tools.schema import BenchmarkResult
     card = _make_card(evaluation_scope="real_benchmark")
     card.benchmark_results.append(BenchmarkResult(
-        benchmark="AMLB", benchmark_url=".pingis/benches/x.json",
+        benchmark="AMLB", benchmark_url="docs/benches/x.json",
         algorithm="cadw.ml.x", algorithm_source_url="cadw/ml/x.py",
         algorithm_source_kind="code", attribution="cadw_reproduced",
         reproduces="x", task_type="test", metric="roc_auc",
@@ -364,7 +364,7 @@ def test_v03_cadw_reproduced_synthetic_scope_passes():
     from docs.ml_tools.schema import BenchmarkResult
     card = _make_card(evaluation_scope="synthetic")
     card.benchmark_results.append(BenchmarkResult(
-        benchmark="AMLB", benchmark_url=".pingis/benches/x.json",
+        benchmark="AMLB", benchmark_url="docs/benches/x.json",
         algorithm="cadw.ml.x", algorithm_source_url="cadw/ml/x.py",
         algorithm_source_kind="code", attribution="cadw_reproduced",
         reproduces="x", task_type="test", metric="roc_auc",
@@ -440,7 +440,7 @@ def test_v03_cadw_reproduced_both_scope_passes():
     from docs.ml_tools.schema import BenchmarkResult
     card = _make_card(evaluation_scope="both")
     card.benchmark_results.append(BenchmarkResult(
-        benchmark="cadw_internal", benchmark_url=".pingis/benches/x.json",
+        benchmark="cadw_internal", benchmark_url="docs/benches/x.json",
         algorithm="cadw.ml.x", algorithm_source_url="cadw/ml/x.py",
         algorithm_source_kind="code", attribution="cadw_reproduced",
         reproduces="x", task_type="test", metric="roc_auc",
@@ -1088,6 +1088,7 @@ TS_UTILITY_WHITELIST = {
     "ThetaForecaster": "card name 'Theta'",
     "AutoThetaForecaster": "card name 'AutoTheta'",
     "SARIMAForecaster": "card name 'SARIMA'",
+    "CADWBoostForecaster": "core CADWBoost card lives in A_classification.yaml",
 }
 
 

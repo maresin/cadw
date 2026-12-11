@@ -10,7 +10,7 @@
 - Clustering preprocessing
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: trustworthiness, fit_time_s
 
 ## Models
@@ -72,7 +72,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → trustworthiness=null
   - algorithm: `GPLVM` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/2105.03541
   - note: no_public_benchmark: GPLVM per-dataset
 

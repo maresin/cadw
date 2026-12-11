@@ -61,7 +61,7 @@ def main() -> None:
         "fit_time_s": round(elapsed, 3),
         "peak_rss_mb": round(peak / 1024 / 1024, 2),
     }
-    p = Path(".pingis/benches/tspq.json")
+    p = Path("docs/benches/tspq.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))

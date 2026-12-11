@@ -10,7 +10,7 @@
 - Text co-clustering
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: mean_squared_residue, fit_time_s
 
 ## Models
@@ -70,7 +70,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → mean_squared_residue=null
   - algorithm: `PlaidModel` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://academic.oup.com/biostatistics/article/3/4/459/247731
   - note: no_public_benchmark: plaid per-dataset
 
@@ -90,7 +90,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → mean_squared_residue=null
   - algorithm: `Bimax` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://academic.oup.com/bioinformatics/article/22/9/1122/232367
   - note: no_public_benchmark: Bimax per-dataset
 

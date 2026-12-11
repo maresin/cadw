@@ -37,7 +37,7 @@ subtypes:
       quantiles: list
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/eda.json
+      benchmark_url: docs/benches/eda.json
       algorithm: cadw.CadwDataFrame.describe
       algorithm_source_url: cadw/dataframe/_aggregations.py
       algorithm_source_kind: code
@@ -49,7 +49,7 @@ subtypes:
       note: 'CADW-native: describe fit_time_s=0.4961 @n=10k, 9.2618 @n=100k (d=11, single-chunk; eda.json). NOT comparable
         to external.'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/eda.json
+      benchmark_url: docs/benches/eda.json
       algorithm: cadw.CadwDataFrame.describe
       algorithm_source_url: cadw/dataframe/_aggregations.py
       algorithm_source_kind: code
@@ -151,7 +151,7 @@ subtypes:
       metric: accuracy
       value: null
       note: 'no_public_benchmark: frequency counting has no accuracy benchmark. CADW multi-chunk value_counts hits BUG-1 (see
-        .pingis/audits/v0.9.48_bugs.md).'
+        docs/audits/v0.9.48_bugs.md).'
     cadw_module: cadw.dataframe
     cadw_function: value_counts
     input_api: df
@@ -304,7 +304,7 @@ subtypes:
     roles:
     - local_structure
     purpose: 'Impute from k nearest neighbours in feature space. Inductive bias: local similarity predicts missing values;
-      O(n²) naive, requires blocking. Deferred per .pingis/impl/REPORT.md §4 (memory model proved by N/KernelDensity).'
+      O(n²) naive, requires blocking. Deferred per docs/impl/REPORT.md §4 (memory model proved by N/KernelDensity).'
     real_life_examples:
     - Filling correlated sensor gaps
     - Recommendation-style fill
@@ -490,7 +490,7 @@ subtypes:
     roles:
     - representation
     purpose: 'Expand a categorical column to one binary indicator per category. Inductive bias: categories are independent;
-      high cardinality explodes dimensionality. Reference impl in .pingis/impl/O/one_hot_encoder.py (smoke 9/9, REPORT.md
+      high cardinality explodes dimensionality. Reference impl in docs/impl/O/one_hot_encoder.py (smoke 9/9, REPORT.md
       §6).'
     real_life_examples:
     - Small-cardinality categoricals
@@ -523,7 +523,7 @@ subtypes:
     roles:
     - representation
     purpose: 'Bin a continuous column into k quantile/uniform bins. Inductive bias: piecewise-constant effect of the feature;
-      can help non-linear models and regularize. Deferred per .pingis/impl/REPORT.md §4 (proved by O/OneHotEncoder).'
+      can help non-linear models and regularize. Deferred per docs/impl/REPORT.md §4 (proved by O/OneHotEncoder).'
     real_life_examples:
     - Age buckets
     - Income deciles
@@ -634,7 +634,7 @@ subtypes:
       n_folds: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: TargetEncoder
       algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.TargetEncoder.html
       algorithm_source_kind: docs
@@ -668,7 +668,7 @@ subtypes:
     - accuracy
     note: Feature selection is evaluated through downstream accuracy on tabular suites; no standalone leaderboard.
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - fit_time_s
     - peak_rss_mb
@@ -729,7 +729,7 @@ subtypes:
       n_bins: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/feature_select.json
+      benchmark_url: docs/benches/feature_select.json
       algorithm: cadw.prep.feature_select.fit_feature_select (mutual_info)
       algorithm_source_url: cadw/prep/feature_select.py
       algorithm_source_kind: code
@@ -740,7 +740,7 @@ subtypes:
       value: 3.962
       note: 'CADW-native: mutual_info fit_s=1.508 @n=10k, 3.962 @n=50k, d=20 (feature_select.json). NOT comparable to external.'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/feature_select.json
+      benchmark_url: docs/benches/feature_select.json
       algorithm: cadw.prep.feature_select.fit_feature_select (mutual_info)
       algorithm_source_url: cadw/prep/feature_select.py
       algorithm_source_kind: code
@@ -820,7 +820,7 @@ subtypes:
       threshold: float
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/feature_select.json
+      benchmark_url: docs/benches/feature_select.json
       algorithm: cadw.prep.feature_select.fit_feature_select (variance)
       algorithm_source_url: cadw/prep/feature_select.py
       algorithm_source_kind: code
@@ -890,7 +890,7 @@ subtypes:
       max_depth: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/feature_select.json
+      benchmark_url: docs/benches/feature_select.json
       algorithm: cadw.prep.feature_select.fit_feature_select (boruta)
       algorithm_source_url: cadw/prep/feature_select.py
       algorithm_source_kind: code
@@ -1075,7 +1075,7 @@ subtypes:
     roles:
     - probabilistic
     purpose: 'Split preserving class proportions in each fold. Inductive bias: class is the stratifier; correct when the target
-      is the source of imbalance. Reference impl in .pingis/impl/O/stratified_split.py (smoke 9/9, REPORT.md §6).'
+      is the source of imbalance. Reference impl in docs/impl/O/stratified_split.py (smoke 9/9, REPORT.md §6).'
     real_life_examples:
     - Cross-val on imbalanced target
     - Holdout with matching priors
@@ -1149,7 +1149,7 @@ subtypes:
     roles:
     - probabilistic
     purpose: 'Uniform sample of k items from a stream in one pass, O(k) state. Inductive bias: uniform inclusion; unbiased
-      but ignores strata. Reference impl in .pingis/impl/O/reservoir.py (smoke 9/9, REPORT.md §6).'
+      but ignores strata. Reference impl in docs/impl/O/reservoir.py (smoke 9/9, REPORT.md §6).'
     real_life_examples:
     - Sample from a log stream
     - Streaming EDA
@@ -1221,7 +1221,7 @@ subtypes:
       weight_col: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: WeightedSample
       algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.utils.class_weight.compute_sample_weight.html
       algorithm_source_kind: docs
@@ -1271,7 +1271,7 @@ subtypes:
     roles:
     - linear_signal
     purpose: 'Exhaustive grid over a discrete parameter space with CV scoring. Inductive bias: none — it is a search strategy;
-      guarantees finding the best grid point but scales exponentially. Deferred per .pingis/impl/REPORT.md §4 (orchestration
+      guarantees finding the best grid point but scales exponentially. Deferred per docs/impl/REPORT.md §4 (orchestration
       wrapper; no new memory model).'
     real_life_examples:
     - Small discrete grids
@@ -1305,7 +1305,7 @@ subtypes:
     roles:
     - probabilistic
     purpose: 'Sample N random parameter configurations from declared distributions. Inductive bias: random coverage of the
-      space, best when only a few hyperparameters matter (Bergstra & Bengio 2012). Deferred per .pingis/impl/REPORT.md §4
+      space, best when only a few hyperparameters matter (Bergstra & Bengio 2012). Deferred per docs/impl/REPORT.md §4
       (orchestration wrapper; no new memory model).'
     real_life_examples:
     - Large continuous spaces
@@ -1416,7 +1416,7 @@ subtypes:
       metric: auc
       value: null
       note: 'no_public_benchmark + cadw_measured_without_bench: sklearn docs page has usage but no cross-dataset fidelity
-        leaderboard; CADW implements permutation_importance (cadw.prep.importance) but no .pingis/benches/importance.json
+        leaderboard; CADW implements permutation_importance (cadw.prep.importance) but no docs/benches/importance.json
         exists — reproduce before ranking.'
     cadw_module: cadw.prep.importance
     cadw_function: permutation_importance
@@ -1485,7 +1485,7 @@ subtypes:
       beam_size: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: Anchors
       algorithm_source_url: https://ojs.aaai.org/index.php/AAAI/article/view/11491
       algorithm_source_kind: paper
@@ -1521,7 +1521,7 @@ subtypes:
   - Healthcare outcome equity
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - dp_diff
     - eo_diff
@@ -1554,7 +1554,7 @@ subtypes:
       y_pred_col: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/fairness.json
+      benchmark_url: docs/benches/fairness.json
       algorithm: cadw.ops.fairness.fairness_metrics
       algorithm_source_url: cadw/ops/fairness.py
       algorithm_source_kind: code
@@ -1565,7 +1565,7 @@ subtypes:
       value: 0.0096
       note: 'CADW-native: dp=0.0096 @n=100k (8 groups), 0.0052 @n=1M (fairness.json). NOT comparable to external.'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/fairness.json
+      benchmark_url: docs/benches/fairness.json
       algorithm: cadw.ops.fairness.fairness_metrics
       algorithm_source_url: cadw/ops/fairness.py
       algorithm_source_kind: code
@@ -1576,7 +1576,7 @@ subtypes:
       value: 0.0166
       note: 'CADW-native: eo=0.0166 @n=100k, 0.0085 @n=1M (fairness.json). NOT comparable to external.'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/fairness.json
+      benchmark_url: docs/benches/fairness.json
       algorithm: cadw.ops.fairness.fairness_metrics
       algorithm_source_url: cadw/ops/fairness.py
       algorithm_source_kind: code
@@ -1675,7 +1675,7 @@ subtypes:
     - drift_share
     note: Evidently documentation; no cross-dataset accuracy benchmark for drift detectors exists.
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - psi
     - ks_p
@@ -1731,7 +1731,7 @@ subtypes:
       n_bins: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/drift.json
+      benchmark_url: docs/benches/drift.json
       algorithm: cadw.ops.drift.fit_drift
       algorithm_source_url: cadw/ops/drift.py
       algorithm_source_kind: code
@@ -1742,7 +1742,7 @@ subtypes:
       value: 0.0856
       note: 'CADW-native: psi=0.1079 @n=10k, 0.0888 @n=100k, 0.0856 @n=1M (drift.json). NOT comparable to external.'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/drift.json
+      benchmark_url: docs/benches/drift.json
       algorithm: cadw.ops.drift.fit_drift
       algorithm_source_url: cadw/ops/drift.py
       algorithm_source_kind: code
@@ -1813,7 +1813,7 @@ subtypes:
       max_window: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: ADWIN
       algorithm_source_url: https://www.cs.upc.edu/~gavalda/papers/adwin06.pdf
       algorithm_source_kind: paper
@@ -1866,7 +1866,7 @@ subtypes:
     - ci_width
     note: A/B tests have no cross-dataset leaderboard; the reference implementations are statsmodels and scipy.stats.
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - cuped_theta
     - t_p
@@ -1892,7 +1892,7 @@ subtypes:
       alternative: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/drift.json
+      benchmark_url: docs/benches/drift.json
       algorithm: cadw.ops.drift.fit_ab_test (welch_t)
       algorithm_source_url: cadw/ops/drift.py
       algorithm_source_kind: code
@@ -1973,7 +1973,7 @@ subtypes:
       alternative: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/drift.json
+      benchmark_url: docs/benches/drift.json
       algorithm: cadw.ops.drift.fit_ab_test (mann_whitney)
       algorithm_source_url: cadw/ops/drift.py
       algorithm_source_kind: code
@@ -2056,7 +2056,7 @@ subtypes:
       covariate: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/drift.json
+      benchmark_url: docs/benches/drift.json
       algorithm: cadw.ops.drift.fit_ab_test (cuped)
       algorithm_source_url: cadw/ops/drift.py
       algorithm_source_kind: code
@@ -2131,7 +2131,7 @@ subtypes:
       beta: float
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: SequentialTest
       algorithm_source_url: https://en.wikipedia.org/wiki/Sequential_probability_ratio_test
       algorithm_source_kind: description

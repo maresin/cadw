@@ -350,7 +350,7 @@ class _RunStream:
         except StopIteration:
             self.cur_batch = None
             self.cur_pos = 0
-            # v0.9.31 (PINGIS AUDIT A1): release mmap'd pages eagerly.
+            # v0.9.31 (INTERNAL AUDIT A1): release mmap'd pages eagerly.
             # Previously the IPC reader (and its mmap) lived until the
             # _RunStream object was garbage-collected — at N=1M with 30+
             # runs, this kept ~30*file_size resident across the whole
@@ -571,7 +571,7 @@ def compute_fan_in(
     with k < 2; caller (_merge_keys) will fire check_state if 2 runs
     exceed state_limit — documented for wide schemas at tight budget).
     """
-    # v0.9.31 (PINGIS AUDIT A1): align with _merge_keys.check_state,
+    # v0.9.31 (INTERNAL AUDIT A1): align with _merge_keys.check_state,
     # which uses (row_bytes + 16) — the 16 B is the __run_idx tag
     # (int32 padded) per row added during merge. Prior mismatch gave
     # K that passed compute_fan_in but failed check_state inside
@@ -648,7 +648,7 @@ def external_sort(
                 f"got {max_buffer_bytes}")
         limit = min(limit, mb)
 
-    # v0.9.31 (PINGIS AUDIT A1): phase-1 peak = 4x buf (buf + from_batches
+    # v0.9.31 (INTERNAL AUDIT A1): phase-1 peak = 4x buf (buf + from_batches
     # + sort_indices-int64 + take). The old code accepted any user batch
     # that fits in the raw budget, then immediately built select+append
     # (2x) + _write_run peak (4x), causing 5-13x RSS drift over pred_total.

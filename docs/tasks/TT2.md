@@ -71,7 +71,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → best_found_value=null
   - algorithm: `BayesianOpt_GP` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/1012.2599
   - note: no_public_benchmark: HPOBench suites (no single LB)
 
@@ -91,7 +91,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → best_found_value=null
   - algorithm: `SMAC` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://automl.github.io/SMAC3/
   - note: no_public_benchmark: HPOBench suites
 

@@ -71,7 +71,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → qini_coefficient=null
   - algorithm: `CausalForest` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/1510.04342
   - note: no_public_benchmark: causal forest uplift per-dataset
 
@@ -91,7 +91,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → qini_coefficient=null
   - algorithm: `DR_learner_uplift` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/1712.05898
   - note: no_public_benchmark: DR-learner per-dataset
 

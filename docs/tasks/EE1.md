@@ -59,7 +59,7 @@
 - **[cadw_reproduced]** cadw_internal → roc_auc=0.9987789473684211 (n=1)
   - algorithm: `cadw.ml.iforest.fit_isolation_forest` (code)
   - reproduces: `sklearn.ensemble.IsolationForest`
-  - number: .pingis/benches/reproduction/iforest.json
+  - number: docs/benches/reproduction/iforest.json
   - code/paper: cadw/ml/iforest.py
   - note: M2 parity on synthetic_odds_like DGP; cadw=0.9988, ref(sklearn.IsolationForest)=0.9992, verdict=consistent
 
@@ -98,7 +98,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → roc_auc=null
   - algorithm: `GMMAnomaly` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/mixture.html
   - note: no_public_benchmark: GMM anomaly per-dataset
 

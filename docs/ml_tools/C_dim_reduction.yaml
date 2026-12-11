@@ -10,7 +10,7 @@ subtypes:
   - Visualization (k=2)
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - reconstruction_error
     - explained_variance_ratio
@@ -265,7 +265,7 @@ subtypes:
       kernel: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: KernelPCA
       algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.KernelPCA.html
       algorithm_source_kind: docs
@@ -351,7 +351,7 @@ subtypes:
       alpha: float
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: SparsePCA
       algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.SparsePCA.html
       algorithm_source_kind: docs
@@ -398,7 +398,7 @@ subtypes:
   - Parts-based representation
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - reconstruction_error
     - fit_time_s
@@ -462,7 +462,7 @@ subtypes:
     - representation
     - probabilistic
     purpose: 'Lee & Seung 1999: non-negative matrix factorization X ≈ W·H with W,H ≥ 0. Parts-based representation; interpretable
-      components. Canonical CADW: .pingis/impl/J/nmf.py (reference impl), J_nlp.J3.NMF card.'
+      components. Canonical CADW: docs/impl/J/nmf.py (reference impl), J_nlp.J3.NMF card.'
     real_life_examples:
     - Topic modeling (docs × words)
     - Parts-based image decomposition
@@ -482,7 +482,7 @@ subtypes:
       n_datasets: null
       metric: reconstruction_error
       value: null
-      note: 'no_public_benchmark: dim-reduction not on AMLB. Reference impl .pingis/impl/J/nmf.py; card J_nlp.J3.NMF.'
+      note: 'no_public_benchmark: dim-reduction not on AMLB. Reference impl docs/impl/J/nmf.py; card J_nlp.J3.NMF.'
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state k:1, vocab_size:1; independent of n. Module: cadw.ml.nmf.'
   - name: ALS
@@ -538,7 +538,7 @@ subtypes:
   - Clustering preprocessing
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - trustworthiness
     - fit_time_s
@@ -633,7 +633,7 @@ subtypes:
       kernel: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: GPLVM
       algorithm_source_url: https://arxiv.org/abs/2105.03541
       algorithm_source_kind: paper
@@ -663,7 +663,7 @@ subtypes:
   - Speed up downstream training
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - downstream_accuracy
     - n_selected
@@ -753,7 +753,7 @@ subtypes:
       k: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: SelectKBest
       algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.feature_selection.SelectKBest.html
       algorithm_source_kind: docs

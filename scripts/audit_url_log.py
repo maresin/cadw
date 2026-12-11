@@ -173,7 +173,7 @@ def audit(
                 brs = m.get("benchmark_results") or []
                 if not brs and m.get("benchmark_result"):
                     # v2 schema: legacy card, not audited (no algorithm_source_url,
-                    # no attribution, no url_log coverage). Will be obогащён PINGIS
+                    # no attribution, no url_log coverage). Will be obогащён framework
                     # in v0.9.48+.
                     warnings.append(
                         f"[LEGACY] {card_id}: v2 schema "

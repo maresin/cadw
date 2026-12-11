@@ -71,7 +71,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → hamming_loss=null
   - algorithm: `ML-kNN` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit.ml/api/skmultilearn.adapt.mlknn.html
   - note: no_public_benchmark: ML-kNN per-dataset; no unified multilabel LB
 

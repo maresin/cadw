@@ -24,7 +24,7 @@
   - Updated import paths across active benchmark scripts in `scripts/`.
 
 ### Removed
-- Pruned 10 obsolete version-specific and prototype scripts from `scripts/benches/` (`bench_v0919_*`, `bench_v0934_*`, `pingis_*`, `ablation_*`).
+- Pruned 10 obsolete version-specific and prototype scripts from `scripts/benches/` (`bench_v0919_*`, `bench_v0934_*`, `framework_*`, `ablation_*`).
 
 ## [0.9.255] — 2026-11-24 (ElementwiseOp + architecture docs + plan)
 
@@ -878,7 +878,7 @@ backfilled this session; details in git log + ROADMAP).
 
 ---
 
-### v0.9.142 (2026-11-08) — depends_on 100% coverage + .pingis cleanup
+### v0.9.142 (2026-11-08) — depends_on 100% coverage + docs/audits cleanup
 
 **Counts:** 37 verified fns / 53 verified cards (unchanged).
 **Coverage:** 228/228 cards have `depends_on` (0 missing).
@@ -886,7 +886,7 @@ backfilled this session; details in git log + ROADMAP).
 Three sub-commits in this release:
 - v0.9.142 (`70135a7`): described_only depends_on forward-declare.
 - v0.9.142b (`a75655a`): coverage 100% (legacy + O_eda).
-- v0.9.142d (`6ebdfe4`): DEC-058 .pingis cleanup + promotion backlog.
+- v0.9.142d (`6ebdfe4`): DEC-058 docs/audits cleanup + promotion backlog.
 
 **Schema additions (DEC-055 amend):**
 - `ModelCard.depends_on_backlog: str | None` — ref to
@@ -922,7 +922,7 @@ Three sub-commits in this release:
   grid+random, L18 ks+chi2+psi.
 - "Where dependencies live" section: grep-discoverable pattern.
 
-**DEC-058 (new):** .pingis cleanup + impl/cadwboost promotion backlog.
+**DEC-058 (new):** docs/audits cleanup + impl/cadwboost promotion backlog.
 - 29 gitignored stale files + 5 dirs removed (22 -> 9 MB, saved
   13 MB). 11 stale audits, 15 scratch prototypes, 3 misc, 5 dirs.
 - Kept: 8 USED audits + inefficiency.md (referenced test),
@@ -1289,7 +1289,7 @@ Probe (audit-card-coverage) found 5 uncarded `cadw.ts` models, R10
 **Audit confirmed (v0.9.127):**
 - `cadw.ml` public `fit_*` (14): all carded
 - `cadw.ts` public fit-like (12): all carded
-- `.pingis/impl/` models (11): all carded (v0.9.124 sync)
+- `docs/impl/` models (11): all carded (v0.9.124 sync)
 - Dangling `cadw_function` (R9): 0
 
 **Open (v0.9.128):** 4 ts drafts -> verified requires per-model
@@ -1378,14 +1378,14 @@ referenced by T_optimization; canonical HPO leaderboard.
 **Canonical homes for cross-ref:**
 - R/S/T/U/V/W new — no other canonical home.
 - V1 Platt/Isotonic -> cadw.ml.calibration (existing); W: VI/MCMC have
-  no CADW impl (Pingis .pingis/impl/J/nmf.py similar spirit but not
+  no CADW impl (Framework docs/impl/J/nmf.py similar spirit but not
   canonical).
 
 **Deferred (v0.9.126):** expansion_factor migration (18 call sites) +
-formal cross_ref schema field + promotion of `.pingis/impl/` verified
+formal cross_ref schema field + promotion of `docs/impl/` verified
 models to `cadw/ml/`.
 
-### v0.9.124 (2026-11-06) — .pingis/impl/ sync into cards (purpose refs)
+### v0.9.124 (2026-11-06) — docs/impl/ sync into cards (purpose refs)
 
 **No fn/card-count changes** (32 fns / 48 verified / 10 draft / 13
 draft cards; +19 described_only in P/Q unchanged).
@@ -1393,10 +1393,10 @@ draft cards; +19 described_only in P/Q unchanged).
 - **10 described_only cards** get `purpose` reference to their working
   sandbox impl + REPORT.md §6 smoke evidence (no new fields; no
   benchmark_results entry, per "no momentary data" policy):
-  - I_survival: KaplanMeier, WeibullAFT -> .pingis/impl/I/*.py
-  - J_nlp: ComplementNB, NMF -> .pingis/impl/J/*.py
-  - M_bandits: EpsilonGreedy, UCB1, ThompsonSampling -> .pingis/impl/M/bandits.py
-  - O_eda: ReservoirSample, StratifiedSplit, OneHotEncoder -> .pingis/impl/O/*.py
+  - I_survival: KaplanMeier, WeibullAFT -> docs/impl/I/*.py
+  - J_nlp: ComplementNB, NMF -> docs/impl/J/*.py
+  - M_bandits: EpsilonGreedy, UCB1, ThompsonSampling -> docs/impl/M/bandits.py
+  - O_eda: ReservoirSample, StratifiedSplit, OneHotEncoder -> docs/impl/O/*.py
 - **4 deferred O_eda cards** get `purpose` reference to REPORT.md §4
   rationale (memory model already proved by N/KernelDensity or
   O/OneHotEncoder; no new algorithmic content):
@@ -1404,8 +1404,8 @@ draft cards; +19 described_only in P/Q unchanged).
 - **L_graph / K_vision** unchanged: headers already state "Out of scope:
   torch required" = REPORT.md §7 rationale (no duplicate needed).
 
-**Status unchanged:** all 14 remain `described_only`. Pingis impls are
-sandbox `.pingis/impl/` (not `cadw/ml/`), no `ram_formula`/`measurement`/
+**Status unchanged:** all 14 remain `described_only`. Framework impls are
+sandbox `docs/impl/` (not `cadw/ml/`), no `ram_formula`/`measurement`/
 `test_*_verification` — promotion to `verified_in_cadw` -> separate
 session (v0.9.126+).
 
@@ -1459,7 +1459,7 @@ no code, will land when implementable).
   adoption -> v0.9.123+ (per section, together with candidate selection).
 - **CADWBoost** reference-only card in A_classification (`tier: sota`,
   `described_only: true`, `not_implemented_in_cadw: true`).
-  `.pingis/drafts/cadwboost/`: 6/6 datasets better than `cadw.ml.gbdt`
+  `docs/drafts/cadwboost/`: 6/6 datasets better than `cadw.ml.gbdt`
   (-12%..-80% rmse), OOC ratio 1.08. Promote target v0.9.124+.
 - **`ML_TASKS_TAXONOMY.md`**: v0.9.122 section — table of 14 new types
   with section home + baseline/SOTA/ensemble candidates. Reference
@@ -2307,7 +2307,7 @@ Reviewed the 5 UNGUARDED-RAM entries from pass 2 (v0.9.87):
 | 5 | `dwt_mlead::_mahalanobis_distances` L179 | **not production** — docstring: test-only reference |
 
 Result: **1 open candidate** (coxph `_breslow`), **4 closed**.
-Full report: `.pingis/audits/pass3_2026-10-30.md`.
+Full report: `docs/audits/pass3_2026-10-30.md`.
 
 **Task 4 — ROADMAP bumped.**
 
@@ -3093,7 +3093,7 @@ PHASE 0 — Methodology + gates (eace4f9..c1e0729):
     num_batches (random access via IPC footer).
   - 4 gate tests (test_primitive_reuse, test_guard_before_alloc,
     test_no_dense_windows, test_yaml_state_fields); whitelist in
-    .pingis/plan_v0.9.87_refactor.md.
+    docs/audits/plan_v0.9.87_refactor.md.
 
 HIGH-1 windowed + BOCPD (9fc9f8f..f97c22f):
   - sub_pca O(n·d) -> O(chunk·d) via 4-pass streaming Welford cov.
@@ -3245,7 +3245,7 @@ REMOVED (git history retains all code):
   - tests/test_hybrid.py (14 tests)
   - scripts/bench_hybrid.py, bench_hybrid_tuning.py,
     bench_hybrid_nonlinear.py
-  - .pingis/benches/hybrid.json, hybrid_tuning.json,
+  - docs/benches/hybrid.json, hybrid_tuning.json,
     hybrid_nonlinear.json
   - docs/ml_tools/D_time_series.yaml D1 card HybridETSGBDT
     (2 benchmark entries)
@@ -3325,7 +3325,7 @@ BENCH VALIDITY FINDING:
   negative on linear AR(1) is not evidence against the architecture.
 
 NEW BENCH (scripts/bench_hybrid_nonlinear.py,
-.pingis/benches/hybrid_nonlinear.json):
+docs/benches/hybrid_nonlinear.json):
   3 nonlinear DGPs, n=500 s=12 h=12, 5 seeds, 5 variants.
   DGP1 threshold_ar: e[t] = +0.7*e[t-1] + eps (if e[t-1]>0) else
                      -0.7*e[t-1] + eps (sign-dependent AR).
@@ -3442,7 +3442,7 @@ GBDTForecaster card):
     cadw_function: HybridETSGBDTForecaster
     benchmark_results: cadw_measured (n_datasets=2, metric=mase,
               value=0.1475, std=0.0091, from
-              .pingis/benches/hybrid.json; note carries 4-cause
+              docs/benches/hybrid.json; note carries 4-cause
               diagnosis)
     evaluation_scope: synthetic
     dgp_source: synthetic_nonlinear_residual
@@ -3524,7 +3524,7 @@ HybridETSGBDTForecaster (cadw/ts/hybrid.py, ~200 LOC, 12 tests):
     capability_flags, prediction_interval_shifted_by_gbdt,
     determinism, gbdt_mode_direct_works.
 
-Bench (scripts/bench_hybrid.py, .pingis/benches/hybrid.json):
+Bench (scripts/bench_hybrid.py, docs/benches/hybrid.json):
   Two DGPs, n=500, s=12, h=12, seeds=3:
     ets_friendly:       trend + season + iid noise (ETS expected to win)
     nonlinear_residual: trend + season + AR(1) phi=-0.6 (fast
@@ -4097,7 +4097,7 @@ ETS card activation (v0.9.76a): ETS was implemented in v0.9.38
 card was stale described_only=true since then. Fixed:
 - implementation_status: verified_in_cadw=true, verified_by_agent=true
 - +cadw_module/cadw_function
-- +cadw_measured entry from .pingis/benches/ets.json
+- +cadw_measured entry from docs/benches/ets.json
   (fit_predict_s=0.18/1.74/17.15 @ n=500/5k/50k; sigma 0.61/0.54/0.52)
 - +v0.3 fields (model_class, learning_mode, source_library,
   evaluation_scope=both, dgp_source, leakage, pareto_axes)
@@ -4247,7 +4247,7 @@ Multi-channel shape support (v0.9.73):
   multi-shape now covered by 2 of 3 ensemble members (Sub-PCA + EIF)
   plus S2G for uni motif.
 
-Backlog (.pingis/drafts/BACKLOG_ML.md, gitignored):
+Backlog (docs/drafts/BACKLOG_ML.md, gitignored):
 - 11 deferred items with executable triggers + review protocol.
 - Conv-AE/MSCRED (multi shape): trigger = EIF recall<0.5 OR sub-0.8 on
   new DGP OR real industrial multi-shape data needed.
@@ -4283,7 +4283,7 @@ matrix work v0.9.65-v0.9.67 (details below).
 13 new tier1_core anomaly detectors implemented in pure numpy
 (AST-guard `test_no_bench_deps_in_core.py` enforces no sklearn/scipy/
 torch/aeon/pyod/merlion/kats in cadw/). Each has >=12 tests, bench
-artifact in `.pingis/benches/`, and a v0.3 matrix card in
+artifact in `docs/benches/`, and a v0.3 matrix card in
 `D_time_series.yaml`.
 
 Model implementations:
@@ -4457,7 +4457,7 @@ Production bug fix (correctness, chunk-size dependent). No new deps.
 Schema at index N was different: <col>: string / __vco_sum: int64 vs
 __vco_sum: double` whenever the frame was read with `chunk_size < n` and the
 categorical column triggered skew isolation. Single-chunk frames were unaffected.
-Reproducer: `.pingis/audits/v0.9.48_bugs.md` BUG-1.
+Reproducer: `docs/audits/v0.9.48_bugs.md` BUG-1.
 
 **Root cause (confirmed):** in `cadw/ops/groupby.py::_groupby_with_skew`, the
 light partitions are aggregated by `pa.Table.group_by(...).aggregate`, which
@@ -4488,14 +4488,14 @@ deliberately not used — it would mask unrelated schema mismatches.
 **Gates:** full fast suite 3077 passed, 2 skipped, 25 deselected.
 
 
-### v0.9.47 (2026-10-24) — METHODOLOGY + schema v3 + PINGIS TASK
+### v0.9.47 (2026-10-24) — METHODOLOGY + schema v3 + framework TASK
 
 Docs + tooling only. No production ML code.
 
 **v0.9.47a — METHODOLOGY.md + collect_project whitelist**
 - METHODOLOGY.md in repo root (~170 lines): Discovery / Triage /
   multi-benchmark selection / two-source verification / Registration /
-  Debugging divergence ladder / PINGIS vs human roles. In root so that
+  Debugging divergence ladder / framework vs human roles. In root so that
   `collect_project --mode=tiny` snapshots it fully (docs/** is STUB).
 - `scripts/collect_project.py`: METHODOLOGY.md added to ROOT_FILES_FULL.
 
@@ -4511,7 +4511,7 @@ Docs + tooling only. No production ML code.
   singular `benchmark_result` parseable.
 - `scripts/audit_url_log.py` (new): gate for v0.9.48. For literature
   entries, BOTH benchmark_url and algorithm_source_url need url_log
-  entries with status=200. cadw_reproduced requires `.pingis` JSON with
+  entries with status=200. cadw_reproduced requires `docs/audits` JSON with
   verdict=consistent. cadw_measured requires both URLs exist.
   LEGACY v2 cards emit warning, not error.
 - `scripts/render_matrix.py`: renders benchmark_results list; docs/tasks/*
@@ -4526,7 +4526,7 @@ Docs + tooling only. No production ML code.
 - `TASK_v0.9.48_ml_tools_discovery.md`: single task for 7 remaining
   sections (I/N/J/M/O/L/K) with resume protocol, url_log gate, per-
   algorithm rows, anti-hallucination discipline.
-- Old TASK_v0.9.47 archived to `.pingis/tasks/archive/`.
+- Old TASK_v0.9.47 archived to `docs/tasks/archive/`.
 
 **Version:** 0.9.46 → 0.9.47. Fast suite: 2978 passed, 2 skipped. WL 34 OK.
 
@@ -4572,7 +4572,7 @@ reproduction.
   gen_survival_like).
 - **tests/test_reproduction_smoke.py** — 5 tests (4 reproducers,
   1 artifact); skip on missing reference; fail on divergent/cadw_error.
-- **Artifacts** `.pingis/benches/reproduction/<model>.json`.
+- **Artifacts** `docs/benches/reproduction/<model>.json`.
 - **README.md** M2 section; roadmap M2 in_progress; CONTEXT.md M2 row.
 
 Measured (synthetic, seed=0):
@@ -4744,8 +4744,8 @@ causal tree ensemble.
   `corr(u, x2) > 0.25` pass by luck for T-learner on seed=0) to a
   monotone multiplicative effect (`t * (0.6 + 0.3*x2)`).
 
-Artifacts: `.pingis/algorithm_notes/d3_3_uplift.md`,
-`.pingis/benches/uplift.json`. `docs/ALGORITHM_BACKLOG.md D.3.3` row
+Artifacts: `docs/algorithm_notes/d3_3_uplift.md`,
+`docs/benches/uplift.json`. `docs/ALGORITHM_BACKLOG.md D.3.3` row
 restored to `Qini >= T-learner on strong-signal synthetic`.
 
 ## [Unreleased]
@@ -4837,7 +4837,7 @@ Bindings `fit_calibration`/`fit_ordinal_logit`/`fit_chains`/
 
 Docs: `docs/roadmap.json` D.4.6/D.5.1/D.5.2/D.5.3 -> done,
 `docs/ML_TASKS_TAXONOMY.md` A4/A5 and B2/B3 -> available. Notes and benches
-under `.pingis/algorithm_notes/`, `.pingis/benches/`. Fast suite 2711 -> 2751
+under `docs/algorithm_notes/`, `docs/benches/`. Fast suite 2711 -> 2751
 passed; slow 25 passed.
 
 ### v0.9.38 (2026-10-24) — Phase D algorithms, group 4/7
@@ -4869,8 +4869,8 @@ Nothing under `cadw/` imports it.
 
 Docs: `docs/roadmap.json` D.4.2/D.4.3/D.4.4/D.4.5 -> done,
 `docs/ML_TASKS_TAXONOMY.md` ETS/Theta/VAR/PELT -> available. Notes and benches
-under `.pingis/algorithm_notes/`, `.pingis/benches/`. Fast suite 2669 -> 2711
-passed; slow 25 passed. `.pingis/session.log` untracked and added to
+under `docs/algorithm_notes/`, `docs/benches/`. Fast suite 2669 -> 2711
+passed; slow 25 passed. `docs/audits/session.log` untracked and added to
 `.gitignore` (it was accidentally committed in 2c30326).
 
 ### v0.9.37 (2026-10-24) — Phase D algorithms, group 3/7
@@ -4909,8 +4909,8 @@ either; they exist solely as reference implementations in the tests.
 
 Docs: `docs/roadmap.json` D.2.2/D.2.3/D.3.1 -> done,
 `docs/ML_TASKS_TAXONOMY.md` F1/F2 recsys and I1 survival ->
-available. Notes and benches under `.pingis/algorithm_notes/`,
-`.pingis/benches/`. Fast suite 2608 -> 2638 passed; slow 25 passed.
+available. Notes and benches under `docs/algorithm_notes/`,
+`docs/benches/`. Fast suite 2608 -> 2638 passed; slow 25 passed.
 ### v0.9.35 (2026-10-23) — Phase D algorithms, group 1/7
 
 First of seven algorithm patches (25 items total, no deferral).
@@ -4939,8 +4939,8 @@ First of seven algorithm patches (25 items total, no deferral).
 
 Docs: `docs/roadmap.json` D.1.4/D.1.2/D.2.1 -> done;
 `docs/ML_TASKS_TAXONOMY.md` O9, Matrix Profile, G1 -> available.
-Notes and benches under `.pingis/algorithm_notes/`,
-`.pingis/benches/`. Fast suite 2576 -> 2608 passed; slow 25 passed.
+Notes and benches under `docs/algorithm_notes/`,
+`docs/benches/`. Fast suite 2576 -> 2608 passed; slow 25 passed.
 
 ### v0.9.34-fix1 (2026-10-23) — baseline test whitelist fix
 
@@ -5024,9 +5024,9 @@ repro + bench), 1 rejected with measurement.
   necessary consequence — the code block under it is unchanged.
   Test: `tests/test_v0934_b6_readme.py`.
 
-Artifacts: `.pingis/audits/v0934_bugfix_report.md`,
-`.pingis/benches/v0934_{b1_refill,b2_encode,b3_rocauc,b7_hash}.json`,
-`.pingis/experiments/v0934_notes.md`. Bench scripts under
+Artifacts: `docs/audits/v0934_bugfix_report.md`,
+`docs/benches/v0934_{b1_refill,b2_encode,b3_rocauc,b7_hash}.json`,
+`docs/experiments/v0934_notes.md`. Bench scripts under
 `scripts/bench_v0934_*.py`. Fast suite 2576 passed / 2 skipped.
 
 ### v0.9.32 (2026-10-23)
@@ -5040,7 +5040,7 @@ Artifacts: `.pingis/audits/v0934_bugfix_report.md`,
   slices) were up to 3x the yielded batch, previously unguarded
   (extra_factor=1.0). Honest tests in
   `tests/test_v0932_gbdt_memory_factor.py` — reject-at-peak,
-  accept-at-peak, factor values. See `_FOR_PINGIS/AUDIT_v0931.md`.
+  accept-at-peak, factor values. See `docs/audits/AUDIT_v0931.md`.
 - **AUDIT_v0931** — new full-tree AST scan of 160
   `to_pylist/as_py/to_numpy` sites; only F9 was real. F1/F2
   verified non-bugs. Summary table finalised.
@@ -5060,7 +5060,7 @@ Artifacts: `.pingis/audits/v0934_bugfix_report.md`,
 - Honest tests: `tests/test_v0932_cost_sensitive_gbdt.py` —
   weighted model predicts strictly more positives on imbalanced
   data; threshold monotonic; validation. Sources in
-  `_FOR_PINGIS/algorithm_notes.md`.
+  `docs/audits/algorithm_notes.md`.
 - D.3.1 CoxPH **deferred** (needs ~400-500 LOC + Sort risk-set
   primitive); rationale + sources documented.
 
@@ -5080,9 +5080,9 @@ Artifacts: `.pingis/audits/v0934_bugfix_report.md`,
 - Full fast suite: **2557 passed, 2 skipped, 0 failed** (~67s @ -n4).
 - New tests: 5 (gbdt memory factor) + 4 (cost-sensitive gbdt).
 
-## v0.9.31: PINGIS audit + Phase D.1.1 IForest
+## v0.9.31: framework audit + Phase D.1.1 IForest
 
-**Audit pass (branch `pingis/dev-audit`).** Full AUDIT_REPORT_v0930.md
+**Audit pass (branch `framework/dev-audit`).** Full AUDIT_REPORT_v0930.md
 with per-finding class/repro/contract/fix/priority/status. P0 fixed;
 P2 backlogged with rationale. All fast/slow suites green.
 
@@ -5270,7 +5270,7 @@ class CadwDataFrame(
 
 **Milestone: Phase A (Stabilization) closed.** 10/11 items resolved;
 A.6 (`18 to_pylist sites extra_factor`) deferred to Phase G — audit
-report `_FOR_PINGIS/cadw_audit_report.md` absent from repo state;
+report `docs/audits/cadw_audit_report.md` absent from repo state;
 specific 18 sites cannot be identified (§13.4/283). Honest close
 over premature.
 
@@ -5564,7 +5564,7 @@ and routes through the existing primitives + MemoryGuard.
   (grouped.to_pylist bounded by heavy_keys ≤ 20, not batch).
 - **v0.9.23** — kmeans++ reservoir (quality: +36.9% inertia on
   skewed data); `RobustScaler` O(d) sort batching.
-- **v0.9.24+** — A1 `dataframe.py` split; Pingis round 4;
+- **v0.9.24+** — A1 `dataframe.py` split; Framework round 4;
   v1.0 readiness.
 
 **Test count:** 1916 fast + 24 slow (was 1876+24 at v0.9.14;
@@ -5618,18 +5618,18 @@ Two initial test bugs fixed (impl behavior ≠ guess):
 modules covered. Focused: 55 cadwboost.
 
 v0.9.225+ (deferred): TS streaming (P3/P4 primitives);
-anomaly SpillArray batch; BinSeg decision. .pingis/impl
+anomaly SpillArray batch; BinSeg decision. docs/impl
 cleanup deferred (DEC-058 low priority).
 
 ## [0.9.223] — 2026-11-12 (CadwBoost promoted + card flip)
 
-CadwBoost promoted from .pingis/drafts/ sandbox to cadw/ml/;
-card flipped to verified+achieved; .pingis refs removed from
+CadwBoost promoted from docs/drafts/ sandbox to cadw/ml/;
+card flipped to verified+achieved; docs/audits refs removed from
 cadw/ docstrings. First new achieved since v0.9.219 (BOCPD).
 
 ### v0.9.223-a — promote to cadw/ml/cadwboost/ (18 modules)
 
-Move from .pingis/drafts/cadwboost/ to cadw/ml/cadwboost/.
+Move from docs/drafts/cadwboost/ to cadw/ml/cadwboost/.
 2858 LOC, 18 modules, verified v0.9.221-222 (TRUE OOC ratio
 0.41x; 5/5 bench better with leaf_wise; 34 tests).
 
@@ -5649,7 +5649,7 @@ Move from .pingis/drafts/cadwboost/ to cadw/ml/cadwboost/.
 A_classification.yaml CADWBoost card:
 - implementation_status: described_only -> verified_in_cadw
 - ooc_status: (none) -> achieved
-- cadw_module: .pingis/drafts/cadwboost -> cadw.ml.cadwboost
+- cadw_module: docs/drafts/cadwboost -> cadw.ml.cadwboost
 - cadw_function: (none) -> CADWBoost
 - input_api: dual; fit_batched: true; predict_batched: false
 - bounded_state: true; state_class: O(model); ns: constant
@@ -5660,11 +5660,11 @@ A_classification.yaml CADWBoost card:
   cadwboost_design.md
 
 Docstrings cleanup (35 files, 37 refs):
-- .pingis/impl/X -> 'internal audit prototype'
-- .pingis/algorithm_notes/X -> 'See DECISION_LOG for reference.'
-- .pingis/benches/X -> 'internal bench'
-- .pingis/drafts/cadwboost -> 'cadw.ml.cadwboost (promoted v0.9.223)'
-- .pingis/plan_v0.9.87_refactor.md -> 'retired v0.9.223'
+- docs/impl/X -> 'internal audit prototype'
+- docs/algorithm_notes/X -> 'See DECISION_LOG for reference.'
+- docs/benches/X -> 'internal bench'
+- docs/drafts/cadwboost -> 'cadw.ml.cadwboost (promoted v0.9.223)'
+- docs/audits/plan_v0.9.87_refactor.md -> 'retired v0.9.223'
 
 R2 fix during flip: 'd' in ram_formula requires 'd: 1' in
 bounded_state_dims (schema); added.
@@ -5679,7 +5679,7 @@ bounded_state_dims (schema); added.
 Focused: 148 passed (34 cadwboost + schema + G23).
 
 Deferred v0.9.223-c: tests batch 2 (~21: EFB, sampling, missing,
-serialize, shap, df, ooc extended); test fallback for .pingis/
+serialize, shap, df, ooc extended); test fallback for docs/audits/
 plan_v0.9.87_refactor.md; mass YAML bench_url cleanup (~140).
 
 ## [0.9.222] — 2026-11-12 (CadwBoost bench + tests batch 1)
@@ -5744,7 +5744,7 @@ cadwboost/ -> cadw/ml/cadwboost/ + adapt API).
 ## [0.9.221] — 2026-11-12 (CadwBoost pilot TRUE OOC + GBDT debt)
 
 Session scope: v0.9.221 GBDT round-by-round SpillArray (target
-+5 achieved). Outcome: pilot revealed CadwBoost (.pingis/drafts/)
++5 achieved). Outcome: pilot revealed CadwBoost (docs/drafts/)
 already TRUE OOC; GBDT family 6 cards -> debt (replacement path
 instead of patch). 0 new achieved.
 
@@ -5757,7 +5757,7 @@ P41-P47 probe:
 - Multiclass additionally: cur_leaf_c = np.zeros(n_total)
   (gbdt.py:127) unmemmapped; cur_leaf_c = reduce(...) at L173
   also materializes n per class.
-- CadwBoost (.pingis/drafts/) TRUE OOC: ratio 0.41x at
+- CadwBoost (docs/drafts/) TRUE OOC: ratio 0.41x at
   n=50k-200k (measure_peak_traced). See audit doc.
 
 6 GBDT cards achievable -> debt:
@@ -5779,7 +5779,7 @@ docs/audits/v0.9.221_cadwboost_pilot.md (110 lines):
   cur_leaf/nan_mask (memmap, RSS leak); CadwBoost stores per-level
   histograms (never per-row scores in RAM).
 - Promote plan v0.9.222-224:
-  * v0.9.222: tests (from empty .pingis/drafts/cadwboost/tests/)
+  * v0.9.222: tests (from empty docs/drafts/cadwboost/tests/)
     + bench_vs_gbdt.py run (7 datasets) + audit.
   * v0.9.223: git mv into cadw/ml/cadwboost/, adapt to CADW
     API (AutoResult/state_nbytes/CW-1..5).
@@ -7785,7 +7785,7 @@ Docs + YAML only (no code refactor; infrastructure v0.9.176+).
 ### v0.9.7–v0.9.14: audit round 2 (16 patches, 3 silent data-loss bugs)
 
 **Milestone**: closes all 21 original findings from
-`_FOR_PINGIS/cadw_audit_report.md` (R1–R6, B1–B4, N1–N7)
+`docs/audits/cadw_audit_report.md` (R1–R6, B1–B4, N1–N7)
 + 13 findings discovered during implementation. Three
 silent data-loss bugs found and fixed — one 3 months in
 prod, undetected by tests:
@@ -9363,7 +9363,7 @@ Arrow-native, bounded per-batch, zero pandas.
 
 ## [0.8.9] — 2026-10-20
 
-По результатам Pingis library-memory audit (TASK2, run 2026-10-20):
+По результатам Framework library-memory audit (TASK2, run 2026-10-20):
 6 accept, 0 reject, 2 needs-research, 5 confirmed live violations.
 
 ### Исправлено (safety — Arrow memory discipline)
@@ -9418,7 +9418,7 @@ Arrow-native, bounded per-batch, zero pandas.
   Каждый должен иметь preceding guard (check_state/check_batch/stat)
   в том же function scope. Whitelist для helpers (`_safe_materialize_partition`,
   `_local_dedup`, `_groupby_with_skew`, `hash_shuffle`).
-- **`tests/test_pingis_safety.py`** — 14 behavior tests:
+- **`tests/test_framework_safety.py`** — 14 behavior tests:
   `_estimate_row_bytes` (4), uint64 hash (3), groupby skew+budget (1),
   groupby sample byte-cap (1), dedup pandas chain raise (1),
   AST guards (2), round-trip sanity (3).
@@ -9449,7 +9449,7 @@ Arrow-native, bounded per-batch, zero pandas.
 ### Тесты
 
 - fast: **~1124 passed, 1 skipped**. slow: **8 passed**.
-- +14 в `tests/test_pingis_safety.py`, +2 AST в
+- +14 в `tests/test_framework_safety.py`, +2 AST в
   `tests/test_arrow_call_memory_guard.py` (guard + sanity on generator
   vs list-comp).
 
@@ -9950,7 +9950,7 @@ Arrow-native, bounded per-batch, zero pandas.
 
 ## [0.5.2a] — 2026-10-19
 
-По результатам Pingis audit: P5 (S2) — sort merge Python-list buffer.
+По результатам Internal audit: P5 (S2) — sort merge Python-list buffer.
 
 ### Исправлено
 - **P5: `_merge_keys`** — заменить Python-list buffer (`buffer[c].append(
@@ -9964,7 +9964,7 @@ Arrow-native, bounded per-batch, zero pandas.
 
 ### Добавлено
 - `scripts/bench_p5_sort.py` — RSS-сэмплер benchmark для sort
-  (сравнение с Pingis baseline +31.9 MB).
+  (сравнение с Framework baseline +31.9 MB).
 - `tests/test_sort.py::test_merge_keys_uses_arrow_builder_not_python_list`
   — AST guard (нет `buffer[...].append`).
 - `tests/test_sort.py::test_merge_keys_uses_arrow_builder` — presence check.
@@ -9979,7 +9979,7 @@ Arrow-native, bounded per-batch, zero pandas.
 
 ## [0.5.1] — 2026-10-19
 
-По результатам мультиагентного анализа Pingis (`_FOR_PINGIS/REPORT.md`):
+По результатам мультиагентного анализа Framework (`docs/audits/REPORT.md`):
 P2 (S1) + P8 (S2).
 
 ### Исправлено
@@ -10012,8 +10012,8 @@ P2 (S1) + P8 (S2).
 - `tests/test_join_streaming.py` — 10 тестов (generator, disk write,
   incremental batches, backward compat, merge uses streaming, cleanup,
   empty input).
-- `.pingis/TASK.md` — periodic analysis task template.
-- `.gitignore`: exception для `.pingis/TASK.md`.
+- `docs/audits/TASK.md` — periodic analysis task template.
+- `.gitignore`: exception для `docs/audits/TASK.md`.
 
 ### Изменено
 - `test_join_oom_guard.py::test_oversize_partition_raises_with_max_depth_zero`

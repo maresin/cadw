@@ -3,7 +3,7 @@
 
 SMART MODE (default, ~500 KB vs 2 MB full):
   Full content: cadw/**/*.py, tests/**/*.py, README.md, pyproject.toml,
-    scripts/collect_project.py, .pingis/*.md, latest 3 patch_*.py,
+    scripts/collect_project.py, docs/audits/*.md, latest 3 patch_*.py,
     last-5 CHANGELOG entries, DECISIONS.md (§13.4 truncated to last 10
     episodes), and ALL 11 AI-first methodology files (T1-T4).
 
@@ -41,9 +41,9 @@ EXCLUDE_DIRS = {
     ".pytest_cache", ".mypy_cache", ".ruff_cache", ".basedpyright",
     "node_modules", "dist", "build", "htmlcov",
     "cadw_cache", "cadw_shuffle", ".ipynb_checkpoints", ".OTHER",
-    # v0.9.126-fix2: .pingis/ is temporary (agent scratch; planned removal).
+    # v0.9.126-fix2: docs/audits/ is temporary (agent scratch; planned removal).
     # Not in snapshot for new sessions.
-    ".pingis",
+    "docs/audits",
 }
 EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".so", ".dylib", ".pyd",
                     ".arrow", ".parquet", ".tar", ".gz"}

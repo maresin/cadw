@@ -48,5 +48,5 @@ if __name__=="__main__":
     for n in (20_000, 100_000):
         for meth in ("platt","isotonic"):
             res.append(run(n,meth))
-    p=Path(".pingis/benches/calibration.json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p=Path("docs/benches/calibration.json"); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps({"algo":"D.4.6","runs":res},indent=2)); print("wrote",p)

@@ -75,6 +75,6 @@ if __name__ == "__main__":
     res = {}
     for n in (5_000, 50_000):
         res[str(n)] = run(n); print(res[str(n)]); gc.collect()
-    Path(".pingis/benches").mkdir(parents=True, exist_ok=True)
-    Path(".pingis/benches/coxph.json").write_text(json.dumps(res, indent=2))
+    Path("docs/benches").mkdir(parents=True, exist_ok=True)
+    Path("docs/benches/coxph.json").write_text(json.dumps(res, indent=2))
     print("written")

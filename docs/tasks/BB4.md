@@ -71,7 +71,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → adjusted_rand_score=null
   - algorithm: `ShapeGMM` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/2205.00905
   - note: no_public_benchmark: ShapeGMM per-dataset
 

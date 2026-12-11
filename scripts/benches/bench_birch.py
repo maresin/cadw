@@ -43,5 +43,5 @@ def run(n):
 
 if __name__=="__main__":
     res=[run(n) for n in (5_000,20_000,50_000)]
-    p=Path(".pingis/benches/birch.json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p=Path("docs/benches/birch.json"); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps({"algo":"D.5.4","runs":res},indent=2)); print("wrote",p)

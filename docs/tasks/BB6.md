@@ -9,7 +9,7 @@
 - Flag ambiguous points (disagreement)
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: adjusted_rand_score, agreement_fraction
 
 ## Models
@@ -68,7 +68,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → adjusted_rand_score=null
   - algorithm: `EvidenceAccumulation` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://ieeexplore.ieee.org/document/1427769
   - note: no_public_benchmark: evidence-accumulation per-dataset
 
@@ -88,7 +88,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → adjusted_rand_score=null
   - algorithm: `CSPA` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://www.sciencedirect.com/science/article/abs/pii/S0031320301001751
   - note: no_public_benchmark: CSPA per-dataset
 

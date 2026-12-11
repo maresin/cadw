@@ -188,7 +188,7 @@ only (no fit); NN-based cards = external library export only.
 - `DBSCAN` (B2): L1, L2, `_region_query` (inline)
 - `HDBSCAN` (B2): L1, L2, L5, P2 `_mutual_reachability`
 - `AgglomerativeClustering` (B3): P2 `_linkage_matrix`
-- `BIRCH` (B3): `.pingis/impl/` (already implemented, promotion v0.9.131 pending)
+- `BIRCH` (B3): `docs/impl/` (already implemented, promotion v0.9.131 pending)
 - `KShape`, `EuclideanKMeansZ`, `ShapeGMM` (B4): `kshape.py` (have) + `znormalize_rows` (have)
 - `SpectralCoclustering`, `SpectralBiclustering` (B5): L3, L6, L19
 - `PlaidModel`, `Bimax` (B5): P3 individual
@@ -228,7 +228,7 @@ only (no fit); NN-based cards = external library export only.
 - `T_learner_uplift` (H2): `meta_learners.py` (have)
 
 ### I_survival (5 non-impl)
-- `KaplanMeier`, `WeibullAFT`: `.pingis/impl/` (promotion v0.9.131)
+- `KaplanMeier`, `WeibullAFT`: `docs/impl/` (promotion v0.9.131)
 - `RandomSurvivalForest`, `DeepSurv`, `DeepHit`: L10 (last two inference-only)
 
 ### J_nlp (5 non-impl)
@@ -243,7 +243,7 @@ only (no fit); NN-based cards = external library export only.
 - `NeuralUCB` (M1): **skip** (NN, requires torch)
 
 ### N_density (2 non-impl)
-- `KernelDensity`: `.pingis/impl/` (promotion v0.9.131)
+- `KernelDensity`: `docs/impl/` (promotion v0.9.131)
 - `HDBSCAN`: L1, L2, L5
 
 ### O_eda (21 non-impl)

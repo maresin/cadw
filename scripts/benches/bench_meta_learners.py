@@ -66,7 +66,7 @@ if __name__ == "__main__":
     for n in (20_000, 100_000):
         for kind in ("t", "s"):
             results.append(run(n, kind))
-    outp = Path(".pingis/benches/meta_learners.json")
+    outp = Path("docs/benches/meta_learners.json")
     outp.parent.mkdir(parents=True, exist_ok=True)
     outp.write_text(json.dumps({"algo": "D.3.2", "runs": results}, indent=2))
     print("wrote", outp)

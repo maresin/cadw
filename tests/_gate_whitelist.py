@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-_PLAN = Path(__file__).parent.parent / ".pingis" / "plan_v0.9.87_refactor.md"
+_PLAN = Path(__file__).parent.parent / "docs/audits" / "plan_v0.9.87_refactor.md"
 _RE = re.compile(r"<!-- gate-whitelist\n(.*?)-->", re.DOTALL)
 
 _EMPTY = {"G1": set(), "G2": set(), "G3": set(), "G4": set()}

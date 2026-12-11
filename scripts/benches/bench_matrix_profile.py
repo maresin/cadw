@@ -49,6 +49,6 @@ if __name__ == "__main__":
     out = {}
     for n in (100_000, 1_000_000):
         out[str(n)] = run(n); print(out[str(n)]); gc.collect()
-    Path(".pingis/benches").mkdir(parents=True, exist_ok=True)
-    Path(".pingis/benches/matrix_profile.json").write_text(json.dumps(out, indent=2))
+    Path("docs/benches").mkdir(parents=True, exist_ok=True)
+    Path("docs/benches/matrix_profile.json").write_text(json.dumps(out, indent=2))
     print("written")

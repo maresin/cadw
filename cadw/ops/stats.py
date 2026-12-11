@@ -9,7 +9,7 @@ History:
   extraction, AP10 exception per DEC-056: 5+ prospective consumers —
   binseg, pelt, bocpd, matrix_profile, stray).
 - v0.9.143: added ArmStatsOp + arm_stats. Moved from
-  .pingis/impl/M/bandits.py (promoted per DEC-058). Consumers:
+  docs/impl/M/bandits.py (promoted per DEC-058). Consumers:
   cadw.ml.bandits.fit_epsilon_greedy / fit_ucb1 / fit_thompson_sampling
   (3 -> P1 per PRIMITIVES_BACKLOG L15).
 - v0.9.148: added normalize_weights (L17, P1). Consumers: ML-kNN,

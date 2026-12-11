@@ -89,7 +89,7 @@ Run:
 python scripts/reproduce_benchmark.py --all --write
 ```
 
-Artifacts land in `.pingis/benches/reproduction/<model>.json`.
+Artifacts land in `docs/benches/reproduction/<model>.json`.
 
 **What this is NOT**: not a leaderboard reproduction. Synthetic DGPs
 mimic task structure (e.g. "5% shifted anomalies"), not the actual
@@ -126,5 +126,5 @@ parameters. Run this ladder in order; each step isolates a layer:
 6. **Metric comparison** (NDCG/RMSE) — final gate.
 
 The v0.9.46 ALS divergence was found at step 1, after 6 iterations
-spent on steps 4/5 first. Record in `.pingis/algorithm_notes/`.
+spent on steps 4/5 first. Record in `docs/algorithm_notes/`.
 

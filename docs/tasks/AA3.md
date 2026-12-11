@@ -101,7 +101,7 @@
 - **[cadw_reproduced]** cadw_internal → rmse=1.0970246900316962 (n=1)
   - algorithm: `cadw.ml.gbdt.fit_gbdt_regressor` (code)
   - reproduces: `sklearn.ensemble.GradientBoostingRegressor`
-  - number: .pingis/benches/reproduction/gbdt_regressor.json
+  - number: docs/benches/reproduction/gbdt_regressor.json
   - code/paper: cadw/ml/gbdt.py
   - note: M2 parity on synthetic_amlb_regression_like DGP; ref(sklearn.GradientBoostingRegressor)=1.0498, verdict=consistent
 
@@ -121,7 +121,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → rmse=null
   - algorithm: `GaussianProcessRegressor` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/generated/sklearn.gaussian_process.GaussianProcessRegressor.html
   - note: no_public_benchmark: GP per-dataset; not on AMLB tabular regression LB
 

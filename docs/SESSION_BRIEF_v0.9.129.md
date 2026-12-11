@@ -106,7 +106,7 @@ Convert 6 existing markdown comments.
 ## §4. Anti-patterns (from v0.9.119-128, real mistakes)
 
 ### A1. `git add -A` picks up agent artifacts
-- **Happened:** v0.9.126 pulled 108 files `.pingis/audits/` (~9.5k lines).
+- **Happened:** v0.9.126 pulled 108 files `docs/audits/` (~9.5k lines).
 - **Fix:** explicit `git add <list>`. Never `-A` unless `.gitignore` verified.
 - **Detection:** `git status --short | grep -v "expected-paths"`.
 
@@ -204,7 +204,7 @@ Reference: `tests/test_chains_verification.py` (v0.9.118 canonical).
 - [ ] Read STABILITY_PROTOCOL §4.1.1 + EXPERIMENT_PROCEDURE §3.7.
 - [ ] `git log --oneline -8` — last 8 commits.
 - [ ] `git describe --tags` — `v0.9.128` expected.
-- [ ] `git status --short` — clean (no `.pingis/audits/` untracked — should
+- [ ] `git status --short` — clean (no `docs/audits/` untracked — should
   be ignored).
 - [ ] `pytest -q tests/test_ml_tools_schema.py` — 108 passed expected.
 - [ ] **First action: probe (read-only)**, никогда patch.
@@ -232,7 +232,7 @@ Reference: `tests/test_chains_verification.py` (v0.9.118 canonical).
 
 **Not required (v0.9.130+):**
 - `expansion_factor` migration (18 call sites, high risk)
-- `.pingis/impl/` promotion (11 models, 2-3 sessions)
+- `docs/impl/` promotion (11 models, 2-3 sessions)
 - Pending fns (A_classification ×8 + O_eda ×16)
 
 ---
@@ -242,7 +242,7 @@ Reference: `tests/test_chains_verification.py` (v0.9.118 canonical).
 **Verified as draft-target (numpy implementable, later):**
 - 42 described_only candidates (all v0.9.128)
 - 4 ts drafts (v0.9.129 scope)
-- 11 `.pingis/impl/` models (v0.9.131 promotion)
+- 11 `docs/impl/` models (v0.9.131 promotion)
 - 24 pending fns (A_classification ×8, O_eda ×16)
 
 **Deferred with rationale:**

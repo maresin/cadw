@@ -234,7 +234,7 @@ Every issue found during experiment is either:
 - **Fixed** in the same session (≤30 min fix, tested)
 - **DEC with explicit target version** (`v0.9.10X`)
 
-**Forbidden:** adding to `.pingis/drafts/BACKLOG_ML.md` without target
+**Forbidden:** adding to `docs/drafts/BACKLOG_ML.md` without target
 version. Silent "we'll get to it" is a corruption of the framework
 (AP21: no verified with open backlog; the corollary: no experiment
 closes with open silent backlog).
@@ -331,7 +331,7 @@ with the same `draft_reason`.
 - Result: 9 cards → `status: draft`, formulas final, guard factors justified
 - v0.9.106 fixes framework, v0.9.107 flips to `verified`
 
-Full evidence: `.pingis/audits/` + DEC-018..025.
+Full evidence: `docs/audits/` + DEC-018..025.
 
 ---
 

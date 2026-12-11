@@ -6,7 +6,7 @@ disparate impact.
 
 Reference: Hardt, Price, Srebro, *Equality of Opportunity in
 Supervised Learning*, NeurIPS 2016 (arXiv:1610.02413); fairlearn
-`MetricFrame` formulas (BSD). See docs + .pingis/algorithm_notes/
+`MetricFrame` formulas (BSD). See docs + docs/algorithm_notes/
 d1_4_fairness.md.
 
 Design: one Reduce-style pass. Per batch we build 0/1 masks and

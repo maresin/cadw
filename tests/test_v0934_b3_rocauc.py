@@ -89,7 +89,7 @@ def test_bench_loop_vs_arrow_groupby(tmp_path):
     grouped = t.group_by("p").aggregate([("y", "sum"), ("y", "count")])
     t_arrow = time.perf_counter() - t0
     # Contract: time <= current. If we choose the loop impl, this test
-    # documents the measured tradeoff (see .pingis/benches/v0934_b3_rocauc.json).
+    # documents the measured tradeoff (see docs/benches/v0934_b3_rocauc.json).
     print(f"pass2 bench: loop={t_loop:.4f}s arrow_groupby={t_arrow:.4f}s")
     # We accept either: whichever ships must not be >2x slower on this input
     # AND memory must be bounded. Actual ship choice is recorded in the

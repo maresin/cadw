@@ -92,7 +92,7 @@ subtypes:
       note: canonical odds.cs.stonybrook.edu now returns HTTP 403; using wayback snapshot 2024-09-13 [legacy v0.9.44, migrated
         v0.9.50]
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/reproduction/iforest.json
+      benchmark_url: docs/benches/reproduction/iforest.json
       algorithm: cadw.ml.iforest.fit_isolation_forest
       algorithm_source_url: cadw/ml/iforest.py
       algorithm_source_kind: code
@@ -247,7 +247,7 @@ subtypes:
       threshold_q: float
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: GMMAnomaly
       algorithm_source_url: https://scikit-learn.org/stable/modules/mixture.html
       algorithm_source_kind: docs
@@ -452,7 +452,7 @@ subtypes:
       has cur_leaf_c = np.zeros(n_total) (gbdt.py:127) unmemmapped.
 
 
-      Replacement path: CadwBoost (.pingis/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
+      Replacement path: CadwBoost (docs/drafts/cadwboost/) is TRUE OOC (ratio 0.41x at n=50k-200k, verified v0.9.221 P46/P47).
       Promote target v0.9.222-224 (tests + wire + CW).
 
 
@@ -477,7 +477,7 @@ subtypes:
       cv: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: CalibratedClassifierCV
       algorithm_source_url: https://scikit-learn.org/stable/modules/calibration.html
       algorithm_source_kind: docs

@@ -11,7 +11,7 @@ subtypes:
   - Ensemble probability fusion
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - ece
     - brier_score
@@ -36,7 +36,7 @@ subtypes:
       method: platt
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/calibration.json
+      benchmark_url: docs/benches/calibration.json
       algorithm: cadw.prep.calibration (platt)
       algorithm_source_url: cadw/prep/calibration.py
       algorithm_source_kind: code
@@ -104,7 +104,7 @@ subtypes:
       method: isotonic
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/calibration.json
+      benchmark_url: docs/benches/calibration.json
       algorithm: cadw.prep.calibration (isotonic)
       algorithm_source_url: cadw/prep/calibration.py
       algorithm_source_kind: code
@@ -140,7 +140,7 @@ subtypes:
   - Guaranteed coverage
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - empirical_coverage
     - mean_interval_width

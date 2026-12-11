@@ -49,5 +49,5 @@ if __name__=="__main__":
     for n in (20_000, 100_000):
         for ch in (True, False):
             res.append(run(n, ch))
-    p=Path(".pingis/benches/chains.json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p=Path("docs/benches/chains.json"); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps({"algo":"D.5.2","runs":res},indent=2)); print("wrote",p)

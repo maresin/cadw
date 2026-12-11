@@ -58,7 +58,7 @@ def main() -> None:
         "peak_rss_mb": round(peak / 1024 / 1024, 2),
         "state_b": int(m.state_nbytes()),
     }
-    p = Path(".pingis/benches/auto_ets.json")
+    p = Path("docs/benches/auto_ets.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))

@@ -40,5 +40,5 @@ def run(n, s=12):
 
 if __name__=="__main__":
     res=[run(500),run(5000),run(50000)]
-    p=Path(".pingis/benches/ets.json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p=Path("docs/benches/ets.json"); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps({"algo":"D.4.3","runs":res},indent=2)); print("wrote",p)

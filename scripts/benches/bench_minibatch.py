@@ -54,5 +54,5 @@ if __name__=="__main__":
     res=[]
     for n in (20_000, 100_000, 500_000):
         res.append(run_km(n)); res.append(run_gmm(n))
-    p=Path(".pingis/benches/minibatch.json"); p.parent.mkdir(parents=True,exist_ok=True)
+    p=Path("docs/benches/minibatch.json"); p.parent.mkdir(parents=True,exist_ok=True)
     p.write_text(json.dumps({"algo":"D.5.3","runs":res},indent=2)); print("wrote",p)

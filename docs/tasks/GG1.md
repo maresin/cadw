@@ -71,7 +71,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → ndcg_at_10=null
   - algorithm: `ListNet` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/2002.07416
   - note: no_public_benchmark: ListNet per-dataset
 

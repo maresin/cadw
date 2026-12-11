@@ -165,7 +165,7 @@ def test_sort_row_id_unique(tmp_path):
 def test_merge_keys_uses_arrow_builder_not_python_list():
     """_merge_keys must use pa.Array.Builder, not `buffer[c].append(as_py())`.
 
-    Регрессия P5 (Pingis audit): Python-list buffer даёт ×3-5 peak vs
+    Регрессия P5 (Internal audit): Python-list buffer даёт ×3-5 peak vs
     Arrow. AST guard: нет `buffer[...].append` в _merge_keys.
     """
     import ast

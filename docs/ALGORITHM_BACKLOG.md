@@ -3,14 +3,14 @@
 **Sources:** `docs/roadmap_research/part2_todo_roadmap.md` (NEEDS
 N1-N40, TODO T1-T12),
 `docs/roadmap_research/consolidated_roadmap.md` §6 (Phase D),
-`.pingis/algorithm_notes/algorithm_notes.md`.
+`docs/algorithm_notes/algorithm_notes.md`.
 
 **Already done:** 4 (D.1.1 IForest v0.9.31, D.1.3 cost-sensitive
 GBDT v0.9.32, D.6.3 perm importance v0.9.31, D.6.8 GMM density
 v0.9.31).
 
 **Pending:** 25 items. All must be implemented — see
-`.pingis/tasks/TASK_v0935_algorithms.md` for exact assignment.
+`docs/tasks/TASK_v0935_algorithms.md` for exact assignment.
 
 ---
 
@@ -85,10 +85,10 @@ v0.9.31).
 **Bench (mandatory):**
 - `scripts/bench_<name>.py` — N=1M synthetic; peak RSS, time vs
   reference.
-- Output: `.pingis/benches/<name>.json` with raw numbers.
+- Output: `docs/benches/<name>.json` with raw numbers.
 
 **Docs:**
-- `.pingis/algorithm_notes/<name>.md` — design rationale, sources
+- `docs/algorithm_notes/<name>.md` — design rationale, sources
   (paper + docs + benchmarks), edge cases, deferral reasons (if any
   — must be explicit time estimate).
 - `docs/ML_TASKS_TAXONOMY.md` — update status from ⏳ to ✓.
@@ -103,13 +103,13 @@ v0.9.31).
 **Version:** each algorithm = 1 patch (or D.x.y-1 / D.x.y-2 if >500
 LOC). Version bumps +0.0.1.
 
-**No refusal:** PINGIS implements all 25 items. If a specific item
-needs an external package > 10 MB (e.g. `h3`), PINGIS documents the
+**No refusal:** framework implements all 25 items. If a specific item
+needs an external package > 10 MB (e.g. `h3`), framework documents the
 requirement in the patch message + proposes dependency; user
 approves/rejects. But default: implement natively.
 
 **Substitution allowed** with justification:
-- If a better algorithm exists (paper + benchmark), PINGIS may
+- If a better algorithm exists (paper + benchmark), framework may
   substitute, but must:
   1. Cite source (paper + docs + benchmark).
   2. Show benchmark vs original plan.
@@ -117,9 +117,9 @@ approves/rejects. But default: implement natively.
   4. Same or better test coverage.
 
 **Addition allowed** with justification:
-- PINGIS may add algorithms not in the list if they unlock a task
+- framework may add algorithms not in the list if they unlock a task
   type or improve an existing one. Must be justified in patch
-  message + `.pingis/experiments/<name>.md`.
+  message + `docs/experiments/<name>.md`.
 
 ---
 

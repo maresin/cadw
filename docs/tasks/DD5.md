@@ -34,7 +34,7 @@
   - note: [legacy v0.9.44, migrated v0.9.50]
 - **[cadw_measured]** cadw_internal → recall=1.0 (n=1)
   - algorithm: `cadw.ml.binseg.fit_binseg` (code)
-  - number: .pingis/benches/binseg.json
+  - number: docs/benches/binseg.json
   - code/paper: cadw/ml/binseg.py
   - note: CADW-native: same fit_binseg as D3.2 BinarySegmentation; D5 is DEPRECATED alias of D3.2.
 

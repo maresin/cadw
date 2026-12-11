@@ -290,7 +290,7 @@ subtypes:
       lr: float
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: ListNet
       algorithm_source_url: https://arxiv.org/abs/2002.07416
       algorithm_source_kind: paper

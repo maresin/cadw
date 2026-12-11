@@ -10,7 +10,7 @@
 - Visualization (k=2)
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: reconstruction_error, explained_variance_ratio, fit_time_s
 
 ## Models
@@ -95,7 +95,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → reconstruction_error=null
   - algorithm: `KernelPCA` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.KernelPCA.html
   - note: no_public_benchmark: kernel PCA per-dataset
 
@@ -115,7 +115,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → reconstruction_error=null
   - algorithm: `SparsePCA` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.SparsePCA.html
   - note: no_public_benchmark: sparse PCA per-dataset
 

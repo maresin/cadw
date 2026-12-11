@@ -10,7 +10,7 @@
 - Simulation
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: downstream_accuracy, runtime_s
 
 ## Models
@@ -90,7 +90,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → downstream_accuracy=null
   - algorithm: `TabNet` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://arxiv.org/abs/1908.07442
   - note: no_public_benchmark: TabNet per-dataset (torch; CPU-feasible)
 

@@ -54,7 +54,7 @@ def run(n_series, length, num_kernels=84):
 
 if __name__ == "__main__":
     results = [run(200, 500), run(1000, 500), run(500, 2000)]
-    outp = Path(".pingis/benches/minirocket.json")
+    outp = Path("docs/benches/minirocket.json")
     outp.parent.mkdir(parents=True, exist_ok=True)
     outp.write_text(json.dumps({"algo": "D.4.1", "runs": results}, indent=2))
     print("wrote", outp)

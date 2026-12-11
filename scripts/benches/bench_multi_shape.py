@@ -78,7 +78,7 @@ def main() -> None:
         "n_anomaly_points": int(len(pos)),
         "models": results,
     }
-    p = Path(".pingis/benches/multi_shape.json")
+    p = Path("docs/benches/multi_shape.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))

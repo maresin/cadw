@@ -1,7 +1,7 @@
 # CADW — Bug backlog (v0.9.33)
 
-**Sources:** `.pingis/audits/AUDIT_REPORT_v0930.md`,
-`.pingis/audits/AUDIT_v0931.md`,
+**Sources:** `docs/audits/AUDIT_REPORT_v0930.md`,
+`docs/audits/AUDIT_v0931.md`,
 `docs/roadmap_research/part1_report.md` §1-§2.
 
 **Patch:** v0.9.34 — one bugfix pass, no deferral. If any fix
@@ -32,7 +32,7 @@ requires split → D.x.y-1, D.x.y-2 sub-patches, still no deferral.
 - **Fix:** linear buffer via `parts_list` + single `concat_tables`.
 - **Test:** `tests/test_refill_linear.py` — bench 2000 chunks; assert
   time ≤ 2× single concat; assert copies ≤ rbs.
-- **Bench artifact:** `.pingis/benches/v0934_b1_refill.json`.
+- **Bench artifact:** `docs/benches/v0934_b1_refill.json`.
 
 ### B2 (P0) — `encode_categorical` Python-set
 
@@ -44,7 +44,7 @@ requires split → D.x.y-1, D.x.y-2 sub-patches, still no deferral.
   RAM).
 - **Test:** `tests/test_encode_categorical_high_card.py` — 100k
   uniques in 10 MB budget → raises `MemoryLimitExceeded`.
-- **Bench artifact:** `.pingis/benches/v0934_b2_encode.json`.
+- **Bench artifact:** `docs/benches/v0934_b2_encode.json`.
 
 ### B3 (P1) — ROC-AUC pass2 Python loop
 
@@ -54,7 +54,7 @@ requires split → D.x.y-1, D.x.y-2 sub-patches, still no deferral.
   **but** must document *why* kept (memory tradeoff).
 - **Test:** `tests/test_roc_auc_streaming.py` — 1M rows bench;
   memory ≤ current; time ≤ current.
-- **Bench artifact:** `.pingis/benches/v0934_b3_rocauc.json`.
+- **Bench artifact:** `docs/benches/v0934_b3_rocauc.json`.
 
 ### B7 (P1) — `_string_hash_column` Python loop
 
@@ -62,7 +62,7 @@ requires split → D.x.y-1, D.x.y-2 sub-patches, still no deferral.
 - **Fix:** `dictionary_encode` + hash dict once (Arrow native).
 - **Test:** `tests/test_string_hash_native.py` — output equal to
   current; faster on high K.
-- **Bench artifact:** `.pingis/benches/v0934_b7_hash.json`.
+- **Bench artifact:** `docs/benches/v0934_b7_hash.json`.
 
 ### A9 (P1) — ML log wiring (3 remaining)
 
@@ -108,13 +108,13 @@ requires split → D.x.y-1, D.x.y-2 sub-patches, still no deferral.
 | A10 | fixed | empty-input contract docstrings + tests |
 | B6 | fixed | README version drift removed |
 
-Artifacts: `.pingis/audits/v0934_bugfix_report.md`,
-`.pingis/benches/v0934_*.json`, `.pingis/experiments/v0934_notes.md`.
+Artifacts: `docs/audits/v0934_bugfix_report.md`,
+`docs/benches/v0934_*.json`, `docs/experiments/v0934_notes.md`.
 
 ## BUG-1 (v0.9.49) — value_counts crashes on multi-chunk
 
-**Found by:** PINGIS during v0.9.48 discovery (Section O).
-**Report:** `.pingis/audits/v0.9.48_bugs.md`.
+**Found by:** framework during v0.9.48 discovery (Section O).
+**Report:** `docs/audits/v0.9.48_bugs.md`.
 **Severity:** P1 (medium; chunk-size dependent).
 **File:line:** `cadw/ops/groupby.py:741` — `pa.concat_tables(all_results)` in `_groupby_with_skew`.
 **Called from:** `cadw/dataframe/_aggregations.py:82` (`value_counts` -> `_gba`).

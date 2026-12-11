@@ -16,7 +16,7 @@ subtypes:
     note: Binary sentiment (GLUE SST-2). PWC/HF leaderboards not fetchable from this
       network on 2026-10-24.
   - name: cadw_internal_nlp
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - fit_time_s
     - peak_rss_mb
@@ -84,7 +84,7 @@ subtypes:
         to HF trending; gluebenchmark.com unreachable); TF-IDF+LR has no public per-model
         SST-2 row'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/tfidf.json
+      benchmark_url: docs/benches/tfidf.json
       algorithm: cadw.ml.tfidf
       algorithm_source_url: cadw/ml/tfidf.py
       algorithm_source_kind: code
@@ -95,9 +95,9 @@ subtypes:
       value: 1.281
       std: 0.628
       note: 'CADW-native: fit_s=0.026/0.258/1.281 @n=10k/100k/500k (scripts/bench_tfidf.py,
-        .pingis/benches/tfidf.json); std=half-range; hardware-specific.'
+        docs/benches/tfidf.json); std=half-range; hardware-specific.'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/tfidf.json
+      benchmark_url: docs/benches/tfidf.json
       algorithm: cadw.ml.tfidf
       algorithm_source_url: cadw/ml/tfidf.py
       algorithm_source_kind: code
@@ -108,7 +108,7 @@ subtypes:
       value: 229.6
       std: 114.45
       note: 'CADW-native: peak_mb=0.7/45.1/229.6 @n=10k/100k/500k (scripts/bench_tfidf.py,
-        .pingis/benches/tfidf.json); std=half-range; hardware-specific.'
+        docs/benches/tfidf.json); std=half-range; hardware-specific.'
     cadw_module: cadw.ml.tfidf
     cadw_function: fit_tfidf
     input_api: df
@@ -193,7 +193,7 @@ subtypes:
     - probabilistic
     purpose: 'Complement NB on TF-IDF (Rennie 2003). Inductive bias: per-class independent
       word likelihoods with a complement correction for imbalance. Very fast; weakest
-      when word interactions matter. Reference impl in .pingis/impl/J/complement_nb.py
+      when word interactions matter. Reference impl in docs/impl/J/complement_nb.py
       (smoke 9/9, REPORT.md §6).'
     real_life_examples:
     - Fast spam baseline
@@ -501,7 +501,7 @@ subtypes:
       max_iter: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: LDA_embedding
       algorithm_source_url: https://arxiv.org/abs/2104.08696
       algorithm_source_kind: paper
@@ -563,7 +563,7 @@ subtypes:
     note: 20NG is the standard corpus; there is NO live public leaderboard for topic-model
       coherence or perplexity.
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - perplexity
     - fit_time_s
@@ -633,7 +633,7 @@ subtypes:
       note: 'no_public_benchmark: 20NG has no live public perplexity/coherence leaderboard;
         per-paper numbers use different vocab/preprocessing'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/lda.json
+      benchmark_url: docs/benches/lda.json
       algorithm: cadw.ml.lda
       algorithm_source_url: cadw/ml/lda.py
       algorithm_source_kind: code
@@ -644,9 +644,9 @@ subtypes:
       value: 4.131
       std: 0.0005
       note: 'CADW-native: perplexity=4.130/4.131/4.131 @n=2k/10k/50k, k=3 (scripts/bench_lda.py,
-        .pingis/benches/lda.json); synthetic corpus; std=half-range.'
+        docs/benches/lda.json); synthetic corpus; std=half-range.'
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/lda.json
+      benchmark_url: docs/benches/lda.json
       algorithm: cadw.ml.lda
       algorithm_source_url: cadw/ml/lda.py
       algorithm_source_kind: code
@@ -657,7 +657,7 @@ subtypes:
       value: 102.892
       std: 49.2
       note: 'CADW-native: fit_s=4.491/21.382/102.892 @n=2k/10k/50k (scripts/bench_lda.py,
-        .pingis/benches/lda.json); std=half-range; hardware-specific.'
+        docs/benches/lda.json); std=half-range; hardware-specific.'
     cadw_module: cadw.ml.lda
     cadw_function: fit_lda
     input_api: df
@@ -745,7 +745,7 @@ subtypes:
     purpose: 'Lee & Seung 1999 - non-negative matrix factorization of the doc-term
       matrix. Inductive bias: additive parts-based topics with sparsity enforced by
       non-negativity; no probabilistic likelihood, so perplexity is undefined. Reference
-      impl in .pingis/impl/J/nmf.py (smoke 9/9, REPORT.md §6).'
+      impl in docs/impl/J/nmf.py (smoke 9/9, REPORT.md §6).'
     real_life_examples:
     - Parts-based topic discovery
     - Topic tagging with sparse vocabularies
@@ -789,7 +789,7 @@ subtypes:
       min_topic_size: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: Top2Vec
       algorithm_source_url: https://arxiv.org/abs/2008.09470
       algorithm_source_kind: paper

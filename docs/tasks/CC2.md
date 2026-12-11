@@ -10,7 +10,7 @@
 - Parts-based representation
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: reconstruction_error, fit_time_s
 
 ## Models
@@ -19,7 +19,7 @@
 **Roles:** representation, probabilistic
 **Status:** desc, export
 
-**Purpose:** Lee & Seung 1999: non-negative matrix factorization X ≈ W·H with W,H ≥ 0. Parts-based representation; interpretable components. Canonical CADW: .pingis/impl/J/nmf.py (reference impl), J_nlp.J3.NMF card.
+**Purpose:** Lee & Seung 1999: non-negative matrix factorization X ≈ W·H with W,H ≥ 0. Parts-based representation; interpretable components. Canonical CADW: docs/impl/J/nmf.py (reference impl), J_nlp.J3.NMF card.
 
 **Use cases:**
 - Topic modeling (docs × words)
@@ -33,7 +33,7 @@
   - algorithm: `sklearn.decomposition.NMF` (docs)
   - number: https://openml.github.io/automlbenchmark/
   - code/paper: https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.NMF.html
-  - note: no_public_benchmark: dim-reduction not on AMLB. Reference impl .pingis/impl/J/nmf.py; card J_nlp.J3.NMF.
+  - note: no_public_benchmark: dim-reduction not on AMLB. Reference impl docs/impl/J/nmf.py; card J_nlp.J3.NMF.
 
 ### ALS — sota / tier1_core
 

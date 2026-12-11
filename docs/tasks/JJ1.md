@@ -12,7 +12,7 @@
 ## Benchmarks
 - **SST-2** — https://nlp.stanford.edu/sentiment/
   - metrics: accuracy
-- **cadw_internal_nlp** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal_nlp** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: fit_time_s, peak_rss_mb, vocab_size
 
 ## Models
@@ -40,21 +40,21 @@
   - note: no_public_benchmark: SST-2 GLUE live leaderboard not fetchable (PWC redirect to HF trending; gluebenchmark.com unreachable); TF-IDF+LR has no public per-model SST-2 row
 - **[cadw_measured]** cadw_internal → fit_time_s=1.281 ± 0.628 (n=3)
   - algorithm: `cadw.ml.tfidf` (code)
-  - number: .pingis/benches/tfidf.json
+  - number: docs/benches/tfidf.json
   - code/paper: cadw/ml/tfidf.py
-  - note: CADW-native: fit_s=0.026/0.258/1.281 @n=10k/100k/500k (scripts/bench_tfidf.py, .pingis/benches/tfidf.json); std=half-range; hardware-specific.
+  - note: CADW-native: fit_s=0.026/0.258/1.281 @n=10k/100k/500k (scripts/bench_tfidf.py, docs/benches/tfidf.json); std=half-range; hardware-specific.
 - **[cadw_measured]** cadw_internal → peak_rss_mb=229.6 ± 114.45 (n=3)
   - algorithm: `cadw.ml.tfidf` (code)
-  - number: .pingis/benches/tfidf.json
+  - number: docs/benches/tfidf.json
   - code/paper: cadw/ml/tfidf.py
-  - note: CADW-native: peak_mb=0.7/45.1/229.6 @n=10k/100k/500k (scripts/bench_tfidf.py, .pingis/benches/tfidf.json); std=half-range; hardware-specific.
+  - note: CADW-native: peak_mb=0.7/45.1/229.6 @n=10k/100k/500k (scripts/bench_tfidf.py, docs/benches/tfidf.json); std=half-range; hardware-specific.
 
 ### ComplementNB — baseline / tier1_core
 
 **Roles:** probabilistic
 **Status:** ✓ agent, desc
 
-**Purpose:** Complement NB on TF-IDF (Rennie 2003). Inductive bias: per-class independent word likelihoods with a complement correction for imbalance. Very fast; weakest when word interactions matter. Reference impl in .pingis/impl/J/complement_nb.py (smoke 9/9, REPORT.md §6).
+**Purpose:** Complement NB on TF-IDF (Rennie 2003). Inductive bias: per-class independent word likelihoods with a complement correction for imbalance. Very fast; weakest when word interactions matter. Reference impl in docs/impl/J/complement_nb.py (smoke 9/9, REPORT.md §6).
 
 **Use cases:**
 - Fast spam baseline

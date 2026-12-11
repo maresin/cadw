@@ -162,7 +162,7 @@ def test_cadw_artifact_missing(tmp_path):
         "name": "GBDT",
         "benchmark_results": [{
             "benchmark": "AMLB",
-            "benchmark_url": ".pingis/benches/reproduction/missing.json",
+            "benchmark_url": "docs/benches/reproduction/missing.json",
             "algorithm": "cadw.ml.gbdt.fit_gbdt_regressor",
             "algorithm_source_url": "cadw/ml/gbdt.py",
             "algorithm_source_kind": "code",
@@ -181,7 +181,7 @@ def test_cadw_artifact_missing(tmp_path):
 
 def test_cadw_verdict_divergent(tmp_path):
     # create both artifacts
-    bench = tmp_path / ".pingis/benches/reproduction/gbdt.json"
+    bench = tmp_path / "docs/benches/reproduction/gbdt.json"
     bench.parent.mkdir(parents=True)
     bench.write_text(json.dumps({"verdict": "divergent", "model": "GBDT"}))
     algo = tmp_path / "cadw/ml/gbdt.py"
@@ -192,7 +192,7 @@ def test_cadw_verdict_divergent(tmp_path):
         "name": "GBDT",
         "benchmark_results": [{
             "benchmark": "AMLB",
-            "benchmark_url": ".pingis/benches/reproduction/gbdt.json",
+            "benchmark_url": "docs/benches/reproduction/gbdt.json",
             "algorithm": "cadw.ml.gbdt.fit_gbdt_regressor",
             "algorithm_source_url": "cadw/ml/gbdt.py",
             "algorithm_source_kind": "code",
@@ -210,7 +210,7 @@ def test_cadw_verdict_divergent(tmp_path):
 
 
 def test_cadw_reproduced_ok(tmp_path):
-    bench = tmp_path / ".pingis/benches/reproduction/gbdt.json"
+    bench = tmp_path / "docs/benches/reproduction/gbdt.json"
     bench.parent.mkdir(parents=True)
     bench.write_text(json.dumps({"verdict": "consistent", "model": "GBDT"}))
     algo = tmp_path / "cadw/ml/gbdt.py"
@@ -221,7 +221,7 @@ def test_cadw_reproduced_ok(tmp_path):
         "name": "GBDT",
         "benchmark_results": [{
             "benchmark": "AMLB",
-            "benchmark_url": ".pingis/benches/reproduction/gbdt.json",
+            "benchmark_url": "docs/benches/reproduction/gbdt.json",
             "algorithm": "cadw.ml.gbdt.fit_gbdt_regressor",
             "algorithm_source_url": "cadw/ml/gbdt.py",
             "algorithm_source_kind": "code",

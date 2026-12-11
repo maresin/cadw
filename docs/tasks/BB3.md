@@ -10,7 +10,7 @@
 - Cluster count exploration
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: cophenetic_correlation, fit_time_s
 
 ## Models
@@ -54,7 +54,7 @@
   - algorithm: `sklearn.cluster.Birch` (docs)
   - number: https://openml.github.io/automlbenchmark/
   - code/paper: https://scikit-learn.org/stable/modules/generated/sklearn.cluster.Birch.html
-  - note: no_public_benchmark: CADW-native measurement in .pingis/benches/birch.json (fit_time_s).
+  - note: no_public_benchmark: CADW-native measurement in docs/benches/birch.json (fit_time_s).
 
 ### BisectingKMeans — sota / tier1_core
 
@@ -72,7 +72,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → cophenetic_correlation=null
   - algorithm: `BisectingKMeans` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/generated/sklearn.cluster.BisectingKMeans.html
   - note: no_public_benchmark: bisecting clustering per-dataset
 
@@ -92,7 +92,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → cophenetic_correlation=null
   - algorithm: `SpectralClustering` (paper)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://papers.nips.cc/paper/2001/hash/f4b9ec30ad9f68f89b29639786cb62ef-Abstract.html
   - note: no_public_benchmark: spectral clustering per-dataset
 

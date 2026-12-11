@@ -10,7 +10,7 @@
 - Cohort modeling / mixture discovery
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: fit_time_s, peak_rss_mb, mean_log_likelihood, n_clusters
 
 ## Models
@@ -33,14 +33,14 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → mean_log_likelihood=-7.095 ± 0.0005 (n=2)
   - algorithm: `cadw.ml.gmm` (code)
-  - number: .pingis/benches/gmm.json
+  - number: docs/benches/gmm.json
   - code/paper: cadw/ml/gmm.py
-  - note: CADW-native: mean_ll=-7.095 @n=100k and -7.096 @n=1M (scripts/bench_gmm.py run 2026-10-24, .pingis/benches/gmm.json); std=half-range; NOT comparable to external LB.
+  - note: CADW-native: mean_ll=-7.095 @n=100k and -7.096 @n=1M (scripts/bench_gmm.py run 2026-10-24, docs/benches/gmm.json); std=half-range; NOT comparable to external LB.
 - **[cadw_measured]** cadw_internal → fit_time_s=3.258 ± 1.444 (n=2)
   - algorithm: `cadw.ml.gmm` (code)
-  - number: .pingis/benches/gmm.json
+  - number: docs/benches/gmm.json
   - code/paper: cadw/ml/gmm.py
-  - note: CADW-native: fit_s=0.37 @n=100k and 3.258 @n=1M (scripts/bench_gmm.py, .pingis/benches/gmm.json); std=half-range; hardware-specific.
+  - note: CADW-native: fit_s=0.37 @n=100k and 3.258 @n=1M (scripts/bench_gmm.py, docs/benches/gmm.json); std=half-range; hardware-specific.
 
 ### KernelDensity — baseline / tier2_wrapper
 
@@ -82,9 +82,9 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → fit_time_s=3.388 ± 1.551 (n=3)
   - algorithm: `cadw.ml.birch` (code)
-  - number: .pingis/benches/birch.json
+  - number: docs/benches/birch.json
   - code/paper: cadw/ml/birch.py
-  - note: CADW-native: fit_s=0.286/1.336/3.388 @n=5k/20k/50k (scripts/bench_birch.py, .pingis/benches/birch.json); std=half-range; hardware-specific.
+  - note: CADW-native: fit_s=0.286/1.336/3.388 @n=5k/20k/50k (scripts/bench_birch.py, docs/benches/birch.json); std=half-range; hardware-specific.
 
 ### HDBSCAN — sota / tier2_wrapper
 

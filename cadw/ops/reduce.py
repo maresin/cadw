@@ -49,7 +49,7 @@ class ReduceOp(ABC):
         - Built-in ops override with known sizes (no allocation, O(1)).
         - User ops should override — otherwise `MemoryGuard.
           estimate_state_size` falls back to 1 MiB hardcode (P8 in
-          _FOR_PINGIS/REPORT.md, DECISIONS §9.2.4).
+          docs/audits/REPORT.md, DECISIONS §9.2.4).
         - Returning None means "use MemoryGuard fallback".
 
         Contract: `estimate_state_nbytes() >= state_nbytes(init())`.

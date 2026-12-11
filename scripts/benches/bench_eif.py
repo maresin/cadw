@@ -90,7 +90,7 @@ def _multi_bench(n: int = 20_000, c: int = 5, n_segments: int = 10,
 
 def main() -> None:
     out = {"model": "eif", "uni": _uni_bench(), "multi": _multi_bench()}
-    p = Path(".pingis/benches/eif.json")
+    p = Path("docs/benches/eif.json")
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(out, indent=2))
     print(json.dumps(out, indent=2))

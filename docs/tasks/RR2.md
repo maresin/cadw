@@ -10,7 +10,7 @@
 - Log sequence mining
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: sequence_coverage, runtime_s
 
 ## Models
@@ -30,7 +30,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → sequence_coverage=null
   - algorithm: `SPMF GSP` (code)
-  - number: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+  - number: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - code/paper: https://www.philippe-fournier-viger.com/spmf/
   - note: no_public_benchmark: SPMF library reference (Fournier-Viger).
 
@@ -51,7 +51,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → sequence_coverage=null
   - algorithm: `SPMF PrefixSpan` (code)
-  - number: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+  - number: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - code/paper: https://www.philippe-fournier-viger.com/spmf/
   - note: no_public_benchmark: SPMF reference. Pei et al. 2001.
 
@@ -71,7 +71,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → sequence_coverage=null
   - algorithm: `HMM` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/generated/sklearn.mixture.GaussianMixture.html
   - note: no_public_benchmark: HMM sequential coherence per-dataset
 

@@ -10,7 +10,7 @@
 - Ensemble probability fusion
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: ece, brier_score
 
 ## Models
@@ -30,7 +30,7 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → ece=null
   - algorithm: `cadw.ml.calibration (platt)` (code)
-  - number: .pingis/benches/calibration.json
+  - number: docs/benches/calibration.json
   - code/paper: cadw/ml/calibration.py
   - note: CADW impl: fit_calibration(method="platt"); reference also sklearn.calibration.CalibratedClassifierCV.
 
@@ -70,7 +70,7 @@
 **Benchmarks:**
 - **[cadw_measured]** cadw_internal → ece=null
   - algorithm: `cadw.ml.calibration (isotonic)` (code)
-  - number: .pingis/benches/calibration.json
+  - number: docs/benches/calibration.json
   - code/paper: cadw/ml/calibration.py
   - note: CADW impl: fit_calibration(method="isotonic").
 

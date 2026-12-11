@@ -10,7 +10,7 @@
 - Speed up downstream training
 
 ## Benchmarks
-- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+- **cadw_internal** — https://github.com/maresin/Cadw_framework/tree/main/docs/benches
   - metrics: downstream_accuracy, n_selected, fit_time_s
 
 ## Models
@@ -72,7 +72,7 @@
 **Benchmarks:**
 - **[literature]** cadw_internal → downstream_accuracy=null
   - algorithm: `SelectKBest` (docs)
-  - number: .pingis/benches/
+  - number: docs/benches/
   - code/paper: https://scikit-learn.org/stable/modules/generated/sklearn.feature_selection.SelectKBest.html
   - note: no_public_benchmark: filter selection quality = downstream proxy
 

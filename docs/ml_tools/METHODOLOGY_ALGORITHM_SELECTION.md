@@ -16,7 +16,7 @@ card). This document explains what a card must claim and prove.
 
 CADW's promise: "no more than one batch of data in RAM; the rest on
 disk." Until 2026-10-27 this promise was honoured only where
-developers happened to follow it. The audit (`.pingis/audits/
+developers happened to follow it. The audit (`docs/audits/
 FINAL_REPORT.md`, d07072d) showed:
 - 9 windowed TS anomaly modules allocated O(n·w) dense arrays before
   the guard even ran (HIGH-1).
@@ -153,7 +153,7 @@ Every `fit_*`, `predict_*`, `transform_*` in `cadw/ml/`, `cadw/ts/`,
 2. Any n-sized allocation is wrapped in a SpillArray (or equivalent
    primitive) with explicit lifecycle.
 3. A `# noqa: gate_G1 (refactor pending: <backlog item>)` comment
-   and a whitelist entry in `.pingis/plan_v0.9.87_refactor.md`.
+   and a whitelist entry in `docs/audits/plan_v0.9.87_refactor.md`.
 
 `test_primitive_reuse.py` enforces via AST scan (§8).
 
@@ -180,7 +180,7 @@ Missing any of these fields → schema validation fails
 
 `tier1_core` + `bounded_state: false` → schema validation fails
 (unless explicit `# tier1_core_exception: <reason>` comment + entry
-in `.pingis/plan_v0.9.87_refactor.md`; exceptions are debt, not
+in `docs/audits/plan_v0.9.87_refactor.md`; exceptions are debt, not
 policy).
 
 ## §8. Enforcement gates (planned)
@@ -204,7 +204,7 @@ extended)
 Every `verified_in_cadw: true` card has §7 fields. `tier1_core` +
 `bounded_state: false` without exception → fail.
 
-Whitelist lives in `.pingis/plan_v0.9.87_refactor.md`. As refactoring
+Whitelist lives in `docs/audits/plan_v0.9.87_refactor.md`. As refactoring
 proceeds, entries are removed. **When the whitelist is empty, the
 refactoring is complete.** Gate tests become pure regression guards.
 
@@ -236,7 +236,7 @@ CADW's constraint" — reference-only. This is honest.
 Existing models that fail gates are whitelisted with a backlog item:
 
 ```
-# .pingis/plan_v0.9.87_refactor.md
+# docs/audits/plan_v0.9.87_refactor.md
 - [ ] P1: GBDT multiclass → SpillArray for pred/grad/hess
 - [ ] P2: Lambdamart → SpillArray for X stack
 - [ ] P3: 9 windowed modules → strided view (sub_pca done; ...)

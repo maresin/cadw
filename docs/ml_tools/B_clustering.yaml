@@ -13,7 +13,7 @@ subtypes:
   - Anomaly via distance-to-centroid
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - silhouette
     - inertia
@@ -202,7 +202,7 @@ subtypes:
       covariance_type: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: GaussianMixtureClustering
       algorithm_source_url: https://scikit-learn.org/stable/modules/mixture.html
       algorithm_source_kind: docs
@@ -237,7 +237,7 @@ subtypes:
       affinity: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: SpectralClustering
       algorithm_source_url: https://papers.nips.cc/paper/2001/hash/f4b9ec30ad9f68f89b29639786cb62ef-Abstract.html
       algorithm_source_kind: paper
@@ -312,7 +312,7 @@ subtypes:
   - Spatial clustering
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - adjusted_rand_score
     - noise_ratio
@@ -418,7 +418,7 @@ subtypes:
       n_datasets: null
       metric: adjusted_rand_score
       value: null
-      note: 'no_public_benchmark: Campello 2013 per-dataset numbers. Reference impl in .pingis/impl/N/HDBSCAN.txt.'
+      note: 'no_public_benchmark: Campello 2013 per-dataset numbers. Reference impl in docs/impl/N/HDBSCAN.txt.'
   - name: GaussianMixtureClustering
     tier: sota
     depends_on: []
@@ -437,7 +437,7 @@ subtypes:
       covariance_type: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: GaussianMixtureClustering
       algorithm_source_url: https://scikit-learn.org/stable/modules/mixture.html
       algorithm_source_kind: docs
@@ -472,7 +472,7 @@ subtypes:
       affinity: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: SpectralClustering
       algorithm_source_url: https://papers.nips.cc/paper/2001/hash/f4b9ec30ad9f68f89b29639786cb62ef-Abstract.html
       algorithm_source_kind: paper
@@ -547,7 +547,7 @@ subtypes:
   - Cluster count exploration
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - cophenetic_correlation
     - fit_time_s
@@ -647,7 +647,7 @@ subtypes:
       n_datasets: null
       metric: cophenetic_correlation
       value: null
-      note: 'no_public_benchmark: CADW-native measurement in .pingis/benches/birch.json (fit_time_s).'
+      note: 'no_public_benchmark: CADW-native measurement in docs/benches/birch.json (fit_time_s).'
   - name: BisectingKMeans
     tier: sota
     depends_on: []
@@ -666,7 +666,7 @@ subtypes:
       bisecting_strategy: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: BisectingKMeans
       algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.cluster.BisectingKMeans.html
       algorithm_source_kind: docs
@@ -703,7 +703,7 @@ subtypes:
       affinity: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: SpectralClustering
       algorithm_source_url: https://papers.nips.cc/paper/2001/hash/f4b9ec30ad9f68f89b29639786cb62ef-Abstract.html
       algorithm_source_kind: paper
@@ -900,7 +900,7 @@ subtypes:
       covariance_type: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: ShapeGMM
       algorithm_source_url: https://arxiv.org/abs/2205.00905
       algorithm_source_kind: paper
@@ -925,7 +925,7 @@ subtypes:
   - Text co-clustering
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - mean_squared_residue
     - fit_time_s
@@ -1096,7 +1096,7 @@ subtypes:
       max_layers: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: PlaidModel
       algorithm_source_url: https://academic.oup.com/biostatistics/article/3/4/459/247731
       algorithm_source_kind: paper
@@ -1159,7 +1159,7 @@ subtypes:
       min_cols: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: Bimax
       algorithm_source_url: https://academic.oup.com/bioinformatics/article/22/9/1122/232367
       algorithm_source_kind: paper
@@ -1219,7 +1219,7 @@ subtypes:
   - Flag ambiguous points (disagreement)
   benchmarks:
   - name: cadw_internal
-    url: https://github.com/maresin/Cadw_framework/tree/main/.pingis/benches
+    url: https://github.com/maresin/Cadw_framework/tree/main/docs/benches
     metrics:
     - adjusted_rand_score
     - agreement_fraction
@@ -1333,7 +1333,7 @@ subtypes:
       linkage: string
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: EvidenceAccumulation
       algorithm_source_url: https://ieeexplore.ieee.org/document/1427769
       algorithm_source_kind: paper
@@ -1364,7 +1364,7 @@ subtypes:
       n_clusters: int
     benchmark_results:
     - benchmark: cadw_internal
-      benchmark_url: .pingis/benches/
+      benchmark_url: docs/benches/
       algorithm: CSPA
       algorithm_source_url: https://www.sciencedirect.com/science/article/abs/pii/S0031320301001751
       algorithm_source_kind: paper

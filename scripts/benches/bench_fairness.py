@@ -46,6 +46,6 @@ if __name__ == "__main__":
     out = {}
     for n in (100_000, 1_000_000):
         out[str(n)] = run(n); print(out[str(n)]); gc.collect()
-    Path(".pingis/benches").mkdir(parents=True, exist_ok=True)
-    Path(".pingis/benches/fairness.json").write_text(json.dumps(out, indent=2))
-    print("written .pingis/benches/fairness.json")
+    Path("docs/benches").mkdir(parents=True, exist_ok=True)
+    Path("docs/benches/fairness.json").write_text(json.dumps(out, indent=2))
+    print("written docs/benches/fairness.json")

@@ -1,7 +1,7 @@
 # CADWBoost — full gradient booster (alternative to cadw.ml.gbdt)
 
 **Status:** experimental prototype (P0+P1 target). Not in `cadw/`, not
-git-tracked. `.pingis/drafts/cadwboost/` is exploratory sandbox.
+git-tracked. `docs/drafts/cadwboost/` is exploratory sandbox.
 
 **Goal:** full-featured gradient booster combining best ideas from
 LightGBM, CatBoost, XGBoost — chosen for OOC-friendliness. Compare

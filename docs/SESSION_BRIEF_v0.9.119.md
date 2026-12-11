@@ -216,7 +216,7 @@ See §2 CW-template. Reference: `tests/test_chains_verification.py`.
 - Do not attempt SpillArray for sub_pca — CoxPH-precedent sufficient.
 - Do not fight `measure_peak_traced` flake — widen tolerance + DEC-034
   escalation, targeted re-run (A30).
-- Do not commit `.pingis/audits/` (agent artifacts, out of scope).
+- Do not commit `docs/audits/` (agent artifacts, out of scope).
 - Do not run full fast for a single-test fix — targeted re-run only.
 
 **If session brief contradicts AI_CONSTITUTION:** stop, ask user,
