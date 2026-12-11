@@ -129,6 +129,22 @@ class _TransformersFillMixin(_DataFrameMixinBase):
                     f"column {c!r} type {t}: {e}"
                 ) from e
 
+        if not self._row_filters and len(fill_set) < len(self._columns):
+            from cadw.dataframe_helpers import _modify_columns_via_partial_rewrite
+            mod_cols = [c for c in self._columns if c in fill_set]
+            mod_schema = pa.schema([out_schema.field(c) for c in mod_cols])
+
+            def _modify_fillna(b):
+                self._memory_guard.check_batch(b, name="fillna.input")
+                arrays = [_pc.fill_null(b.column(c), fill_scalars[c]) for c in mod_cols]
+                return pa.RecordBatch.from_arrays(arrays, schema=mod_schema)
+
+            partial = _modify_columns_via_partial_rewrite(
+                self._as_df(), out_schema, _modify_fillna, fill_set,
+            )
+            if partial is not None:
+                return partial
+
         def _iter_filled():
             for b in self._iter_filtered_batches():
                 self._memory_guard.check_batch(b, name="fillna.input")
@@ -279,6 +295,37 @@ class _TransformersFillMixin(_DataFrameMixinBase):
                 yield pa.RecordBatch.from_arrays(
                     arrays, schema=out_schema,
                 )
+
+        if not self._row_filters and len(fill_set) < len(self._columns):
+            from cadw.dataframe_helpers import _modify_columns_via_partial_rewrite
+            mod_cols = [c for c in self._columns if c in fill_set]
+            mod_schema = pa.schema([out_schema.field(c) for c in mod_cols])
+            carry_partial = {c: None for c in mod_cols}
+
+            def _modify_ffill(b):
+                self._memory_guard.check_batch(b, name="ffill.input")
+                arrays = []
+                for c in mod_cols:
+                    arr = b.column(c)
+                    prev = carry_partial[c]
+                    if prev is not None:
+                        combined = pa.concat_arrays([prev, arr])
+                        filled_comb = _pc.fill_null_forward(combined)
+                        filled = filled_comb.slice(1, len(arr))
+                    else:
+                        filled = _pc.fill_null_forward(arr)
+                    if len(filled) > 0:
+                        last_slice = filled.slice(len(filled) - 1, 1)
+                        if last_slice.null_count == 0:
+                            carry_partial[c] = last_slice
+                    arrays.append(filled)
+                return pa.RecordBatch.from_arrays(arrays, schema=mod_schema)
+
+            partial = _modify_columns_via_partial_rewrite(
+                self._as_df(), out_schema, _modify_ffill, fill_set,
+            )
+            if partial is not None:
+                return partial
 
         new_ds = Dataset.from_batches(
             out_schema, _iter(), self._new_dataset_dir(),
