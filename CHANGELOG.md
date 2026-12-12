@@ -1,3 +1,17 @@
+## [Unreleased]
+
+## — 2026-12-12 (OOC categorical encoders, KBinsDiscretizer, PolynomialFeatures, and unified cadw/prep layout)
+
+### Added
+- **Categorical Encoders (`cadw/prep/encoders.py`, `cadw/_family_imports.py`, `docs/ml_tools/O_eda.yaml`):**
+  - Added `TargetEncoder` (m-estimate K-fold OOF encoding), `CatBoostEncoder` (ordered online target encoding), `WOEEncoder` (Weight of Evidence & Information Value `iv_`), `QuantileEncoder` (conditional target quantiles), `FrequencyEncoder`, `OrdinalEncoder`, `BinaryEncoder`, and stateless `O(1)`-RAM `HashingEncoder`.
+- **Discretization & Polynomial Interactions (`cadw/prep/discretizer.py`):**
+  - Added `KBinsDiscretizer` (`quantile`, `uniform`, `kmeans` with `ordinal` or `onehot` output) and streaming degree-2 `PolynomialFeatures`.
+
+### Changed
+- **Unified Preprocessing Package Layout (`cadw/prep/`):**
+  - Consolidated all imputers into `cadw/prep/imputers.py` and all encoders (including `OneHotEncoder`) into `cadw/prep/encoders.py` with calibrated `measure_peak` RAM formulas in `O_eda.yaml` (`O3`).
+
 ## [0.9.256 — 0.9.271] — 2026-11-24 .. 2026-12-05 (column-efficient dataset writes, ReduceOp migrations, G2 & layer architecture)
 
 ### Added
@@ -13,8 +27,6 @@
   - Migrated `geo.py` (`v0.9.268`) and `meta_learners.py` (`v0.9.269`) `fit()` scans to `ReduceOp` (`BACKLOG-REDUCE-GEO-1`, `BACKLOG-REDUCE-META-1` closed).
   - Reclassified `bimax` and `importance` as `_layer="intrinsic"` (`v0.9.267`) and cleaned up false-positive primitive debt for `reservoir_sample` and `feature_select` (`v0.9.265`).
   - Fixed `A.A3.ensemble` (`fit_linear -> Lasso`, `v0.9.261`), `L.L1` baseline+SOTA balance (`v0.9.262`), demo memory budget (`3000 -> 8000`, `v0.9.257`), and initial `basedpyright` sweep (`v0.9.270`).
-
-## [Unreleased]
 
 ## — 2026-12-12 (streaming Q-matrix inference, O(1)-per-group GroupImputer, and measure_peak RAM formula calibration)
 
