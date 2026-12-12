@@ -62,3 +62,34 @@ def test_frame_method_pipeline_json_roundtrip(tmp_path):
 
     out = _collect_table(restored.transform(df)).column("a").to_numpy()
     np.testing.assert_allclose(out, [0.0, 2.0, 10.0])
+
+def test_streaming_exporters_and_iter_xy_batches(tmp_path):
+    tbl = pa.table({
+        "x0": pa.array([1.0, 2.0, 3.0, 4.0], type=pa.float64()),
+        "x1": pa.array([10.0, 20.0, 30.0, 40.0], type=pa.float64()),
+        "y": pa.array([0, 1, 0, 1], type=pa.int64()),
+    })
+    df = CadwDataFrame.from_table(tbl, memory_guard=MemoryGuard(max_memory_mb=64.0))
+
+    # 1. Roundtrip write_csv -> from_csv
+    csv_out = df.write_csv(tmp_path / "out.csv")
+    df_csv = CadwDataFrame.from_csv(csv_out, tmp_path / "rt_csv")
+    np.testing.assert_allclose(_collect_table(df_csv).column("x0").to_numpy(), [1.0, 2.0, 3.0, 4.0])
+
+    # 2. Roundtrip write_json -> from_json
+    json_out = df.write_json(tmp_path / "out.jsonl")
+    df_json = CadwDataFrame.from_json(json_out, tmp_path / "rt_json")
+    np.testing.assert_allclose(_collect_table(df_json).column("x1").to_numpy(), [10.0, 20.0, 30.0, 40.0])
+
+    # 3. Roundtrip write_feather -> from_feather
+    ipc_out = df.write_feather(tmp_path / "out.feather")
+    df_ipc = CadwDataFrame.from_feather(ipc_out, tmp_path / "rt_ipc")
+    assert _collect_table(df_ipc).column("y").to_pylist() == [0, 1, 0, 1]
+
+    # 4. Dense neural training batches iter_xy_batches
+    batches = list(df.iter_xy_batches(["x0", "x1"], y_col="y", batch_size=2, dtype="float32"))
+    assert len(batches) == 2
+    X0, y0 = batches[0]
+    assert X0.shape == (2, 2)
+    assert X0.dtype == np.float32
+    assert y0.tolist() == [0, 1]

@@ -78,6 +78,105 @@ class _ExportsMixin(_DataFrameMixinBase):
 
 
 
+    def write_csv(
+        self,
+        path: str | Path,
+        *,
+        delimiter: str = ",",
+        include_header: bool = True,
+    ) -> Path:
+        """Stream dataset batches into a CSV file with O(batch) RAM."""
+        import pyarrow.csv as _pcsv
+
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        assert self._dataset.schema is not None
+        schema = pa.schema([self._dataset.schema.field(c) for c in self._columns])
+        write_opts = _pcsv.WriteOptions(include_header=include_header, delimiter=delimiter)
+        with out_path.open("wb") as sink:
+            writer = _pcsv.CSVWriter(sink, schema, write_options=write_opts)
+            try:
+                for b in self._iter_filtered_batches():
+                    if b.num_rows == 0:
+                        continue
+                    self._memory_guard.check_batch(b, name="write_csv.batch", extra_factor=2.0)
+                    writer.write_batch(b)
+            finally:
+                writer.close()
+        return out_path
+
+    def write_json(self, path: str | Path) -> Path:
+        """Stream dataset batches into a newline-delimited JSON (JSONL/NDJSON) file."""
+        import json as _json
+
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("w", encoding="utf-8") as fh:
+            for b in self._iter_filtered_batches():
+                if b.num_rows == 0:
+                    continue
+                self._memory_guard.check_batch(b, name="write_json.batch", extra_factor=3.0)
+                for row in b.to_pylist():
+                    fh.write(_json.dumps(row, ensure_ascii=False, default=str) + chr(10))
+        return out_path
+
+    def write_ipc(self, path: str | Path) -> Path:
+        """Stream dataset batches into an Arrow IPC / Feather v2 file with O(batch) RAM."""
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        assert self._dataset.schema is not None
+        schema = pa.schema([self._dataset.schema.field(c) for c in self._columns])
+        writer = ArrowIPCBatchWriter(str(out_path), schema)
+        try:
+            for b in self._iter_filtered_batches():
+                if b.num_rows == 0:
+                    continue
+                self._memory_guard.check_batch(b, name="write_ipc.batch", extra_factor=1.5)
+                writer.write_batch(b)
+        finally:
+            writer.close()
+        return out_path
+
+    def write_feather(self, path: str | Path) -> Path:
+        """Alias for `write_ipc` writing Feather v2 / Arrow IPC format."""
+        return self.write_ipc(path)
+
+    def iter_xy_batches(
+        self,
+        X_cols: Sequence[str],
+        y_col: str | None = None,
+        *,
+        batch_size: int | None = None,
+        dtype: str = "float32",
+        as_torch: bool = False,
+    ):
+        """Yield dense `(X_batch, y_batch)` (or `X_batch`) arrays/tensors for neural training loops."""
+        import numpy as _np
+
+        torch_mod = None
+        if as_torch:
+            try:
+                import torch as torch_mod  # type: ignore[import-not-found]
+            except ImportError as exc:
+                raise ImportError("iter_xy_batches(as_torch=True) requires `torch`") from exc
+
+        cols = list(X_cols)
+        np_dtype = _np.dtype(dtype)
+        for b in self._iter_arrow_batches(batch_size=batch_size):
+            if b.num_rows == 0:
+                continue
+            self._memory_guard.check_batch(b, name="iter_xy_batches.batch", extra_factor=2.5)
+            X_np = _np.column_stack(
+                [b.column(c).to_numpy(zero_copy_only=False) for c in cols]
+            ).astype(np_dtype, copy=False)
+            X_out = torch_mod.from_numpy(X_np) if torch_mod is not None else X_np
+            if y_col is None:
+                yield X_out
+            else:
+                y_np = b.column(y_col).to_numpy(zero_copy_only=False)
+                y_out = torch_mod.from_numpy(y_np) if torch_mod is not None else y_np
+                yield X_out, y_out
+
     @classmethod
     def from_table(
         cls,
