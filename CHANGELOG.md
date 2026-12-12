@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## — 2026-12-13 (OOC GridSearchCV, RandomizedSearchCV, TPESearchCV, and multi-fidelity BOHBSearchCV)
+
+### Added
+- **Hyperparameter Optimization Suite (`cadw/ml/tuning.py`, `cadw/_family_imports.py`, `docs/ml_tools/O_eda.yaml` `O7`):**
+  - Added memory-budgeted `GridSearchCV`, distribution-sampled `RandomizedSearchCV`, sequential mixed-space `TPESearchCV` (`OptunaTPE`), and multi-fidelity `BOHBSearchCV` (Hyperband + TPE across increasing row-budget rungs).
+
+### Fixed
+- **Cross-Validation Internal Fold Column Handling (`cadw/cv.py`, `cadw/pipeline.py`):**
+  - Stripped internal `__fold` column during `cv_score` splits and ignored `__fold` in `Pipeline._ensure_fitted` schema validation.
+
 ## — 2026-12-13 (OOC RFE, MRMRSelector, RandomUnderSampler, and SMOTENC)
 
 ### Added
