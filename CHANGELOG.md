@@ -16,6 +16,18 @@
 
 ## [Unreleased]
 
+## — 2026-12-12 (tabular optimization, OOC sample comparison/A/B tests, CV splitters, and streaming I/O)
+
+### Added
+- **Tabular Optimization & Bayesian HPO (`cadw/ml/optimization.py`, `docs/ml_tools/T_optimization.yaml`):**
+  - Added `TableOptimizer` (OOC LP / MILP / Knapsack / group-quota solver backed by C++ HiGHS with 4x `MemoryGuard` workspace bounds) and `BayesianOptimizer` (GP-EI surrogate search).
+- **OOC Sample Comparison, A/B Tests & Math Transforms (`cadw/ops/sample_compare.py`, `cadw/dataframe/_transformers_fill.py`):**
+  - Added `df.ab_test(...)` (streaming Welford Welch's t-test, Mann-Whitney U, KS) and `df.compare_samples(...)` (numeric & categorical drift/hypothesis suite), plus zero-I/O `df.log1p(...)`, `df.sqrt(...)`, `df.winsorize(...)`, and `df.zscore(...)`.
+- **OOC Train/Test Split & Pipeline Cross-Validation (`cadw/cv.py`, `cadw/pipeline.py`):**
+  - Added `train_test_split(...)` (random, stratified, grouped, and panel/single temporal splits with `gap`), extended `TimeSeriesSplit` with `max_train_size`, `gap`, and `group_col`, and added `Pipeline.cross_validate(...)`.
+- **Symmetric Streaming I/O & Neural Batch Iterators (`cadw/dataframe/_exports.py`, `cadw/steps/frame_method.py`):**
+  - Added `from_csv`, `from_json`, `from_ipc`/`from_feather` importers, `write_csv`, `write_json`, `write_ipc`/`write_feather` exporters, `iter_xy_batches`, and registered `FrameMethod` in `_STEP_REGISTRY`.
+
 ## — 2026-12-12 (pre-flight memory profiler, mini-batch neural adapters, and zero-I/O assign/clip/replace)
 
 ### Added
