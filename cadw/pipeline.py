@@ -15,7 +15,7 @@ Design:
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 if TYPE_CHECKING:
     import pyarrow as pa
 from dataclasses import dataclass, field
@@ -1606,6 +1606,164 @@ class Pipeline:
         self.fit(df, target=target)
         return self.transform(df)
 
+    def _eval_step_memory(
+        self,
+        *,
+        step: Any,
+        name: str,
+        role: str,
+        step_idx: int,
+        stage_idx: int,
+        current_dc: Any,
+        prior_state: int,
+        budget: int,
+        state_limit: int,
+    ) -> tuple[int, int, dict[str, Any]]:
+        meta = _lookup_yaml_card_meta(step)
+        try:
+            sk = int(step.estimate_state_bytes(current_dc))
+        except Exception:
+            sk = 0
+        err_msg: Optional[str] = None
+        try:
+            pk = int(self._step_peak_estimate(step, current_dc))
+        except MemoryLimitExceeded as e:
+            err_msg = str(e)
+            pk = max(sk, int(current_dc.row_size_bytes))
+
+        try:
+            rec_bs = self._memory_guard.get_batch_rows(
+                max(1, int(current_dc.row_size_bytes)),
+                state_bytes=sk,
+            )
+        except Exception:
+            rec_bs = None
+
+        stage_cum_peak = prior_state + pk
+        has_spill = "spill" in meta.get("primitive_reuse", [])
+        if err_msg is not None or stage_cum_peak > budget or (prior_state + sk) > state_limit:
+            status = "SPILL_TO_DISK" if has_spill else "EXCEEDS_BUDGET"
+        else:
+            status = "OK"
+
+        report = {
+            "index": step_idx,
+            "stage_idx": stage_idx,
+            "name": name,
+            "step_class": type(step).__name__,
+            "role": role,
+            "state_bytes": sk,
+            "peak_bytes": pk,
+            "cumulative_state_bytes": prior_state + sk,
+            "recommended_batch_rows": rec_bs,
+            "ram_formula": meta.get("ram_formula"),
+            "min_ram_formula": meta.get("min_ram_formula"),
+            "state_class": meta.get("state_class"),
+            "ooc_status": meta.get("ooc_status"),
+            "status": status,
+            "error": err_msg,
+        }
+        return sk, pk, report
+
+    def explain_memory(
+        self,
+        df: "CadwDataFrame",
+        *,
+        mode: str = "eager",
+    ) -> MemoryExplanation:
+        """Non-raising pre-flight memory profiler combining `plan(df)` with YAML card formulas."""
+        if not self._steps:
+            raise ValueError("Pipeline.explain_memory: empty pipeline")
+
+        dc = _dc_from_df(df)
+        stages = self._split_stages()
+        budget = int(self._memory_guard.budget_bytes)
+        state_limit = int(self._memory_guard.state_limit_bytes)
+        safety = float(getattr(self._memory_guard, "safety_factor", 0.70)) or 0.70
+
+        cumulative_state = 0
+        total_peak = 0
+        bottleneck_step: Optional[str] = None
+        bottleneck_peak = -1
+        step_reports: list[dict[str, Any]] = []
+        step_idx = 1
+        current_dc = dc
+
+        for stage_idx, (narrow, barrier, barrier_name) in enumerate(stages):
+            narrow_peaks: list[int] = []
+            narrow_state = 0
+            for name, step in narrow:
+                role = "Predictor" if _is_predictor(step) else "Transformer"
+                sk, pk, rep = self._eval_step_memory(
+                    step=step,
+                    name=name,
+                    role=role,
+                    step_idx=step_idx,
+                    stage_idx=stage_idx,
+                    current_dc=current_dc,
+                    prior_state=cumulative_state,
+                    budget=budget,
+                    state_limit=state_limit,
+                )
+                if (cumulative_state + pk) > bottleneck_peak:
+                    bottleneck_peak = cumulative_state + pk
+                    bottleneck_step = name
+                step_reports.append(rep)
+                narrow_peaks.append(pk)
+                narrow_state += sk
+                current_dc = self._update_dc(current_dc, step)
+                step_idx += 1
+
+            barrier_peak = 0
+            barrier_state = 0
+            if barrier is not None and barrier_name is not None:
+                role = "Predictor" if _is_predictor(barrier) else "Barrier"
+                barrier_state, barrier_peak, rep = self._eval_step_memory(
+                    step=barrier,
+                    name=barrier_name,
+                    role=role,
+                    step_idx=step_idx,
+                    stage_idx=stage_idx,
+                    current_dc=current_dc,
+                    prior_state=cumulative_state + narrow_state,
+                    budget=budget,
+                    state_limit=state_limit,
+                )
+                if (cumulative_state + narrow_state + barrier_peak) > bottleneck_peak:
+                    bottleneck_peak = cumulative_state + narrow_state + barrier_peak
+                    bottleneck_step = barrier_name
+                step_reports.append(rep)
+                current_dc = self._update_dc(current_dc, barrier)
+                step_idx += 1
+
+            narrow_peak = (max(narrow_peaks) if narrow_peaks else 0) if mode == "streaming" else sum(narrow_peaks)
+            stage_total = cumulative_state + narrow_peak + barrier_peak
+            total_peak = max(total_peak, stage_total)
+            cumulative_state += narrow_state + barrier_state
+
+        fits_budget = (
+            total_peak <= budget
+            and cumulative_state <= state_limit
+            and all(s["status"] != "EXCEEDS_BUDGET" for s in step_reports)
+        )
+        state_frac = float(getattr(self._memory_guard, "state_fraction", 0.50)) or 0.50
+        req_usable = max(float(total_peak), float(cumulative_state) / state_frac)
+        min_rec_mb = max(0.01, (req_usable / safety) / (1024.0 * 1024.0) * 1.15)
+
+        return MemoryExplanation(
+            mode=mode,
+            n_rows=int(dc.n_rows or 0),
+            row_size_bytes=int(dc.row_size_bytes),
+            budget_bytes=budget,
+            state_limit_bytes=state_limit,
+            peak_bytes=total_peak,
+            total_state_bytes=cumulative_state,
+            fits_budget=fits_budget,
+            bottleneck_step=bottleneck_step,
+            min_recommended_mb=min_rec_mb,
+            steps=step_reports,
+        )
+
     def __repr__(self) -> str:
         names = ", ".join(self._step_names)
         return f"Pipeline([{names}], fitted={self._fitted})"
@@ -1650,6 +1808,135 @@ class Pipeline:
             f"{''.join(rows)}</table></div>"
         )
 
+
+
+_YAML_CARD_CACHE: Optional[dict[str, dict[str, Any]]] = None
+
+
+def _lookup_yaml_card_meta(step: Any) -> dict[str, Any]:
+    """Lazy lookup of ram_formula / state_class / ooc_status from docs/ml_tools/*.yaml."""
+    global _YAML_CARD_CACHE
+    if _YAML_CARD_CACHE is None:
+        cache: dict[str, dict[str, Any]] = {}
+        try:
+            import pathlib as _pl
+            import yaml as _yaml
+
+            tools_dir = _pl.Path(__file__).resolve().parent.parent / "docs" / "ml_tools"
+            if tools_dir.is_dir():
+                for yp in sorted(tools_dir.glob("[A-W]_*.yaml")):
+                    data = _yaml.safe_load(yp.read_text(encoding="utf-8")) or {}
+                    for st in data.get("subtypes") or []:
+                        for m in st.get("models") or []:
+                            meta = {
+                                "ram_formula": m.get("ram_formula"),
+                                "min_ram_formula": m.get("min_ram_formula"),
+                                "state_class": m.get("state_class"),
+                                "ooc_status": m.get("ooc_status"),
+                                "primitive_reuse": list(m.get("primitive_reuse") or []),
+                            }
+                            for key in (m.get("step_class"), m.get("name"), m.get("cadw_function")):
+                                if key and str(key) not in cache:
+                                    cache[str(key)] = meta
+        except Exception:
+            pass
+        _YAML_CARD_CACHE = cache
+
+    cls_name = type(step).__name__
+    cadw_fn = getattr(step, "cadw_function", None)
+    for k in (cls_name, cadw_fn):
+        if k and str(k) in _YAML_CARD_CACHE:
+            return _YAML_CARD_CACHE[str(k)]
+    return {}
+
+
+class MemoryExplanation:
+    """Pre-flight memory breakdown report returned by `Pipeline.explain_memory(df)`."""
+
+    def __init__(
+        self,
+        *,
+        mode: str,
+        n_rows: int,
+        row_size_bytes: int,
+        budget_bytes: int,
+        state_limit_bytes: int,
+        peak_bytes: int,
+        total_state_bytes: int,
+        fits_budget: bool,
+        bottleneck_step: Optional[str],
+        min_recommended_mb: float,
+        steps: list[dict[str, Any]],
+    ) -> None:
+        self.mode = mode
+        self.n_rows = int(n_rows)
+        self.row_size_bytes = int(row_size_bytes)
+        self.budget_bytes = int(budget_bytes)
+        self.state_limit_bytes = int(state_limit_bytes)
+        self.peak_bytes = int(peak_bytes)
+        self.total_state_bytes = int(total_state_bytes)
+        self.fits_budget = bool(fits_budget)
+        self.bottleneck_step = bottleneck_step
+        self.min_recommended_mb = float(min_recommended_mb)
+        self.steps = list(steps)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "mode": self.mode,
+            "n_rows": self.n_rows,
+            "row_size_bytes": self.row_size_bytes,
+            "budget_bytes": self.budget_bytes,
+            "state_limit_bytes": self.state_limit_bytes,
+            "peak_bytes": self.peak_bytes,
+            "total_state_bytes": self.total_state_bytes,
+            "fits_budget": self.fits_budget,
+            "bottleneck_step": self.bottleneck_step,
+            "min_recommended_mb": round(self.min_recommended_mb, 3),
+            "steps": [dict(s) for s in self.steps],
+        }
+
+    def __str__(self) -> str:
+        status_hdr = "FITS BUDGET" if self.fits_budget else "EXCEEDS BUDGET"
+        lines = [
+            f"Pipeline Memory Explanation [{status_hdr}] (mode={self.mode}, rows={self.n_rows:,}, row_size={self.row_size_bytes} B)",
+            f"  Peak RAM: {self.peak_bytes:,} B / Budget: {self.budget_bytes:,} B | "
+            f"Total State: {self.total_state_bytes:,} B / Limit: {self.state_limit_bytes:,} B",
+            f"  Bottleneck: {self.bottleneck_step or 'none'} | Min Recommended Budget: {self.min_recommended_mb:.2f} MiB",
+            "  ----------------------------------------------------------------------------------------------------",
+            "  #  Step                 Class                Role         State (B)    Peak (B)  Batch   Status",
+        ]
+        for s in self.steps:
+            lines.append(
+                f"  {s['index']:<2d} {s['name']:<20.20s} {s['step_class']:<20.20s} "
+                f"{s['role']:<12.12s} {s['state_bytes']:>9,d} {s['peak_bytes']:>11,d} "
+                f"{str(s['recommended_batch_rows']):>6s}   {s['status']}"
+            )
+        return chr(10).join(lines)
+
+    def _repr_html_(self) -> str:
+        badge = (
+            "<span style='color:green;font-weight:bold'>FITS BUDGET</span>"
+            if self.fits_budget
+            else "<span style='color:#c0392b;font-weight:bold'>EXCEEDS BUDGET</span>"
+        )
+        rows = []
+        for s in self.steps:
+            formula = s.get("ram_formula") or "-"
+            rows.append(
+                f"<tr><td>{s['index']}</td><td>{s['name']}</td><td>{s['step_class']}</td>"
+                f"<td>{s['role']}</td><td>{s['state_bytes']:,} B</td><td>{s['peak_bytes']:,} B</td>"
+                f"<td>{s['recommended_batch_rows']}</td><td><code>{formula}</code></td>"
+                f"<td>{s['status']}</td></tr>"
+            )
+        return (
+            f"<div class='cadw-memory-explain'>"
+            f"<strong>Pipeline Memory Explanation</strong>: {badge} "
+            f"(peak={self.peak_bytes:,} B / budget={self.budget_bytes:,} B, "
+            f"min_recommended={self.min_recommended_mb:.2f} MiB, bottleneck={self.bottleneck_step})"
+            f"<table><tr><th>#</th><th>Step</th><th>Class</th><th>Role</th>"
+            f"<th>State</th><th>Peak</th><th>Batch</th><th>RAM Formula</th><th>Status</th></tr>"
+            f"{''.join(rows)}</table></div>"
+        )
 
 # ============ Step type registry (v0.9.1d) ============
 
