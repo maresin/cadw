@@ -223,3 +223,70 @@ operations:
   memory_guard_site: "replace.batch"
   depends_on: [cadw.dataset.Dataset]
   notes: "Zero-I/O partial column rewrite via pyarrow.compute.if_else."
+
+# --- statistical sample comparison & math transforms (v0.9.277) ---
+- name: ab_test
+  cadw_method: "CadwDataFrame.ab_test"
+  category: statistics
+  status: verified
+  bounded_state: true
+  ram_formula: "2.0 * batch * row_size + 128"
+  min_ram_formula: "2.0 * row_size + 128"
+  memory_guard_site: "ab_test.batch"
+  depends_on: [cadw.ops.reduce.ReduceOp]
+  notes: "Out-of-core A/B hypothesis test (Welch t, Mann-Whitney U, KS)."
+
+- name: compare_samples
+  cadw_method: "CadwDataFrame.compare_samples"
+  category: statistics
+  status: verified
+  bounded_state: true
+  ram_formula: "2.0 * batch * row_size + reservoir_size * 16 + 256"
+  min_ram_formula: "2.0 * row_size + 2048"
+  memory_guard_site: "compare_samples.batch"
+  depends_on: [cadw.ops.stats.ks_2samp, cadw.ops.stats.psi]
+  notes: "Two-sample distribution comparison across numeric & categorical columns."
+
+- name: log1p
+  cadw_method: "CadwDataFrame.log1p"
+  category: column_transform
+  status: verified
+  bounded_state: true
+  ram_formula: "2.0 * batch * row_size + 256"
+  min_ram_formula: "2.0 * row_size + 256"
+  memory_guard_site: "log1p.batch"
+  depends_on: [cadw.dataset.Dataset]
+  notes: "Zero-I/O partial column rewrite via pyarrow.compute.log1p."
+
+- name: sqrt
+  cadw_method: "CadwDataFrame.sqrt"
+  category: column_transform
+  status: verified
+  bounded_state: true
+  ram_formula: "2.0 * batch * row_size + 256"
+  min_ram_formula: "2.0 * row_size + 256"
+  memory_guard_site: "sqrt.batch"
+  depends_on: [cadw.dataset.Dataset]
+  notes: "Zero-I/O partial column rewrite via pyarrow.compute.sqrt."
+
+- name: winsorize
+  cadw_method: "CadwDataFrame.winsorize"
+  category: column_transform
+  status: verified
+  bounded_state: true
+  ram_formula: "2.0 * batch * row_size + 512"
+  min_ram_formula: "2.0 * row_size + 512"
+  memory_guard_site: "clip.batch"
+  depends_on: [cadw.ops.quantile.quantile]
+  notes: "Out-of-core quantile tail clipping."
+
+- name: zscore
+  cadw_method: "CadwDataFrame.zscore"
+  category: column_transform
+  status: verified
+  bounded_state: true
+  ram_formula: "2.5 * batch * row_size + 256"
+  min_ram_formula: "2.5 * row_size + 256"
+  memory_guard_site: "assign.mod_cols"
+  depends_on: [cadw.ops.reduce.ReduceOp]
+  notes: "Out-of-core standard or robust (median/MAD) z-score standardization."

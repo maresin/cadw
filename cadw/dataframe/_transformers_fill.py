@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Optional, cast
 import numpy as np
 
 from typing import TYPE_CHECKING, Sequence
@@ -1064,3 +1064,172 @@ class _TransformersFillMixin(_DataFrameMixinBase):
 
         new_ds = Dataset.from_batches(out_schema, _iter_full(), self._new_dataset_dir())
         return CadwDataFrame(new_ds, memory_guard=self._memory_guard, spill_dir=self._spill_dir)
+
+    def ab_test(
+        self,
+        group_col: str,
+        metric_col: str,
+        *,
+        control: Any = 0,
+        treatment: Any = 1,
+        method: str = "welch",
+        alpha: float = 0.05,
+        reservoir_size: int = 10_000,
+    ) -> dict[str, Any]:
+        """Run an out-of-core A/B test comparing treatment vs control groups."""
+        from cadw.ops.sample_compare import ab_test_df
+        return ab_test_df(
+            self._as_df(),
+            group_col,
+            metric_col,
+            control=control,
+            treatment=treatment,
+            method=method,
+            alpha=alpha,
+            reservoir_size=reservoir_size,
+        )
+
+    def compare_samples(
+        self,
+        other: "CadwDataFrame",
+        columns: Optional[Sequence[str] | str] = None,
+        *,
+        reservoir_size: int = 10_000,
+    ) -> dict[str, dict[str, Any]]:
+        """Compare feature distributions against another CadwDataFrame (Welch t, KS, Mann-Whitney, PSI, Chi2)."""
+        from cadw.ops.sample_compare import compare_samples_df
+        return compare_samples_df(self._as_df(), other, columns=columns, reservoir_size=reservoir_size)
+
+    def _unary_math_transform(
+        self,
+        op_name: str,
+        fn_arr: Any,
+        columns: Optional[Sequence[str] | str] = None,
+    ) -> "CadwDataFrame":
+        from cadw.dataframe import CadwDataFrame
+        from cadw.dataframe_helpers import _modify_columns_via_partial_rewrite
+
+        schema = self._dataset.schema
+        assert schema is not None
+        if columns is None:
+            cols = [
+                c for c in self._columns
+                if pa.types.is_integer(schema.field(c).type) or pa.types.is_floating(schema.field(c).type)
+            ]
+        elif isinstance(columns, str):
+            cols = [columns]
+        else:
+            cols = list(columns)
+        for c in cols:
+            if c not in self._columns:
+                raise KeyError(f"{op_name}: unknown column {c!r}")
+        if not cols:
+            return self._as_df()
+
+        target_set = set(cols)
+        out_schema = pa.schema([
+            pa.field(c, pa.float64(), nullable=True) if c in target_set else schema.field(c)
+            for c in self._columns
+        ])
+
+        if not self._row_filters:
+            mod_schema = pa.schema([pa.field(c, pa.float64(), nullable=True) for c in cols])
+
+            def _iter_mod():
+                for b in self._iter_arrow_batches():
+                    self._memory_guard.check_batch(b, name=f"{op_name}.batch", extra_factor=2.0)
+                    yield pa.RecordBatch.from_arrays([fn_arr(b.column(c)) for c in cols], schema=mod_schema)
+
+            partial = _modify_columns_via_partial_rewrite(self._as_df(), cols, out_schema, _iter_mod)
+            if partial is not None:
+                return partial
+
+        def _iter_full():
+            for b in self._iter_filtered_batches():
+                self._memory_guard.check_batch(b, name=f"{op_name}.batch", extra_factor=2.0)
+                arrays = [fn_arr(b.column(c)) if c in target_set else b.column(c) for c in self._columns]
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(out_schema, _iter_full(), self._new_dataset_dir())
+        return CadwDataFrame(new_ds, memory_guard=self._memory_guard, spill_dir=self._spill_dir)
+
+    def log1p(self, columns: Optional[Sequence[str] | str] = None) -> "CadwDataFrame":
+        """Apply elementwise log(1 + x) across numeric columns (zero-I/O partial rewrite)."""
+        import pyarrow.compute as _pc
+        return self._unary_math_transform("log1p", lambda a: _pc.log1p(_pc.cast(a, pa.float64())), columns=columns)
+
+    def sqrt(self, columns: Optional[Sequence[str] | str] = None) -> "CadwDataFrame":
+        """Apply elementwise sqrt(x) across numeric columns (zero-I/O partial rewrite)."""
+        import pyarrow.compute as _pc
+        return self._unary_math_transform("sqrt", lambda a: _pc.sqrt(_pc.cast(a, pa.float64())), columns=columns)
+
+    def winsorize(
+        self,
+        lower: float = 0.01,
+        upper: float = 0.99,
+        *,
+        columns: Optional[Sequence[str] | str] = None,
+    ) -> "CadwDataFrame":
+        """Clip extreme tails at [lower, upper] quantiles per numeric column (OOC)."""
+        schema = self._dataset.schema
+        assert schema is not None
+        if columns is None:
+            cols = [
+                c for c in self._columns
+                if pa.types.is_integer(schema.field(c).type) or pa.types.is_floating(schema.field(c).type)
+            ]
+        elif isinstance(columns, str):
+            cols = [columns]
+        else:
+            cols = list(columns)
+        df_cur = self._as_df()
+        for c in cols:
+            lo_v = float(cast(float, df_cur.quantile(c, lower)))
+            hi_v = float(cast(float, df_cur.quantile(c, upper)))
+            df_cur = df_cur.clip(lower=lo_v, upper=hi_v, columns=[c])
+        return df_cur
+
+    def zscore(
+        self,
+        columns: Optional[Sequence[str] | str] = None,
+        *,
+        robust: bool = False,
+    ) -> "CadwDataFrame":
+        """Standardize numeric columns via streaming mean/std or robust median/MAD (OOC)."""
+        from cadw.ml.anomaly_ensemble import _MomentsOp
+        from cadw.ops.reduce import reduce
+
+        schema = self._dataset.schema
+        assert schema is not None
+        if columns is None:
+            cols = [
+                c for c in self._columns
+                if pa.types.is_integer(schema.field(c).type) or pa.types.is_floating(schema.field(c).type)
+            ]
+        elif isinstance(columns, str):
+            cols = [columns]
+        else:
+            cols = list(columns)
+
+        df_cur = self._as_df()
+        stats_map: dict[str, tuple[float, float]] = {}
+        for c in cols:
+            if not robust:
+                def _iter_c(col_n=c):
+                    sc = pa.schema([pa.field("v", pa.float64())])
+                    for b in df_cur._iter_filtered_batches():
+                        arr = b.column(col_n).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+                        yield pa.RecordBatch.from_arrays([pa.array(arr, type=pa.float64())], schema=sc)
+                mu, sd = reduce(_iter_c(), _MomentsOp(), self._memory_guard, log=False)
+                stats_map[c] = (mu, sd)
+            else:
+                med = float(cast(float, df_cur.quantile(c, 0.5)))
+                dev_df = df_cur.assign(**{c: lambda bdf, col_n=c, m=med: np.abs(bdf[col_n].to_numpy() - m)})
+                mad = float(cast(float, dev_df.quantile(c, 0.5))) * 1.4826
+                stats_map[c] = (med, mad if mad > 1e-12 else 1.0)
+
+        assign_kwargs = {
+            c: (lambda bdf, col_n=c, mu=stats_map[c][0], sd=stats_map[c][1]: (bdf[col_n].to_numpy() - mu) / sd)
+            for c in cols
+        }
+        return df_cur.assign(**assign_kwargs)

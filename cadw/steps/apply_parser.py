@@ -53,7 +53,7 @@ _DEDUP_METHODS = frozenset({"drop_duplicates"})
 _FILTER_METHODS = frozenset({"dropna", "head", "tail", "filter", "isin"})
 
 _WITH_COLUMN_METHODS = frozenset({
-    "assign", "clip", "replace", "fillna", "astype", "drop", "rename",
+    "assign", "clip", "replace", "log1p", "sqrt", "winsorize", "zscore", "fillna", "astype", "drop", "rename",
     "select", "reset_index", "with_column", "cut", "qcut",
 })
 
