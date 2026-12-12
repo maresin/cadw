@@ -289,3 +289,18 @@ benchmarks:
       time-series foundation models. Numbers are MASE + CRPS aggregate;
       benchmark specifically designed for pretrained models (zero-shot),
       not comparable to from-scratch classical models on M3/M4/M5."
+
+  D4RL:
+    url: https://github.com
+    modality: offline_rl
+    metrics:
+    - ips_value
+    - cumulative_reward
+    warning: Fu et al. 2020 (arXiv:2004.07219) offline RL benchmark suite; compare only within identical task and dataset split.
+
+  Mittelmann_LP_MILP:
+    url: https://asu.edu
+    modality: optimization
+    metrics:
+    - objective_value
+    warning: Hans Mittelmann open-source LP/MILP solver benchmark suite; solver wall-clock and objective depend on problem formulation and tolerance.

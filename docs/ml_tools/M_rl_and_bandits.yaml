@@ -423,14 +423,15 @@ subtypes:
   name: Offline reinforcement learning (Batch RL & OPE)
   description: Learn multi-step Q(s, a) policies and evaluate target policies from logged transitions without online simulators.
   real_life:
-  - Sequential retention & lifecycle offer optimization
+  - Sequential customer retention & lifecycle offer optimization
   - Dynamic pricing and credit limit policy learning
+  - Multi-period inventory replenishment and budget pacing
   benchmarks:
-  - name: cadw_internal
-    url: docs/benches/
+  - name: D4RL
+    url: https://github.com
     metrics:
     - ips_value
-    note: OOC tabular Fitted Q-Iteration and OPE benchmark.
+    note: Fu et al. 2020 (arXiv:2004.07219) standard offline RL benchmark suite; CQL and Q-ensembles rank among top tabular/low-dim methods.
   models:
   - name: FittedQIteration
     display_name: FittedQIteration (Linear Tabular Offline RL)
@@ -445,9 +446,15 @@ subtypes:
     step_module: cadw.ml.offline_rl
     roles:
     - linear_signal
-    purpose: Out-of-core Fitted Q-Iteration (FQI) learning linear per-action Q(s, a) functions from logged transition tables.
+    purpose: >
+      Ernst et al. 2005 (JMLR) — Fitted Q-Iteration (FQI) with linear per-action
+      value approximation Q(s, a) = w_a^T s. Inductive bias: additive linear
+      reward-to-go in state features; fast, low-variance baseline on noisy logs,
+      but underfits sharp state-action thresholds.
     real_life_examples:
-    - Multi-step customer lifecycle retention policy
+    - Multi-step customer lifecycle retention campaigns
+    - Sequential credit-line adjustment under linear risk response
+    - Ad budget pacing across daily time steps
     config:
       n_actions: int
       gamma: float
@@ -456,20 +463,43 @@ subtypes:
     input_api: df
     fit_batched: true
     predict_batched: true
-    depends_on: []
-    benchmark_results: []
-    ram_formula: "n_actions * d * d * 8 + 256 + 2.5 * batch * row_size"
-    min_ram_formula: "n_actions * d * d * 8 + 256 + 2.5 * row_size"
+    depends_on:
+    - cadw.ml.linear.LinearRegressor
+    benchmark_results:
+    - benchmark: D4RL
+      benchmark_url: https://arxiv.org
+      algorithm: Fitted Q-Iteration (Ernst et al. 2005, JMLR)
+      algorithm_source_url: https://jmlr.org
+      algorithm_source_kind: paper
+      attribution: literature
+      task_type: offline_rl
+      n_datasets: null
+      metric: ips_value
+      value: null
+      note: 'no_public_benchmark: Ernst et al. 2005 canonical batch-mode RL baseline.'
+    ram_formula: n_actions * (d * d * f64 + d * f64 + 128) + 256 + 2.5 * batch * row_size
+    formula_evidence:
+      state_arms: offline_rl.py -- n_actions per-action LinearRegressor normal equations (d^2 + d) * f64 + 128
+      state_header: offline_rl.py -- _HEADER_BYTES = 256
+      batch_term: offline_rl.py -- Bellman target construction & batch predict with extra_factor=2.5
+    min_ram_formula: n_actions * (d * d * f64 + d * f64 + 128) + 256 + 2.5 * 1 * row_size
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
     state_type: iterative
     state_class: O(model)
-    bounded_state_dims: {n_actions: 1, d: 2}
+    bounded_state_dims:
+      n_actions: 1
+      d: 2
     bounded_state: true
     n_scalability: full
     streaming_strategy:
-      fit: iterative Bellman target construction via Dataset.from_batches + OOC per-action regressors.
+      fit: iterative Bellman target construction via Dataset.from_batches + OOC per-action LinearRegressor.
       predict: per-batch argmax_a Q(s, a) greedy policy inference.
-    primitive_reuse: [dataset]
+    primitive_reuse:
+    - reduce
+    - dataset
     ooc_status: achieved
+    ooc_strategy: Pattern #1 batch-layer with disk-backed Bellman target Dataset per iteration. Module cadw.ml.offline_rl.
   - name: ConservativeQIteration
     display_name: ConservativeQIteration (CQL-CADWBoost Offline RL)
     aliases: []
@@ -483,9 +513,16 @@ subtypes:
     step_module: cadw.ml.offline_rl
     roles:
     - nonlinear_interactions
-    purpose: Gradient-boosted Fitted Q-Iteration with CQL conservatism penalty against out-of-distribution action overestimation.
+    purpose: >
+      Kumar et al. 2020 (NeurIPS, arXiv:2006.04779) — Conservative Q-Learning
+      (CQL) adapted to histogram gradient boosting. Inductive bias: piecewise-constant
+      tree interactions with log-sum-exp conservatism penalty that lower-bounds
+      out-of-distribution action values; SOTA safeguard against distributional shift
+      on logged business datasets.
     real_life_examples:
-    - Nonlinear sequential promotion & credit limit policies
+    - Nonlinear personalized promo & discount sequencing
+    - Dynamic pricing under sparse historical action coverage
+    - Sequential treatment & healthcare dosage policy learning
     config:
       n_actions: int
       cql_penalty: float
@@ -494,20 +531,42 @@ subtypes:
     input_api: df
     fit_batched: true
     predict_batched: true
-    depends_on: []
-    benchmark_results: []
-    ram_formula: "n_actions * 65536 + 256 + 2.5 * batch * row_size"
-    min_ram_formula: "n_actions * 65536 + 256 + 2.5 * row_size"
+    depends_on:
+    - cadw.ml.cadwboost.CADWBoostRegressor
+    benchmark_results:
+    - benchmark: D4RL
+      benchmark_url: https://arxiv.org
+      algorithm: Conservative Q-Learning (Kumar et al. 2020, NeurIPS)
+      algorithm_source_url: https://github.com
+      algorithm_source_kind: paper
+      attribution: literature
+      task_type: offline_rl
+      n_datasets: null
+      metric: ips_value
+      value: null
+      note: 'no_public_benchmark: Kumar et al. 2020 NeurIPS; top-performing offline RL family on D4RL.'
+    ram_formula: n_actions * 65536 + 256 + 2.5 * batch * row_size
+    formula_evidence:
+      state_trees: offline_rl.py -- n_actions per-action CADWBoostRegressor bounded histogram tree ensembles (~64 KiB/arm)
+      state_header: offline_rl.py -- _HEADER_BYTES = 256
+      batch_term: offline_rl.py -- CQL Bellman target batch computation with extra_factor=2.5
+    min_ram_formula: n_actions * 65536 + 256 + 2.5 * 1 * row_size
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
     state_type: iterative
     state_class: O(model)
-    bounded_state_dims: {n_actions: 1}
+    bounded_state_dims:
+      n_actions: 1
     bounded_state: true
     n_scalability: full
     streaming_strategy:
       fit: iterative conservative Bellman target generation + OOC CADWBoostRegressor per action.
       predict: per-batch greedy policy inference.
-    primitive_reuse: [dataset]
+    primitive_reuse:
+    - reduce
+    - dataset
     ooc_status: achieved
+    ooc_strategy: Pattern #1 batch-layer with disk-backed CQL Bellman targets and OOC histogram boosting. Module cadw.ml.offline_rl.
   - name: QEnsemblePolicy
     display_name: QEnsemblePolicy (Linear FQI + CQL-CADWBoost Ensemble)
     aliases: []
@@ -522,9 +581,15 @@ subtypes:
     roles:
     - linear_signal
     - nonlinear_interactions
-    purpose: Heterogeneous Offline RL policy ensemble blending linear FQI and gradient-boosted CQL to reduce Q-value overestimation.
+    purpose: >
+      An et al. 2021 (NeurIPS, arXiv:2110.01548) / Agarwal et al. 2020 —
+      heterogeneous Q-ensemble blending linear FQI and gradient-boosted CQL.
+      Inductive bias: averaging diverse value approximators curbs Bellman
+      max-operator overestimation bias and improves out-of-sample policy stability.
     real_life_examples:
-    - Low-variance offline policy optimization
+    - Production offline policy rollout with strict downside risk control
+    - High-noise customer lifecycle optimization
+    - Cross-regime pricing and retention policy blending
     config:
       n_actions: int
       gamma: float
@@ -533,20 +598,43 @@ subtypes:
     input_api: df
     fit_batched: true
     predict_batched: true
-    depends_on: []
-    benchmark_results: []
-    ram_formula: "n_actions * (d * d * 8 + 65536) + 512 + 2.5 * batch * row_size"
-    min_ram_formula: "n_actions * (d * d * 8 + 65536) + 512 + 2.5 * row_size"
+    depends_on:
+    - cadw.ml.offline_rl.FittedQIteration
+    - cadw.ml.offline_rl.ConservativeQIteration
+    benchmark_results:
+    - benchmark: D4RL
+      benchmark_url: https://arxiv.org
+      algorithm: Diversified Q-Ensemble (An et al. 2021, NeurIPS)
+      algorithm_source_url: https://arxiv.org
+      algorithm_source_kind: paper
+      attribution: literature
+      task_type: offline_rl
+      n_datasets: null
+      metric: ips_value
+      value: null
+      note: 'no_public_benchmark: An et al. 2021 NeurIPS; ensemble Q-value averaging reduces overestimation.'
+    ram_formula: n_actions * (d * d * f64 + d * f64 + 65664) + 512 + 2.5 * batch * row_size
+    formula_evidence:
+      state_members: offline_rl.py -- sum of FittedQIteration and ConservativeQIteration states
+      batch_term: offline_rl.py -- per-batch averaged Q-matrix inference with extra_factor=2.0
+    min_ram_formula: n_actions * (d * d * f64 + d * f64 + 65664) + 512 + 2.5 * 1 * row_size
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
     state_type: iterative
     state_class: O(model)
-    bounded_state_dims: {n_actions: 1, d: 2}
+    bounded_state_dims:
+      n_actions: 1
+      d: 2
     bounded_state: true
     n_scalability: full
     streaming_strategy:
       fit: sequential linear FQI + gradient-boosted CQL fit.
       predict: per-batch averaged Q-value greedy action selection.
-    primitive_reuse: [dataset]
+    primitive_reuse:
+    - reduce
+    - dataset
     ooc_status: achieved
+    ooc_strategy: Pattern #1 sequential heterogeneous Q-function blend. Module cadw.ml.offline_rl.
   metrics:
   - name: ips_value
     combination: anchor

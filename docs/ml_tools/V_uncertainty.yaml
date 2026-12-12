@@ -157,14 +157,45 @@ subtypes:
     architecture_pattern: A
     step_class: SplitConformal
     step_module: cadw.ml.conformal
+    roles:
+    - calibration
+    purpose: >
+      Papadopoulos et al. 2002 / Lei et al. 2018 (JASA, arXiv:1604.04173) —
+      Inductive Split Conformal Prediction wrapper. Inductive bias: exchangeability
+      of calibration and test samples; provides finite-sample distribution-free
+      coverage guarantee P(Y in [y_lower, y_upper]) >= 1 - alpha for any base regressor.
+    real_life_examples:
+    - Demand & inventory safety-stock prediction intervals
+    - Credit loss and SLA latency worst-case upper bounds
+    - Risk-aware price and ETA range estimation
+    config:
+      alpha: float
+      cal_fraction: float
     cadw_function: SplitConformal
     cadw_module: cadw.ml.conformal
     input_api: df
     fit_batched: true
     predict_batched: true
     depends_on: [cadw.ops.quantile.quantile]
-    ram_formula: "2.0 * batch * row_size + 512"
-    min_ram_formula: "2.0 * row_size + 512"
+    benchmark_results:
+    - benchmark: cadw_internal
+      benchmark_url: docs/benches/
+      algorithm: SplitConformal (Lei et al. 2018, JASA)
+      algorithm_source_url: https://arxiv.org
+      algorithm_source_kind: paper
+      attribution: literature
+      task_type: uncertainty
+      n_datasets: null
+      metric: empirical_coverage
+      value: null
+      note: 'no_public_benchmark: Lei et al. 2018 JASA; canonical distribution-free conformal wrapper.'
+    ram_formula: 2.0 * batch * row_size + 512
+    formula_evidence:
+      state_qhat: conformal.py -- scalar _q_hat + base estimator state + 256 B header
+      batch_term: conformal.py -- per-batch [yhat - q, yhat + q] emission with extra_factor=1.5
+    min_ram_formula: 2.0 * 1 * row_size + 512
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
     state_type: aggregation
     state_class: O(1)
     bounded_state: true
@@ -174,6 +205,7 @@ subtypes:
       predict: per-batch [y_pred - q_hat, y_pred + q_hat] interval emission.
     primitive_reuse: [quantile, dataset]
     ooc_status: achieved
+    ooc_strategy: Pattern #1 streaming calibration quantile + per-batch interval emission.
     roles:
     - calibration
     purpose: 'Papadopoulos 2002 / Vovk 2005: split conformal. Hold-out calibration set; interval = prediction +/- quantile

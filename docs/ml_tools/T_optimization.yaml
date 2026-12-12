@@ -279,14 +279,15 @@ subtypes:
   name: Tabular linear and mixed-integer optimization
   description: Large-scale LP / MILP / Knapsack resource allocation over CadwDataFrame columns via HiGHS.
   real_life:
-  - Marketing budget & uplift allocation
-  - Supply chain capacity & assignment optimization
+  - Marketing budget & CATE/uplift campaign allocation
+  - Supply chain capacity, routing & assignment optimization
+  - Credit portfolio and pricing constraint optimization
   benchmarks:
-  - name: cadw_internal
-    url: docs/benches/
+  - name: Mittelmann_LP_MILP
+    url: https://asu.edu
     metrics:
     - objective_value
-    note: OOC tabular MILP allocation benchmark.
+    note: Hans Mittelmann open-source LP/MILP benchmark suite; HiGHS leads open-source simplex/MIP solvers.
   models:
   - name: TableOptimizer
     display_name: TableOptimizer (LP / MILP / Knapsack via HiGHS)
@@ -302,11 +303,15 @@ subtypes:
     roles:
     - linear_signal
     purpose: >
-      Out-of-core tabular linear and mixed-integer programming solver (HiGHS)
-      for budget-constrained allocation, knapsack selection, and group quotas.
+      Huangfu & Hall 2018 (Math. Prog. Comp.) — HiGHS dual revised simplex and
+      branch-and-cut MILP solver over CadwDataFrame columns. Inductive bias:
+      exact global optimum under linear objective and linear/integer constraints;
+      best choice for post-ML prescriptive decisions (uplift allocation, quotas,
+      knapsack selection), unsuitable for non-convex nonlinear objectives.
     real_life_examples:
-    - Uplift-driven promo budget allocation
-    - Multi-constraint resource scheduling
+    - Uplift-driven promo budget allocation with segment quotas
+    - Warehouse-to-store shipment and capacity assignment
+    - Loan approval optimization under portfolio risk caps
     config:
       objective_col: str
       integrality: str
@@ -316,18 +321,36 @@ subtypes:
     fit_batched: true
     predict_batched: true
     depends_on: []
-    benchmark_results: []
-    ram_formula: "n_rows * (n_constraints + 4) * 8 + 65536"
-    min_ram_formula: "n_rows * 32 + 65536"
+    benchmark_results:
+    - benchmark: Mittelmann_LP_MILP
+      benchmark_url: https://asu.edu
+      algorithm: HiGHS (Huangfu & Hall 2018, scipy.optimize.milp)
+      algorithm_source_url: https://highs.dev
+      algorithm_source_kind: code
+      attribution: literature
+      task_type: optimization
+      n_datasets: null
+      metric: objective_value
+      value: null
+      note: 'no_public_benchmark: HiGHS is the #1 open-source LP/MILP solver on Mittelmann benchmarks.'
+    ram_formula: n_rows * (n_constraints + 4) * f64 * 4 + 131072
+    formula_evidence:
+      state_vectors: optimization.py -- c, lb, ub, constraint columns + 4x HiGHS C++ simplex/BnB workspace
+      state_header: optimization.py -- 131072 B base solver overhead
+    min_ram_formula: n_rows * 4 * f64 * 4 + 131072
+    min_ram_evidence:
+      derived_from: ram_formula (n_constraints=0)
     state_type: aggregation
     state_class: O(n)
     bounded_state: false
     n_scalability: refuse_at_guard
     streaming_strategy:
-      fit: streaming vector extraction guarded by MemoryGuard.check_state + C++ HiGHS solver.
+      fit: streaming vector extraction guarded by 4x MemoryGuard.check_state + C++ HiGHS solver.
       predict: streaming decision column emission via Dataset.from_batches.
-    primitive_reuse: [dataset]
+    primitive_reuse:
+    - dataset
     ooc_status: achieved
+    ooc_strategy: Pattern #3 memory-guarded compact vector extraction + C++ HiGHS solver + streaming emission.
   - name: BayesianOptimizer
     display_name: BayesianOptimizer (GP-EI Surrogate Search)
     aliases: []
@@ -342,11 +365,14 @@ subtypes:
     roles:
     - probabilistic
     purpose: >
-      Sequential Gaussian-Process surrogate optimizer with Expected Improvement
-      acquisition for hyperparameter and black-box optimization.
+      Mockus 1975 / Jones et al. 1998 (J. Global Optimization) — RBF Gaussian-Process
+      surrogate with Expected Improvement (EI) acquisition. Inductive bias: smooth
+      objective surface over low/moderate-dimensional hyperparameter spaces;
+      sample-efficient when each evaluation is expensive (e.g. Pipeline CV).
     real_life_examples:
-    - Pipeline hyperparameter tuning
-    - Simulation parameter optimization
+    - Pipeline hyperparameter tuning via cross_validate
+    - Expensive physical or financial simulation calibration
+    - Low-dimensional black-box threshold optimization
     config:
       n_initial: int
       n_iter: int
@@ -356,9 +382,24 @@ subtypes:
     fit_batched: false
     predict_batched: false
     depends_on: []
-    benchmark_results: []
-    ram_formula: "(n_initial + n_iter) * 256 + 16384"
+    benchmark_results:
+    - benchmark: HPOBench
+      benchmark_url: https://github.com
+      algorithm: GP-EI Surrogate Search (Jones et al. 1998)
+      algorithm_source_url: https://springer.com
+      algorithm_source_kind: paper
+      attribution: literature
+      task_type: optimization
+      n_datasets: null
+      metric: best_found_value
+      value: null
+      note: 'no_public_benchmark: Jones et al. 1998 EGO; canonical sample-efficient HPO baseline.'
+    ram_formula: (n_initial + n_iter) * 256 + 16384
+    formula_evidence:
+      state_history: optimization.py -- (n_initial + n_iter) encoded candidate vectors & kernel matrix
     min_ram_formula: "16384"
+    min_ram_evidence:
+      derived_from: ram_formula (minimal trials)
     state_type: iterative
     state_class: O(1)
     bounded_state: true
@@ -368,6 +409,7 @@ subtypes:
       predict: returns optimal parameter configuration.
     primitive_reuse: []
     ooc_status: achieved
+    ooc_strategy: O(1) relative to dataset rows; stores only HPO trial history.
   metrics:
   - name: objective_value
     combination: anchor
