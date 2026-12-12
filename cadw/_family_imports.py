@@ -4,7 +4,7 @@
 Заполнение остальных семейств — только имена, проверенные `grep '^class ' cadw/ml/<файл>`; пустые списки — не ошибка.
 """
 FAMILIES = ("classification", "clustering", "anomaly", "dim_reduction", "regression", "survival",
-            "causal", "recsys", "ltr", "bandits", "density", "optimization", "uncertainty",
+            "causal", "recsys", "ltr", "rl", "bandits", "density", "optimization", "uncertainty",
             "probabilistic", "generative", "eda", "association", "nlp")
 SCHEME = {f: [] for f in FAMILIES}
 
@@ -102,7 +102,7 @@ SCHEME["ltr"] = [
     ("cadw.ml.pairwise_logistic", "PairwiseLogisticModel", "PairwiseLogistic"),
 ]
 
-SCHEME["bandits"] = [
+SCHEME["rl"] = [
     ("cadw.ml.bandits", "EpsilonGreedy", "EpsilonGreedy"),
     ("cadw.ml.bandits", "UCB1", "UCB1"),
     ("cadw.ml.bandits", "ThompsonSampling", "ThompsonSampling"),
@@ -112,6 +112,8 @@ SCHEME["bandits"] = [
     ("cadw.ml.offline_rl", "QEnsemblePolicy", "QEnsemblePolicy"),
     ("cadw.ml.offline_rl", "OffPolicyEvaluator", "OffPolicyEvaluator"),
 ]
+
+SCHEME["bandits"] = list(SCHEME["rl"])
 
 SCHEME["density"] = [
     ("cadw.ml.kernel_density", "KernelDensityModel", "KernelDensity"),
