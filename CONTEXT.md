@@ -22,6 +22,7 @@ Reduce / HashShuffle / Sort.
 ## Where to look
 
 ### Decisions & rules
+- `docs/MODEL_IMPLEMENTATION_PLAYBOOK.md` — канонический регламент реализации моделей/трансформеров, OOC-примитивов, калибровки RAM (`measure_peak`), YAML-карточек и `pyright`
 - `docs/decisions/00_index.md` — TOC + reading guide (начни здесь)
 - `docs/decisions/01_intro_principles.md` — philosophy, glossary
 - `docs/decisions/02_primitives.md` — Reduce, Shuffle, Sort, why 3
