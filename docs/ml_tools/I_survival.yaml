@@ -390,6 +390,48 @@ subtypes:
       metric: c_index
       value: null
       note: 'no_public_benchmark: DeepHit reports on its own synthetic + METABRIC splits; no public LB on sksurv collection'
+  - name: SurvivalEnsemble
+    display_name: SurvivalEnsemble (Heterogeneous Survival Ensemble)
+    aliases: [fit_survival_ensemble]
+    tier: sota
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: SurvivalEnsemble
+    step_module: cadw.ml.survival_ensemble
+    roles:
+    - linear_signal
+    - probabilistic
+    purpose: >
+      Heterogeneous out-of-core survival analysis ensemble combining semi-parametric
+      CoxPH and parametric WeibullAFT hazard models via streaming Welford z-score
+      risk calibration.
+    real_life_examples:
+    - Multi-parameterization churn & time-to-event risk ranking
+    config:
+      event_col: str
+    cadw_function: fit_survival_ensemble
+    cadw_module: cadw.ml.survival_ensemble
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on:
+    - cadw.ops.reduce.ReduceOp
+    benchmark_results: []
+    ram_formula: "batch * row_size + n_models * 512 + 256"
+    min_ram_formula: "row_size + n_models * 512 + 256"
+    state_type: mixed
+    state_class: O(model)
+    bounded_state_dims: {n_models: 1}
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: sequential survival model fit + O(1) Welford ReduceOp risk calibration.
+      predict: per-batch oriented z-score normalization + weighted risk blend.
+    primitive_reuse: [reduce, dataset]
+    ooc_status: achieved
   metrics:
   - name: c_index
     combination: anchor
