@@ -1073,3 +1073,269 @@ from cadw.pipeline import register_step_type as _register_step_type
 _register_step_type("SelectKBest", SelectKBest)
 _register_step_type("CorrelationFilter", CorrelationFilter)
 _register_step_type("SelectFromModel", SelectFromModel)
+
+class RFE(StatefulTransformer):
+    """Recursive Feature Elimination (Guyon et al. 2002) over OOC estimators."""
+
+    is_barrier = True
+    _streamable = False
+    cadw_function = "RFE"
+
+    def __init__(
+        self,
+        estimator: Any,
+        *,
+        feature_cols: Optional[Sequence[str]] = None,
+        y_col: str = "target",
+        n_features_to_select: int = 5,
+        step: int = 1,
+    ) -> None:
+        if int(n_features_to_select) < 1:
+            raise ValueError(f"RFE: n_features_to_select must be >= 1; got {n_features_to_select}")
+        if int(step) < 1:
+            raise ValueError(f"RFE: step must be >= 1; got {step}")
+        self.estimator = estimator
+        self.feature_cols: Optional[list[str]] = list(feature_cols) if feature_cols is not None else None
+        self.y_col = str(y_col)
+        self.n_features_to_select = int(n_features_to_select)
+        self.step = int(step)
+        self.ranking_: dict[str, int] = {}
+        self.selected_features_: list[str] = []
+
+    def _clone_and_fit(self, df, cols: list[str], target_col: str) -> np.ndarray:
+        import copy
+        est = copy.deepcopy(self.estimator)
+        for attr in ("X_cols", "_X_cols", "x_cols", "_x_cols", "feature_cols", "_feature_cols", "columns"):
+            if hasattr(est, attr):
+                setattr(est, attr, list(cols))
+        if hasattr(est, "_spec") and isinstance(getattr(est, "_spec"), dict):
+            est._spec["x_cols"] = list(cols)
+        for y_attr in ("y_col", "_y_col"):
+            if hasattr(est, y_attr):
+                setattr(est, y_attr, target_col)
+        if hasattr(est, "_fitted_"):
+            setattr(est, "_fitted_", False)
+        est.fit(df.select([*cols, target_col]), target=target_col)
+        raw_imp = getattr(est, "feature_importances_", None)
+        if raw_imp is None:
+            coef = getattr(est, "coef_", None)
+            if coef is None and hasattr(est, "_model"):
+                coef = getattr(est._model, "coef_", None)
+            if coef is not None:
+                c_arr = np.asarray(coef, dtype=np.float64)
+                raw_imp = np.mean(np.abs(c_arr), axis=0) if c_arr.ndim > 1 else np.abs(c_arr)
+        if raw_imp is None:
+            raw_imp = np.ones(len(cols), dtype=np.float64)
+        return np.asarray(raw_imp, dtype=np.float64).ravel()[: len(cols)]
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        if isinstance(target, str) and target:
+            self.y_col = target
+        schema = df._dataset.schema
+        assert schema is not None
+        cols = list(self.feature_cols) if self.feature_cols is not None else [
+            c for c in df.columns
+            if c != self.y_col and (pa.types.is_integer(schema.field(c).type) or pa.types.is_floating(schema.field(c).type))
+        ]
+        self.feature_cols = cols
+        remaining = list(cols)
+        ranks = {c: 1 for c in cols}
+        n_target = min(self.n_features_to_select, len(cols))
+
+        while len(remaining) > n_target:
+            imp = self._clone_and_fit(df, remaining, self.y_col)
+            n_drop = min(self.step, len(remaining) - n_target)
+            order = np.argsort(imp)
+            drop_set = {remaining[int(i)] for i in order[:n_drop]}
+            for c in drop_set:
+                ranks[c] = len(remaining)
+            remaining = [c for c in remaining if c not in drop_set]
+
+        self.ranking_ = ranks
+        self.selected_features_ = remaining
+        self._fitted_ = True
+        return self
+
+    def transform_batches(self, batches, schema: pa.Schema):
+        if not getattr(self, "_fitted_", False):
+            raise RuntimeError("RFE: call fit() before transform()")
+        drop_set = set(self.feature_cols or []) - set(self.selected_features_)
+        out_schema = pa.schema([pa.field(f.name, f.type, nullable=True) for f in schema if f.name not in drop_set])
+        for b in batches:
+            yield pa.RecordBatch.from_arrays([b.column(f.name) for f in out_schema], schema=out_schema)
+
+    def transform(self, df):
+        from cadw import CadwDataFrame
+        mg = getattr(df, "_memory_guard", None) or MemoryGuard(max_memory_mb=64)
+        drop_set = set(self.feature_cols or []) - set(self.selected_features_)
+        out_schema = pa.schema([pa.field(f.name, f.type, nullable=True) for f in df._dataset.schema if f.name not in drop_set])
+        ds = Dataset.from_batches(out_schema, self.transform_batches(df._iter_filtered_batches(), df._dataset.schema), df._new_dataset_dir())
+        return CadwDataFrame(ds, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None))
+
+    def state_bytes(self) -> int:
+        return 256 + len(self.ranking_) * 64 if self.ranking_ else 0
+
+    def estimate_state_bytes(self, dc=None) -> int:
+        d = len(self.feature_cols) if self.feature_cols else (len(getattr(dc, "columns", ())) or 8)
+        return 256 + d * 64
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "feature_cols": list(self.feature_cols) if self.feature_cols is not None else None,
+            "y_col": self.y_col, "n_features_to_select": self.n_features_to_select,
+            "step": self.step, "ranking": dict(self.ranking_),
+            "selected_features": list(self.selected_features_), "fitted": bool(getattr(self, "_fitted_", False)),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "RFE":
+        if "state" in d and isinstance(d["state"], dict):
+            d = {**d, **d["state"]}
+        obj = cls(
+            estimator=None, feature_cols=d.get("feature_cols"), y_col=d.get("y_col", "target"),
+            n_features_to_select=int(d.get("n_features_to_select", 5)), step=int(d.get("step", 1)),
+        )
+        obj.ranking_ = {k: int(v) for k, v in d.get("ranking", {}).items()}
+        obj.selected_features_ = list(d.get("selected_features", []))
+        obj._fitted_ = bool(d.get("fitted", False))
+        return obj
+
+class MRMRSelector(StatefulTransformer):
+    """Streaming O(d^2)-RAM Minimum Redundancy Maximum Relevance selector (Peng et al. 2005)."""
+
+    is_barrier = True
+    _streamable = False
+    cadw_function = "MRMRSelector"
+
+    def __init__(
+        self,
+        feature_cols: Optional[Sequence[str]] = None,
+        *,
+        y_col: str = "target",
+        k: int = 10,
+    ) -> None:
+        if int(k) < 1:
+            raise ValueError(f"MRMRSelector: k must be >= 1; got {k}")
+        self.feature_cols: Optional[list[str]] = list(feature_cols) if feature_cols is not None else None
+        self.y_col = str(y_col)
+        self.k = int(k)
+        self.scores_: dict[str, float] = {}
+        self.selected_features_: list[str] = []
+
+    def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
+        mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None) or MemoryGuard(max_memory_mb=64)
+        if isinstance(target, str) and target:
+            self.y_col = target
+        schema = df._dataset.schema
+        assert schema is not None
+        cols = list(self.feature_cols) if self.feature_cols is not None else [
+            c for c in df.columns
+            if c != self.y_col and (pa.types.is_integer(schema.field(c).type) or pa.types.is_floating(schema.field(c).type))
+        ]
+        self.feature_cols = cols
+        d = len(cols)
+        mg.check_state(256 + d * d * 8 + d * 32, name="mrmr_selector.state")
+
+        n_tot = 0.0
+        sx = np.zeros(d, dtype=np.float64)
+        xtx = np.zeros((d, d), dtype=np.float64)
+        sy = 0.0
+        syy = 0.0
+        sxy = np.zeros(d, dtype=np.float64)
+        for b in df.select([*cols, self.y_col])._iter_filtered_batches():
+            if b.num_rows == 0:
+                continue
+            mg.check_batch(b, name="mrmr_selector.batch", extra_factor=1.5)
+            y_arr = b.column(self.y_col).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+            X_mat = np.column_stack([b.column(c).to_numpy(zero_copy_only=False).astype(np.float64, copy=False) for c in cols])
+            valid = ~np.isnan(y_arr) & ~np.any(np.isnan(X_mat), axis=1)
+            if not np.any(valid):
+                continue
+            Xv = X_mat[valid]
+            yv = y_arr[valid]
+            n_tot += float(len(yv))
+            sx += np.sum(Xv, axis=0)
+            xtx += Xv.T @ Xv
+            sy += float(np.sum(yv))
+            syy += float(np.sum(yv * yv))
+            sxy += Xv.T @ yv
+
+        if n_tot > 2.0:
+            cov_xx = xtx - np.outer(sx, sx) / n_tot
+            var_x = np.maximum(np.diag(cov_xx), 1e-18)
+            std_x = np.sqrt(var_x)
+            corr_xx = np.abs(cov_xx / np.outer(std_x, std_x))
+            cov_xy = sxy - (sx * sy) / n_tot
+            var_y = max(syy - (sy * sy) / n_tot, 1e-18)
+            r2 = np.clip((cov_xy * cov_xy) / (var_x * var_y), 0.0, 1.0 - 1e-12)
+            rel = (r2 / (1.0 - r2)) * (n_tot - 2.0)
+        else:
+            corr_xx = np.eye(d, dtype=np.float64)
+            rel = np.zeros(d, dtype=np.float64)
+
+        n_keep = min(self.k, d)
+        selected_idx: list[int] = []
+        cand_idx = set(range(d))
+        self.scores_ = {}
+        for _step in range(n_keep):
+            best_j = -1
+            best_val = -np.inf
+            for j in cand_idx:
+                red = float(np.mean([corr_xx[j, s] for s in selected_idx])) if selected_idx else 0.0
+                score = float(rel[j]) / (red + 1e-3)
+                if score > best_val:
+                    best_val = score
+                    best_j = j
+            if best_j < 0:
+                break
+            selected_idx.append(best_j)
+            cand_idx.remove(best_j)
+            self.scores_[cols[best_j]] = best_val
+
+        keep_set = set(selected_idx)
+        self.selected_features_ = [cols[i] for i in range(d) if i in keep_set]
+        self._fitted_ = True
+        return self
+
+    def transform_batches(self, batches, schema: pa.Schema):
+        if not getattr(self, "_fitted_", False):
+            raise RuntimeError("MRMRSelector: call fit() before transform()")
+        drop_set = set(self.feature_cols or []) - set(self.selected_features_)
+        out_schema = pa.schema([pa.field(f.name, f.type, nullable=True) for f in schema if f.name not in drop_set])
+        for b in batches:
+            yield pa.RecordBatch.from_arrays([b.column(f.name) for f in out_schema], schema=out_schema)
+
+    def transform(self, df):
+        from cadw import CadwDataFrame
+        mg = getattr(df, "_memory_guard", None) or MemoryGuard(max_memory_mb=64)
+        drop_set = set(self.feature_cols or []) - set(self.selected_features_)
+        out_schema = pa.schema([pa.field(f.name, f.type, nullable=True) for f in df._dataset.schema if f.name not in drop_set])
+        ds = Dataset.from_batches(out_schema, self.transform_batches(df._iter_filtered_batches(), df._dataset.schema), df._new_dataset_dir())
+        return CadwDataFrame(ds, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None))
+
+    def state_bytes(self) -> int:
+        return 256 + len(self.scores_) * 64 if self.scores_ else 0
+
+    def estimate_state_bytes(self, dc=None) -> int:
+        d = len(self.feature_cols) if self.feature_cols else (len(getattr(dc, "columns", ())) or 8)
+        return 256 + d * d * 8 + d * 32
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "feature_cols": list(self.feature_cols) if self.feature_cols is not None else None,
+            "y_col": self.y_col, "k": self.k, "scores": dict(self.scores_),
+            "selected_features": list(self.selected_features_), "fitted": bool(getattr(self, "_fitted_", False)),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "MRMRSelector":
+        if "state" in d and isinstance(d["state"], dict):
+            d = {**d, **d["state"]}
+        obj = cls(feature_cols=d.get("feature_cols"), y_col=d.get("y_col", "target"), k=int(d.get("k", 10)))
+        obj.scores_ = {k: float(v) for k, v in d.get("scores", {}).items()}
+        obj.selected_features_ = list(d.get("selected_features", []))
+        obj._fitted_ = bool(d.get("fitted", False))
+        return obj
+
+_register_step_type("RFE", RFE)
+_register_step_type("MRMRSelector", MRMRSelector)

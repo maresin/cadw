@@ -1656,6 +1656,116 @@ subtypes:
     primitive_reuse:
     - reduce
     ooc_status: achieved
+  - name: RFE
+    display_name: RFE (Recursive Feature Elimination)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: RFE
+    step_module: cadw.prep.feature_select
+    roles:
+    - feature_selection
+    purpose: 'Guyon et al. 2002 (Machine Learning) — iterative wrapper backward feature elimination using OOC estimator weights or feature importances.'
+    real_life_examples:
+    - Iterative feature pruning for Ridge, LogisticRegression, and GBDT tabular scorecards
+    config:
+      n_features_to_select: int
+      step: int
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: sklearn.feature_selection.RFE
+      algorithm_source_url: https://scikit-learn.org
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: feature_selection
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: wrapper feature selection evaluated via downstream pipelines.'
+    cadw_function: RFE
+    cadw_module: cadw.prep.feature_select
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: d * 64 + 2.0 * batch * row_size + 2097152
+    formula_evidence:
+      state_rank: feature_select.py -- feature ranking dictionary (d * 64 B) + 2 MiB estimator wrapper workspace
+    min_ram_formula: 1 * 64 + 2.0 * 1 * row_size + 2097152
+    min_ram_evidence:
+      derived_from: ram_formula (d=1, batch=1)
+    state_type: aggregation
+    state_class: O(d)
+    bounded_state_dims:
+      d: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: iterative OOC estimator refitting with step-wise pruning of lowest-importance features.
+      predict: per-batch column projection keeping selected features.
+    primitive_reuse:
+    - reduce
+    ooc_status: achieved
+  - name: MRMRSelector
+    display_name: MRMRSelector (Minimum Redundancy Maximum Relevance)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: MRMRSelector
+    step_module: cadw.prep.feature_select
+    roles:
+    - feature_selection
+    purpose: 'Peng et al. 2005 (IEEE TPAMI) — greedy single-pass O(d^2)-RAM selection maximizing target F-relevance while penalizing pairwise feature correlation redundancy.'
+    real_life_examples:
+    - High-dimensional tabular AutoML feature selection with strong inter-feature correlations
+    config:
+      k: int
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: mrmr.mrmr_regression
+      algorithm_source_url: https://github.com
+      algorithm_source_kind: repo
+      attribution: literature
+      task_type: feature_selection
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: mRMR selection evaluated via downstream tabular pipelines.'
+    cadw_function: MRMRSelector
+    cadw_module: cadw.prep.feature_select
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: d * d * f64 + d * f64 * 4 + 2.0 * batch * row_size + 262144
+    formula_evidence:
+      primitive_xtx: PRIMITIVES.yaml XTXOp = d * d * f64 + d * f64 * 2 + 256 + 256 KiB Arrow workspace
+    min_ram_formula: 1 * 1 * f64 + 1 * f64 * 4 + 2.0 * 1 * row_size + 262144
+    min_ram_evidence:
+      derived_from: ram_formula (d=1, batch=1)
+    state_type: aggregation
+    state_class: O(d^2)
+    bounded_state_dims:
+      d: 2
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: single-pass streaming X^T X and X^T y sufficient statistics (O(d^2) RAM) + greedy mRMR ranking.
+      predict: per-batch column projection keeping selected features.
+    primitive_reuse:
+    - reduce
+    - XTXOp
+    ooc_status: achieved
   benchmarks:
   - name: OpenML_Benchmarks
     url: https://www.openml.org/search?type=benchmark
@@ -2010,6 +2120,113 @@ subtypes:
   - Train/test split with class balance
   - Reservoir sampling from a stream
   - SMOTE on rare events
+  - name: RandomUnderSampler
+    display_name: RandomUnderSampler (Streaming Majority Class Undersampling)
+    aliases: []
+    tier: baseline
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: RandomUnderSampler
+    step_module: cadw.prep.resampling
+    roles:
+    - representation
+    purpose: 'Streaming O(batch)-RAM random majority class undersampling supporting binary and multiclass targets without synthetic generation.'
+    real_life_examples:
+    - Fast class balancing on massive click-through and fraud tables exceeding RAM
+    config:
+      sampling_strategy: float
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: imblearn.under_sampling.RandomUnderSampler
+      algorithm_source_url: https://imbalanced-learn.org
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: preprocessing
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: undersampling step evaluated on downstream pipelines.'
+    cadw_function: RandomUnderSampler
+    cadw_module: cadw.prep.resampling
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: 2.0 * batch * row_size + 262144
+    formula_evidence:
+      state_probs: resampling.py -- per-class keep probability dict + 256 KiB Arrow batch workspace
+    min_ram_formula: 2.0 * 1 * row_size + 262144
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
+    state_type: elementwise
+    state_class: O(1)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: streaming O(C) class frequency scan.
+      predict: per-batch Bernoulli majority thinning.
+    primitive_reuse:
+    - reduce
+    ooc_status: achieved
+  - name: SMOTENC
+    display_name: SMOTENC (Mixed Numeric & Categorical SMOTE)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: SMOTENC
+    step_module: cadw.prep.resampling
+    roles:
+    - representation
+    purpose: 'Chawla et al. 2002 (JAIR) — mixed numeric-categorical SMOTE synthesizing numeric features via linear interpolation and categorical features via k-nearest neighbor majority vote.'
+    real_life_examples:
+    - Imbalanced credit, insurance, and medical datasets combining continuous and categorical columns
+    config:
+      k_neighbors: int
+      sampling_strategy: float
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: imblearn.over_sampling.SMOTENC
+      algorithm_source_url: https://imbalanced-learn.org
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: preprocessing
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: mixed-type oversampling evaluated on downstream pipelines.'
+    cadw_function: SMOTENC
+    cadw_module: cadw.prep.resampling
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: n_minority * d * f64 * 2 + 2.5 * batch * row_size + 4194304
+    formula_evidence:
+      state_pool: resampling.py -- bounded minority prototype pool + batched kNN synthesis (4 MiB workspace)
+    min_ram_formula: 1 * 1 * f64 * 2 + 2.5 * 1 * row_size + 4194304
+    min_ram_evidence:
+      derived_from: ram_formula (n_minority=1, d=1, batch=1)
+    state_type: aggregation
+    state_class: O(K)
+    bounded_state_dims:
+      n_minority: 1
+      d: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: streaming O(C) class frequency scan.
+      predict: bounded prototype pool batched kNN mixed interpolation/voting + streaming emission.
+    primitive_reuse: []
+    ooc_status: achieved
   benchmarks:
   - name: sklearn_reference
     url: https://scikit-learn.org/stable/modules/
@@ -2202,17 +2419,17 @@ subtypes:
     input_api: df
     fit_batched: true
     predict_batched: true
-    ram_formula: n_minority * n_minority * f64 + n_minority * d * f64 + 2.5 * batch * row_size + 524288
+    ram_formula: n_minority * d * f64 * 2 + 2.5 * batch * row_size + 4194304
     formula_evidence:
       state_minority: resampling.py -- minority feature pool (n_minority * d * f64) + pairwise kNN distance matrix (n_minority^2 * f64) + 512 KiB Arrow workspace
       batch_term: resampling.py -- streaming original & synthesized batch emission with extra_factor=1.5
-    min_ram_formula: 1 * 1 * f64 + 1 * 1 * f64 + 2.5 * 1 * row_size + 524288
+    min_ram_formula: 1 * 1 * f64 * 2 + 2.5 * 1 * row_size + 4194304
     min_ram_evidence:
       derived_from: ram_formula (n_minority=1, d=1, batch=1)
     state_type: aggregation
     state_class: O(K)
     bounded_state_dims:
-      n_minority: 2
+      n_minority: 1
       d: 1
     bounded_state: true
     n_scalability: full

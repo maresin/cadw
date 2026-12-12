@@ -72,3 +72,31 @@ def test_correlation_filter_and_select_from_model_pipeline(tmp_path):
     restored = Pipeline.from_json(pdir)
     out = _collect_table(restored.transform(df))
     assert "f0" in out.column_names and "f1" not in out.column_names and "f2" not in out.column_names
+
+def test_rfe_and_mrmr_selector():
+    from cadw.prep import MRMRSelector, RFE
+
+    rng = np.random.default_rng(23)
+    n = 120
+    x0 = rng.normal(0.0, 1.0, n)
+    x1 = x0 * 0.98 + rng.normal(0.0, 0.05, n)  # redundant copy of x0
+    x2 = rng.normal(0.0, 1.0, n)  # orthogonal signal
+    x3 = rng.normal(0.0, 1.0, n)  # pure noise
+    y = 4.0 * x0 + 2.5 * x2 + rng.normal(0.0, 0.2, n)
+    df = CadwDataFrame.from_table(
+        pa.table({
+            "x0": pa.array(x0, type=pa.float64()),
+            "x1": pa.array(x1, type=pa.float64()),
+            "x2": pa.array(x2, type=pa.float64()),
+            "x3": pa.array(x3, type=pa.float64()),
+            "y": pa.array(y, type=pa.float64()),
+        }),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+
+    mrmr = MRMRSelector(["x0", "x1", "x2", "x3"], y_col="y", k=2).fit(df, target="y")
+    assert len(mrmr.selected_features_) == 2 and "x2" in mrmr.selected_features_ and "x3" not in mrmr.selected_features_
+
+    rfe = RFE(LinearRegressor(["x0", "x1", "x2", "x3"], y_col="y"), feature_cols=["x0", "x1", "x2", "x3"], y_col="y", n_features_to_select=2, step=1).fit(df, target="y")
+    assert len(rfe.selected_features_) == 2
+    assert "x3" not in rfe.selected_features_

@@ -15,5 +15,5 @@ __all__ = [
 from cadw.prep.scalers import MaxAbsScaler, MinMaxScaler, Normalizer, PowerTransformer, QuantileTransformer, RobustScaler, StandardScaler
 from cadw.prep.discretizer import KBinsDiscretizer, PolynomialFeatures
 from cadw.prep.encoders import BinaryEncoder, CatBoostEncoder, FrequencyEncoder, HashingEncoder, OrdinalEncoder, QuantileEncoder, TargetEncoder, WOEEncoder
-from cadw.prep.resampling import SMOTE, WeightedSample
-from cadw.prep.feature_select import CorrelationFilter, FeatureSelector, SelectFromModel, SelectKBest
+from cadw.prep.resampling import RandomUnderSampler, SMOTE, SMOTENC, WeightedSample
+from cadw.prep.feature_select import CorrelationFilter, FeatureSelector, MRMRSelector, RFE, SelectFromModel, SelectKBest
