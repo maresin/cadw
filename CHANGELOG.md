@@ -16,6 +16,16 @@
 
 ## [Unreleased]
 
+## — 2026-12-12 (tabular Offline RL, Split Conformal prediction, and family package exports)
+
+### Added
+- **Tabular Offline Reinforcement Learning (`cadw/ml/offline_rl.py`, `docs/ml_tools/M_rl_and_bandits.yaml`):**
+  - Added `FittedQIteration` (baseline linear FQI), `ConservativeQIteration` (SOTA CQL-CADWBoost FQI), `QEnsemblePolicy` (heterogeneous linear + gradient-boosted policy ensemble), and `OffPolicyEvaluator` (O(1)-RAM `ReduceOp` IPS / SNIPS evaluator), and renamed `M_bandits.yaml` to `M_rl_and_bandits.yaml`.
+- **Distribution-Free Split Conformal Prediction (`cadw/ml/conformal.py`, `docs/ml_tools/V_uncertainty.yaml`):**
+  - Added `SplitConformal` inductive wrapper producing calibrated `[y_lower, y_upper]` intervals via streaming quantile residuals.
+- **Family Package Exports (`cadw/_family_imports.py`):**
+  - Exposed Offline RL, Split Conformal, and Tabular Optimization estimators under `cadw.bandits`, `cadw.uncertainty`, and `cadw.optimization`.
+
 ## — 2026-12-12 (tabular optimization, OOC sample comparison/A/B tests, CV splitters, and streaming I/O)
 
 ### Added
