@@ -1280,6 +1280,49 @@ subtypes:
     ooc_target_version: null
     ooc_alternative: null
     migration_target: null
+  - name: ConsensusClustering
+    display_name: ConsensusClustering (Heterogeneous Cluster Ensemble)
+    aliases: [fit_consensus_clustering]
+    tier: sota
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: ConsensusClustering
+    step_module: cadw.ml.consensus_clustering
+    roles:
+    - local_structure
+    - probabilistic
+    purpose: >
+      Heterogeneous out-of-core consensus clustering combining diverse algorithms
+      (KMeans [centroid] + BIRCH [hierarchical CF-tree] + GMM [probabilistic])
+      via streaming O(K^2) Hungarian label alignment and majority voting.
+    real_life_examples:
+    - Robust multi-algorithm customer segmentation
+    - Ambiguous cluster boundary detection via consensus confidence
+    config:
+      n_clusters: int
+    cadw_function: fit_consensus_clustering
+    cadw_module: cadw.ml.consensus_clustering
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on:
+    - cadw.ops.reduce.ReduceOp
+    benchmark_results: []
+    ram_formula: "batch * row_size + n_clusters * n_clusters * 8 + 2048"
+    min_ram_formula: "row_size + n_clusters * n_clusters * 8 + 2048"
+    state_type: mixed
+    state_class: O(model)
+    bounded_state_dims: {n_clusters: 2}
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: sequential member fit + O(K^2) ReduceOp contingency matrix + Hungarian label alignment.
+      predict: per-batch aligned label voting + consensus confidence score.
+    primitive_reuse: [reduce, dataset]
+    ooc_status: achieved
   - name: KMeansHDBSCAN_consensus
     tier: sota
     depends_on:

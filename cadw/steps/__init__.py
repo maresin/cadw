@@ -35,3 +35,4 @@ __all__ = [
     "FrameMethod", "CompositeStep", "ColumnTransformer",
 ]
 from cadw.ml.anomaly_ensemble import AnomalyEnsemble  # noqa: F401
+from cadw.ml.consensus_clustering import ConsensusClustering  # noqa: F401
