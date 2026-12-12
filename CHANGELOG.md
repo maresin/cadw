@@ -16,6 +16,14 @@
 
 ## [Unreleased]
 
+## — 2026-12-12 (QuantileTransformer, PowerTransformer, streaming Normalizer, and unified O_eda.yaml)
+
+### Added
+- **Non-Linear & Row-Wise Scalers (`cadw/prep/scalers.py`, `cadw/_family_imports.py`):**
+  - Added `QuantileTransformer` (rank mapping to uniform/Gaussian via `reservoir_sample`), `PowerTransformer` (Yeo-Johnson / Box-Cox with MLE power estimation), and stateless streaming `Normalizer` (`fit_iter` + `transform_batches` for L1/L2/Max vector norms).
+- **Unified Preprocessing Catalog (`docs/ml_tools/O_eda.yaml`):**
+  - Merged `docs/ml_tools/S_scalers.yaml` into `docs/ml_tools/O_eda.yaml` (`O3: Feature engineering / encoding`) with full `primitive_reuse` and `formula_evidence` metadata.
+
 ## — 2026-12-12 (OOC GroupImputer, IterativeImputer MICE, TimeSeriesImputer, and advanced interpolation)
 
 ### Added
