@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-13 (OOC SMOTE, WeightedSample, SelectKBest, CorrelationFilter, and SelectFromModel)
+
+### Added
+- **Imbalanced Resampling (`cadw/prep/resampling.py`, `docs/ml_tools/O_eda.yaml` `O6`):**
+  - Added out-of-core `SMOTE` (synthetic minority kNN generation with streaming majority/minority batch emission) and streaming `O(batch)`-RAM `WeightedSample` (Poisson / Bernoulli weighted sampling).
+- **Streaming Univariate & Collinearity Feature Selectors (`cadw/prep/feature_select.py`, `docs/ml_tools/O_eda.yaml` `O4`):**
+  - Added single-pass `O(d)` `SelectKBest` (`f_regression`, `f_classif`, `chi2`), `O(d^2)` `CorrelationFilter`, and meta-selector `SelectFromModel` with `measure_peak`-calibrated RAM formulas.
+
 ## — 2026-12-12 (OOC categorical encoders, KBinsDiscretizer, PolynomialFeatures, and unified cadw/prep layout)
 
 ### Added
