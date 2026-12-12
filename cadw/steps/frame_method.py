@@ -757,3 +757,6 @@ class FrameMethod(Transformer):
             return f"FrameMethod('apply', fn={self.fn!r})"
         kw = ", ".join(f"{k}={v!r}" for k, v in self.kwargs.items())
         return f"FrameMethod({self.method_name!r}, {kw})"
+
+from cadw.pipeline import register_step_type as _register_step_type
+_register_step_type("FrameMethod", FrameMethod)

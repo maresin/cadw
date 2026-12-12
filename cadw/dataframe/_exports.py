@@ -131,6 +131,119 @@ class _ExportsMixin(_DataFrameMixinBase):
 
 
     @classmethod
+    def from_csv(
+        cls,
+        csv_path: str | Path,
+        base_dir: str | Path,
+        *,
+        delimiter: str = ",",
+        block_size: int = 1 << 20,
+        memory_guard: MemoryGuard | None = None,
+        spill_dir: str | Path | None = None,
+    ) -> "CadwDataFrame":
+        """Stream a CSV file into a columnar Dataset under MemoryGuard control."""
+        import pyarrow.csv as _pcsv
+        from ._core import CadwDataFrame
+
+        mg = memory_guard or MemoryGuard(max_memory_mb=100)
+        read_opts = _pcsv.ReadOptions(block_size=int(block_size))
+        parse_opts = _pcsv.ParseOptions(delimiter=delimiter)
+        reader = _pcsv.open_csv(str(csv_path), read_options=read_opts, parse_options=parse_opts)
+
+        def _iter_csv():
+            for rb in reader:
+                if rb.num_rows == 0:
+                    continue
+                mg.check_batch(rb, name="from_csv.batch", extra_factor=2.0)
+                yield rb
+
+        ds = Dataset.from_batches(reader.schema, _iter_csv(), base_dir)
+        return CadwDataFrame(ds, memory_guard=mg, spill_dir=spill_dir)
+
+    @classmethod
+    def from_json(
+        cls,
+        json_path: str | Path,
+        base_dir: str | Path,
+        *,
+        block_size: int = 1 << 20,
+        memory_guard: MemoryGuard | None = None,
+        spill_dir: str | Path | None = None,
+    ) -> "CadwDataFrame":
+        """Stream a newline-delimited JSON (JSONL/NDJSON) file into a columnar Dataset."""
+        import pyarrow.json as _pjson
+        from ._core import CadwDataFrame
+
+        mg = memory_guard or MemoryGuard(max_memory_mb=100)
+        read_opts = _pjson.ReadOptions(block_size=int(block_size))
+        reader = _pjson.open_json(str(json_path), read_options=read_opts)
+
+        def _iter_json():
+            for rb in reader:
+                if rb.num_rows == 0:
+                    continue
+                mg.check_batch(rb, name="from_json.batch", extra_factor=2.0)
+                yield rb
+
+        ds = Dataset.from_batches(reader.schema, _iter_json(), base_dir)
+        return CadwDataFrame(ds, memory_guard=mg, spill_dir=spill_dir)
+
+    @classmethod
+    def from_ipc(
+        cls,
+        ipc_path: str | Path,
+        base_dir: str | Path,
+        *,
+        memory_guard: MemoryGuard | None = None,
+        spill_dir: str | Path | None = None,
+    ) -> "CadwDataFrame":
+        """Stream an Arrow IPC / Feather file into a columnar Dataset."""
+        import pyarrow.ipc as _pipc
+        from ._core import CadwDataFrame
+
+        mg = memory_guard or MemoryGuard(max_memory_mb=100)
+        with pa.OSFile(str(ipc_path), "rb") as src:
+            try:
+                reader = _pipc.open_file(src)
+                schema = reader.schema
+
+                def _iter_ipc():
+                    for i in range(reader.num_record_batches):
+                        rb = reader.get_batch(i)
+                        if rb.num_rows == 0:
+                            continue
+                        mg.check_batch(rb, name="from_ipc.batch", extra_factor=1.5)
+                        yield rb
+
+                ds = Dataset.from_batches(schema, _iter_ipc(), base_dir)
+            except pa.ArrowInvalid:
+                src.seek(0)
+                s_reader = _pipc.open_stream(src)
+                schema = s_reader.schema
+
+                def _iter_stream():
+                    for rb in s_reader:
+                        if rb.num_rows == 0:
+                            continue
+                        mg.check_batch(rb, name="from_ipc.batch", extra_factor=1.5)
+                        yield rb
+
+                ds = Dataset.from_batches(schema, _iter_stream(), base_dir)
+        return CadwDataFrame(ds, memory_guard=mg, spill_dir=spill_dir)
+
+    @classmethod
+    def from_feather(
+        cls,
+        feather_path: str | Path,
+        base_dir: str | Path,
+        *,
+        memory_guard: MemoryGuard | None = None,
+        spill_dir: str | Path | None = None,
+    ) -> "CadwDataFrame":
+        """Alias for `from_ipc` supporting Feather v2 / Arrow IPC files."""
+        return cls.from_ipc(feather_path, base_dir, memory_guard=memory_guard, spill_dir=spill_dir)
+
+    @classmethod
     def from_dataset(
         cls,
         dataset: Dataset,
