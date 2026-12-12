@@ -150,6 +150,9 @@ SCHEME["eda"] = [
     ("cadw.prep.scalers", "MinMaxScaler", "MinMaxScaler"),
     ("cadw.prep.scalers", "RobustScaler", "RobustScaler"),
     ("cadw.prep.scalers", "MaxAbsScaler", "MaxAbsScaler"),
+    ("cadw.prep.scalers", "QuantileTransformer", "QuantileTransformer"),
+    ("cadw.prep.scalers", "PowerTransformer", "PowerTransformer"),
+    ("cadw.prep.scalers", "Normalizer", "Normalizer"),
     ("cadw.prep.one_hot_encoder", "OneHotEncoder", "OneHotEncoder"),
 ]
 

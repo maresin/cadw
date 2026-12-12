@@ -12,3 +12,4 @@ __all__ = [
     "IterativeImputer",
     "TimeSeriesImputer",
 ]
+from cadw.prep.scalers import MaxAbsScaler, MinMaxScaler, Normalizer, PowerTransformer, QuantileTransformer, RobustScaler, StandardScaler

@@ -538,6 +538,352 @@ class RobustScaler(StatefulTransformer):
         return s
 
 
+
+class QuantileTransformer(StatefulTransformer):
+    """Out-of-core rank-based non-linear quantile transformer (uniform or normal output)."""
+
+    is_barrier = True
+    _streamable = False
+    cadw_function = "QuantileTransformer"
+
+    def __init__(
+        self,
+        columns: Optional[Sequence[str]] = None,
+        *,
+        n_quantiles: int = 1000,
+        output_distribution: str = "uniform",
+        subsample: int = 100_000,
+        random_state: int = 42,
+    ) -> None:
+        if output_distribution not in ("uniform", "normal"):
+            raise ValueError(f"QuantileTransformer: output_distribution must be 'uniform' or 'normal'; got {output_distribution!r}")
+        if int(n_quantiles) < 2:
+            raise ValueError(f"QuantileTransformer: n_quantiles must be >= 2; got {n_quantiles}")
+        self._columns = list(columns) if columns is not None else None
+        self.n_quantiles = int(n_quantiles)
+        self.output_distribution = str(output_distribution)
+        self.subsample = int(subsample)
+        self.random_state = int(random_state)
+        self._quantiles_: dict[str, list[float]] = {}
+        self._references_: list[float] = []
+
+    def fit(self, df, target=None, *, memory_guard=None):
+        from cadw.ops.sampling import reservoir_sample
+
+        cols = _resolve_columns(self._columns, df)
+        self._columns = cols
+        refs = np.linspace(0.0, 1.0, self.n_quantiles)
+        self._references_ = refs.tolist()
+        self._quantiles_ = {}
+
+        if cols:
+            mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+            sub_df = df.select(cols)
+            mat, _ = reservoir_sample(sub_df._iter_filtered_batches(), cols, k=self.subsample, seed=self.random_state, memory_guard=mg)
+            for j, c in enumerate(cols):
+                col_vals = mat[:, j] if mat.ndim == 2 and mat.shape[0] > 0 else np.asarray([], dtype=np.float64)
+                col_vals = col_vals[~np.isnan(col_vals)]
+                if len(col_vals) == 0:
+                    self._quantiles_[c] = np.zeros(self.n_quantiles, dtype=np.float64).tolist()
+                else:
+                    self._quantiles_[c] = np.quantile(col_vals, refs).tolist()
+
+        self._fitted_ = True
+        return self
+
+    def transform_batches(self, batches, schema: pa.Schema):
+        if not getattr(self, "_fitted_", False):
+            raise RuntimeError("QuantileTransformer: call fit() before transform()")
+        from scipy.special import ndtri
+
+        refs = np.asarray(self._references_, dtype=np.float64)
+        cols = self._columns or []
+        col_set = set(cols)
+        out_schema = pa.schema([
+            pa.field(f.name, pa.float64(), nullable=True) if f.name in col_set else pa.field(f.name, f.type, nullable=True)
+            for f in schema
+        ])
+        for b in batches:
+            out_arrays = []
+            for name in out_schema.names:
+                if name in col_set:
+                    x = _column_to_f64(b.column(name))
+                    qv = np.asarray(self._quantiles_[name], dtype=np.float64)
+                    u = 0.5 * (np.interp(x, qv, refs) + (1.0 - np.interp(-x, -qv[::-1], 1.0 - refs[::-1])))
+                    if self.output_distribution == "normal":
+                        u = ndtri(np.clip(u, 1e-7, 1.0 - 1e-7))
+                    out_arrays.append(pa.array(u, type=pa.float64()))
+                else:
+                    out_arrays.append(b.column(name))
+            yield pa.RecordBatch.from_arrays(out_arrays, schema=out_schema)
+
+    def transform(self, df):
+        from cadw import CadwDataFrame
+        cols = _resolve_columns(self._columns, df)
+        out_schema = _output_schema(df, set(cols))
+        ds = Dataset.from_batches(out_schema, self.transform_batches(df._iter_filtered_batches(), df._dataset.schema), df._new_dataset_dir())
+        return CadwDataFrame(ds, memory_guard=df._memory_guard, spill_dir=getattr(df, "_spill_dir", None))
+
+    def state_bytes(self) -> int:
+        if not self._quantiles_:
+            return 0
+        return _state_bytes_recursive(self._quantiles_) + _state_bytes_recursive(self._references_)
+
+    def estimate_state_bytes(self, dc=None) -> int:
+        d = len(self._columns) if self._columns else ((len(getattr(dc, 'columns', ())) or 4) if dc is not None else 4)
+        return 256 + d * self.n_quantiles * 8 + self.n_quantiles * 8
+
+    def to_dict(self):
+        return {
+            "columns": self._columns, "n_quantiles": self.n_quantiles,
+            "output_distribution": self.output_distribution, "subsample": self.subsample,
+            "random_state": self.random_state, "quantiles": self._quantiles_,
+            "references": self._references_, "fitted": bool(getattr(self, "_fitted_", False)),
+        }
+
+    @classmethod
+    def from_dict(cls, d):
+        if "state" in d and isinstance(d["state"], dict):
+            d = {**d, **d["state"]}
+        obj = cls(
+            columns=d.get("columns"), n_quantiles=int(d.get("n_quantiles", 1000)),
+            output_distribution=d.get("output_distribution", "uniform"),
+            subsample=int(d.get("subsample", 100_000)), random_state=int(d.get("random_state", 42)),
+        )
+        obj._quantiles_ = dict(d.get("quantiles", {}))
+        obj._references_ = list(d.get("references", []))
+        obj._fitted_ = bool(d.get("fitted", False))
+        return obj
+
+
+
+class PowerTransformer(StatefulTransformer):
+    """Out-of-core Yeo-Johnson or Box-Cox power transformation with optional standardization."""
+
+    is_barrier = True
+    _streamable = False
+    cadw_function = "PowerTransformer"
+
+    def __init__(
+        self,
+        columns: Optional[Sequence[str]] = None,
+        *,
+        method: str = "yeo-johnson",
+        standardize: bool = True,
+        subsample: int = 100_000,
+        random_state: int = 42,
+    ) -> None:
+        if method not in ("yeo-johnson", "box-cox"):
+            raise ValueError(f"PowerTransformer: method must be 'yeo-johnson' or 'box-cox'; got {method!r}")
+        self._columns = list(columns) if columns is not None else None
+        self.method = str(method)
+        self.standardize = bool(standardize)
+        self.subsample = int(subsample)
+        self.random_state = int(random_state)
+        self._lambdas_: dict[str, float] = {}
+        self._means_: dict[str, float] = {}
+        self._stds_: dict[str, float] = {}
+
+    @staticmethod
+    def _apply_power(x: np.ndarray, lmbda: float, method: str) -> np.ndarray:
+        from scipy.special import boxcox
+        if method == "box-cox":
+            if np.any(x <= 0.0):
+                raise ValueError("PowerTransformer(method='box-cox'): input values must be strictly positive")
+            return boxcox(x, lmbda)
+        out = np.empty_like(x, dtype=np.float64)
+        pos = x >= 0.0
+        if np.any(pos):
+            xp = x[pos]
+            out[pos] = np.log1p(xp) if abs(lmbda) < 1e-12 else (np.power(xp + 1.0, lmbda) - 1.0) / lmbda
+        if np.any(~pos):
+            xn = -x[~pos]
+            out[~pos] = -np.log1p(xn) if abs(lmbda - 2.0) < 1e-12 else -(np.power(xn + 1.0, 2.0 - lmbda) - 1.0) / (2.0 - lmbda)
+        return out
+
+    def fit(self, df, target=None, *, memory_guard=None):
+        from scipy.stats import boxcox_normmax, yeojohnson_normmax
+        from cadw.ops.sampling import reservoir_sample
+
+        cols = _resolve_columns(self._columns, df)
+        self._columns = cols
+        self._lambdas_, self._means_, self._stds_ = {}, {}, {}
+
+        if cols:
+            mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None)
+            sub_df = df.select(cols)
+            mat, _ = reservoir_sample(sub_df._iter_filtered_batches(), cols, k=self.subsample, seed=self.random_state, memory_guard=mg)
+            for j, c in enumerate(cols):
+                sample = mat[:, j] if mat.ndim == 2 and mat.shape[0] > 0 else np.asarray([], dtype=np.float64)
+                sample = sample[~np.isnan(sample)]
+                if len(sample) < 3:
+                    lmb = 1.0
+                elif self.method == "box-cox":
+                    if np.any(sample <= 0.0):
+                        raise ValueError(f"PowerTransformer(method='box-cox'): column {c!r} has non-positive values")
+                    lmb_bc: float = float(boxcox_normmax(sample))  # type: ignore[arg-type]
+                    lmb = lmb_bc
+                else:
+                    lmb_yj: float = float(yeojohnson_normmax(sample))  # type: ignore[arg-type]
+                    lmb = lmb_yj
+                self._lambdas_[c] = lmb
+                if len(sample) > 0:
+                    tx = self._apply_power(sample, lmb, self.method)
+                    self._means_[c] = float(np.mean(tx))
+                    sd = float(np.std(tx))
+                    self._stds_[c] = sd if sd > 1e-12 else 1.0
+                else:
+                    self._means_[c] = 0.0
+                    self._stds_[c] = 1.0
+
+        self._fitted_ = True
+        return self
+
+    def transform_batches(self, batches, schema: pa.Schema):
+        if not getattr(self, "_fitted_", False):
+            raise RuntimeError("PowerTransformer: call fit() before transform()")
+        cols = self._columns or []
+        col_set = set(cols)
+        out_schema = pa.schema([
+            pa.field(f.name, pa.float64(), nullable=True) if f.name in col_set else pa.field(f.name, f.type, nullable=True)
+            for f in schema
+        ])
+        for b in batches:
+            out_arrays = []
+            for name in out_schema.names:
+                if name in col_set:
+                    arr = _column_to_f64(b.column(name))
+                    tx = self._apply_power(arr, self._lambdas_[name], self.method)
+                    if self.standardize:
+                        tx = (tx - self._means_[name]) / self._stds_[name]
+                    out_arrays.append(pa.array(tx, type=pa.float64()))
+                else:
+                    out_arrays.append(b.column(name))
+            yield pa.RecordBatch.from_arrays(out_arrays, schema=out_schema)
+
+    def transform(self, df):
+        from cadw import CadwDataFrame
+        cols = _resolve_columns(self._columns, df)
+        out_schema = _output_schema(df, set(cols))
+        ds = Dataset.from_batches(out_schema, self.transform_batches(df._iter_filtered_batches(), df._dataset.schema), df._new_dataset_dir())
+        return CadwDataFrame(ds, memory_guard=df._memory_guard, spill_dir=getattr(df, "_spill_dir", None))
+
+    def state_bytes(self) -> int:
+        if not self._lambdas_:
+            return 0
+        return _state_bytes_recursive(self._lambdas_) + _state_bytes_recursive(self._means_) + _state_bytes_recursive(self._stds_)
+
+    def estimate_state_bytes(self, dc=None) -> int:
+        d = len(self._columns) if self._columns else ((len(getattr(dc, 'columns', ())) or 4) if dc is not None else 4)
+        return 256 + d * 24
+
+    def to_dict(self):
+        return {
+            "columns": self._columns, "method": self.method, "standardize": self.standardize,
+            "subsample": self.subsample, "random_state": self.random_state,
+            "lambdas": self._lambdas_, "means": self._means_, "stds": self._stds_,
+            "fitted": bool(getattr(self, "_fitted_", False)),
+        }
+
+    @classmethod
+    def from_dict(cls, d):
+        if "state" in d and isinstance(d["state"], dict):
+            d = {**d, **d["state"]}
+        obj = cls(
+            columns=d.get("columns"), method=d.get("method", "yeo-johnson"),
+            standardize=bool(d.get("standardize", True)), subsample=int(d.get("subsample", 100_000)),
+            random_state=int(d.get("random_state", 42)),
+        )
+        obj._lambdas_ = dict(d.get("lambdas", {}))
+        obj._means_ = dict(d.get("means", {}))
+        obj._stds_ = dict(d.get("stds", {}))
+        obj._fitted_ = bool(d.get("fitted", False))
+        return obj
+
+
+
+class Normalizer(StatefulTransformer):
+    """Stateless streaming row-wise vector normalizer (L2, L1, or Max norm)."""
+
+    is_barrier = False
+    _streamable = True
+    cadw_function = "Normalizer"
+
+    def __init__(self, columns: Optional[Sequence[str]] = None, *, norm: str = "l2") -> None:
+        if norm not in ("l2", "l1", "max"):
+            raise ValueError(f"Normalizer: norm must be 'l2', 'l1', or 'max'; got {norm!r}")
+        self._columns = list(columns) if columns is not None else None
+        self.norm = str(norm)
+
+    def fit_iter(self, batches, schema: pa.Schema):
+        if self._columns is None:
+            self._columns = [
+                f.name for f in schema
+                if pa.types.is_integer(f.type) or pa.types.is_floating(f.type)
+            ]
+        for b in batches:
+            yield b
+        self._fitted_ = True
+
+    def fit(self, df, target=None, *, memory_guard=None):
+        self._columns = _resolve_columns(self._columns, df)
+        self._fitted_ = True
+        return self
+
+    def transform_batches(self, batches, schema: pa.Schema):
+        from cadw.ops.batch import batch_to_float64_matrix
+
+        cols = self._columns if self._columns is not None else [
+            f.name for f in schema
+            if pa.types.is_integer(f.type) or pa.types.is_floating(f.type)
+        ]
+        col_set = set(cols)
+        out_schema = pa.schema([
+            pa.field(f.name, pa.float64(), nullable=True) if f.name in col_set else pa.field(f.name, f.type, nullable=True)
+            for f in schema
+        ])
+        for b in batches:
+            if not cols or b.num_rows == 0:
+                yield pa.RecordBatch.from_arrays([b.column(n) for n in out_schema.names], schema=out_schema)
+                continue
+            mat = batch_to_float64_matrix(b, cols)
+            if self.norm == "l2":
+                denom = np.linalg.norm(mat, ord=2, axis=1, keepdims=True)
+            elif self.norm == "l1":
+                denom = np.sum(np.abs(mat), axis=1, keepdims=True)
+            else:
+                denom = np.max(np.abs(mat), axis=1, keepdims=True)
+            denom = np.where(denom > 1e-12, denom, 1.0)
+            mat_n = mat / denom
+            col_map = {c: pa.array(mat_n[:, idx], type=pa.float64()) for idx, c in enumerate(cols)}
+            yield pa.RecordBatch.from_arrays([col_map[n] if n in col_set else b.column(n) for n in out_schema.names], schema=out_schema)
+
+    def transform(self, df):
+        from cadw import CadwDataFrame
+        cols = _resolve_columns(self._columns, df)
+        self._columns = cols
+        out_schema = _output_schema(df, set(cols))
+        ds = Dataset.from_batches(out_schema, self.transform_batches(df._iter_filtered_batches(), df._dataset.schema), df._new_dataset_dir())
+        return CadwDataFrame(ds, memory_guard=df._memory_guard, spill_dir=getattr(df, "_spill_dir", None))
+
+    def state_bytes(self) -> int:
+        return 0
+
+    def estimate_state_bytes(self, dc=None) -> int:
+        return 128
+
+    def to_dict(self):
+        return {"columns": self._columns, "norm": self.norm, "fitted": bool(getattr(self, "_fitted_", False))}
+
+    @classmethod
+    def from_dict(cls, d):
+        if "state" in d and isinstance(d["state"], dict):
+            d = {**d, **d["state"]}
+        obj = cls(columns=d.get("columns"), norm=d.get("norm", "l2"))
+        obj._fitted_ = bool(d.get("fitted", False))
+        return obj
+
+
 # ============ Registration (Pipeline.from_json) ============
 
 def _register_scalers():
@@ -546,7 +892,7 @@ def _register_scalers():
         from cadw.pipeline import register_step_type
     except Exception:
         return
-    for cls in (StandardScaler, MinMaxScaler, MaxAbsScaler, RobustScaler):
+    for cls in (StandardScaler, MinMaxScaler, MaxAbsScaler, RobustScaler, QuantileTransformer, PowerTransformer, Normalizer):
         try:
             register_step_type(cls.__name__, cls)
         except Exception:

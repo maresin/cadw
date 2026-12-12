@@ -98,9 +98,8 @@ def test_each_subtype_has_benchmarks_and_roles(path, section_id, subtype):
         assert b.name in bm.benchmarks, (
             f"{label}: benchmark {b.name!r} not in benchmarks.yaml"
         )
-    if path.name != "S_scalers.yaml":
-        for m in subtype.models:
-            assert m.roles, f"{label}.{m.name}: no roles declared"
+    for m in subtype.models:
+        assert m.roles, f"{label}.{m.name}: no roles declared"
 
 
 def test_ensemble_recommendation_only_verified_in_cadw():
@@ -806,8 +805,6 @@ def test_R8_input_api_invariant():
         if not fn:
             continue
         api = card.get("input_api")
-        if api is None and yp.name == "S_scalers.yaml":
-            api = "df"
         if api not in ("df", "series", "dual"):
             bad.append(f"{label}: input_api={api!r}")
             continue
