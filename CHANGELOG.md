@@ -16,6 +16,19 @@
 
 ## [Unreleased]
 
+## — 2026-12-12 (heterogeneous out-of-core ensembles across all ML domains)
+
+### Added
+- **Cross-domain heterogeneous OOC ensembles (`Model(Step)` + `Pipeline` + YAML cards):**
+  - `cadw/ml/stacking.py`: added automatic `SpillDir` `np.memmap` OOF fallback when OOF matrix exceeds `MemoryGuard.state_limit`, streaming `_build_meta_df` via `Dataset.from_batches`, and verified `StackingRegressor` / `BlendingRegressor` in `docs/ml_tools/L_regression.yaml`.
+  - `cadw/ml/anomaly_ensemble.py`: implemented `AnomalyEnsemble` (`IsolationForest` + `LOF` + `GMM`) with streaming O(1) Welford `ReduceOp` z-score calibration and bounded reservoir threshold (`docs/ml_tools/E_anomaly.yaml`).
+  - `cadw/ml/consensus_clustering.py`: implemented `ConsensusClustering` (`KMeans` + `BIRCH` + `GMM`) with streaming O(K^2) Hungarian label alignment and consensus confidence scores (`docs/ml_tools/B_clustering.yaml`).
+  - `cadw/ml/rank_ensemble.py`: implemented `RankBlendEnsemble` (`PairwiseLogistic` + `LambdaMART` + `ListNet` for LTR, and `ALS` + `HybridMF` for RecSys) with streaming Welford z-score calibration (`docs/ml_tools/G_learning_to_rank.yaml`, `docs/ml_tools/F_recsys.yaml`).
+  - `cadw/ml/survival_ensemble.py`: implemented `SurvivalEnsemble` (`CoxPH` + `WeibullAFT`) with oriented risk calibration (`docs/ml_tools/I_survival.yaml`).
+  - `cadw/ml/uplift_ensemble.py`: implemented `UpliftEnsemble` (`MetaLearner(kind='t')` + `DRLearner` + `UpliftForest`) on the native CATE scale (`docs/ml_tools/H_causal.yaml`).
+- **Roadmap & Registry:**
+  - Updated `docs/ROADMAP.md` to v0.9.274+ with cross-domain ensemble architecture and upcoming `explain_memory` / `cadw.adapters` phases.
+
 ## — 2026-12-11 (architectural principle audit: deduplication, streaming OOC predict, and zero-I/O column writes)
 
 ### Changed
