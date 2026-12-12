@@ -279,6 +279,9 @@ class ConsensusClustering(Model):
         return CadwDataFrame(ds, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None))
 
     def estimate_state_bytes(self, dc=None) -> int:
+        if dc is None:
+            from cadw.core.models import DataChars
+            dc = DataChars(n_rows=100, schema=pa.schema([]), row_size_bytes=32)
         total = _HEADER_BYTES + len(self._label_maps) * self._n_clusters * 8
         for _, est, _ in self._fitted_clusterers:
             fn = getattr(est, "estimate_state_bytes", None)

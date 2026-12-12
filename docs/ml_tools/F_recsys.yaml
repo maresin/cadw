@@ -165,6 +165,47 @@ subtypes:
       metric: ndcg_at_k
       value: null
       note: 'no_public_benchmark: GBDT-on-MF per-dataset'
+  - name: RecSysBlendEnsemble
+    display_name: RecSysBlendEnsemble (Heterogeneous RecSys Ensemble)
+    aliases: []
+    tier: sota
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: RankBlendEnsemble
+    step_module: cadw.ml.rank_ensemble
+    roles:
+    - representation
+    - nonlinear_interactions
+    purpose: >
+      Heterogeneous out-of-core recommendation ensemble blending collaborative
+      and content-hybrid factorizers (ALS + HybridMF) via streaming z-score calibration.
+    real_life_examples:
+    - Hybrid collaborative + content recommendation blending
+    config:
+      output_col: str
+    cadw_function: fit_rank_ensemble
+    cadw_module: cadw.ml.rank_ensemble
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on:
+    - cadw.ops.reduce.ReduceOp
+    benchmark_results: []
+    ram_formula: "batch * row_size + n_models * 512 + 256"
+    min_ram_formula: "row_size + n_models * 512 + 256"
+    state_type: mixed
+    state_class: O(model)
+    bounded_state_dims: {n_models: 1}
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: sequential recommender fit + O(1) Welford ReduceOp score calibration.
+      predict: per-batch z-score normalization + weighted linear blend.
+    primitive_reuse: [reduce, dataset]
+    ooc_status: achieved
   metrics:
   - name: ndcg_at_k
     combination: anchor
