@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+from typing import Any, Optional
+import numpy as np
+
 from typing import TYPE_CHECKING, Sequence
 from ._mixin_base import _DataFrameMixinBase
 if TYPE_CHECKING:
@@ -830,3 +833,234 @@ class _TransformersFillMixin(_DataFrameMixinBase):
             spill_dir=self._spill_dir,
         )
 
+
+    def clip(
+        self,
+        lower: Optional[float | int] = None,
+        upper: Optional[float | int] = None,
+        *,
+        columns: Optional[Sequence[str] | str] = None,
+    ) -> "CadwDataFrame":
+        """Clip numeric column values at lower and/or upper thresholds (zero-I/O partial rewrite)."""
+        import pyarrow.compute as _pc
+        from cadw.dataframe import CadwDataFrame
+        from cadw.dataframe_helpers import _modify_columns_via_partial_rewrite
+
+        if lower is None and upper is None:
+            return self._as_df()
+        schema = self._dataset.schema
+        assert schema is not None
+        if columns is None:
+            cols = [
+                c for c in self._columns
+                if pa.types.is_integer(schema.field(c).type) or pa.types.is_floating(schema.field(c).type)
+            ]
+        elif isinstance(columns, str):
+            cols = [columns]
+        else:
+            cols = list(columns)
+        for c in cols:
+            if c not in self._columns:
+                raise KeyError(f"clip: unknown column {c!r}")
+        if not cols:
+            return self._as_df()
+
+        target_set = set(cols)
+        out_fields = [
+            pa.field(c, pa.float64(), nullable=True) if c in target_set else schema.field(c)
+            for c in self._columns
+        ]
+        out_schema = pa.schema(out_fields)
+
+        def _clip_arr(arr: pa.Array) -> Any:
+            res: Any = _pc.cast(arr, pa.float64())
+            if lower is not None:
+                res = _pc.max_element_wise(res, pa.scalar(float(lower), type=pa.float64()))
+            if upper is not None:
+                res = _pc.min_element_wise(res, pa.scalar(float(upper), type=pa.float64()))
+            return res
+
+        if not self._row_filters:
+            mod_schema = pa.schema([pa.field(c, pa.float64(), nullable=True) for c in cols])
+
+            def _iter_mod():
+                for b in self._iter_arrow_batches():
+                    self._memory_guard.check_batch(b, name="clip.batch", extra_factor=2.0)
+                    yield pa.RecordBatch.from_arrays([_clip_arr(b.column(c)) for c in cols], schema=mod_schema)
+
+            partial = _modify_columns_via_partial_rewrite(self._as_df(), cols, out_schema, _iter_mod)
+            if partial is not None:
+                return partial
+
+        def _iter_full():
+            for b in self._iter_filtered_batches():
+                self._memory_guard.check_batch(b, name="clip.batch", extra_factor=2.0)
+                arrays = [_clip_arr(b.column(c)) if c in target_set else b.column(c) for c in self._columns]
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(out_schema, _iter_full(), self._new_dataset_dir())
+        return CadwDataFrame(new_ds, memory_guard=self._memory_guard, spill_dir=self._spill_dir)
+
+    def replace(
+        self,
+        to_replace: Any,
+        value: Any = None,
+        *,
+        columns: Optional[Sequence[str] | str] = None,
+    ) -> "CadwDataFrame":
+        """Replace values across selected columns via streaming Arrow compute (zero-I/O partial rewrite)."""
+        import pyarrow.compute as _pc
+        from cadw.dataframe import CadwDataFrame
+        from cadw.dataframe_helpers import _modify_columns_via_partial_rewrite
+
+        if isinstance(to_replace, dict):
+            mapping = dict(to_replace)
+        else:
+            mapping = {to_replace: value}
+        if not mapping:
+            return self._as_df()
+
+        schema = self._dataset.schema
+        assert schema is not None
+        if columns is None:
+            cols = list(self._columns)
+        elif isinstance(columns, str):
+            cols = [columns]
+        else:
+            cols = list(columns)
+        for c in cols:
+            if c not in self._columns:
+                raise KeyError(f"replace: unknown column {c!r}")
+
+        def _replace_arr(arr: pa.Array) -> pa.Array:
+            res = arr
+            for old_v, new_v in mapping.items():
+                try:
+                    old_sc = pa.scalar(old_v, type=res.type)
+                    new_sc = pa.scalar(new_v, type=res.type)
+                except Exception:
+                    continue
+                mask = _pc.equal(res, old_sc)
+                res = _pc.if_else(mask, new_sc, res)
+            return res
+
+        target_set = set(cols)
+        if not self._row_filters:
+            mod_schema = pa.schema([schema.field(c) for c in cols])
+
+            def _iter_mod():
+                for b in self._iter_arrow_batches():
+                    self._memory_guard.check_batch(b, name="replace.batch", extra_factor=2.0)
+                    yield pa.RecordBatch.from_arrays([_replace_arr(b.column(c)) for c in cols], schema=mod_schema)
+
+            partial = _modify_columns_via_partial_rewrite(self._as_df(), cols, schema, _iter_mod)
+            if partial is not None:
+                return partial
+
+        def _iter_full():
+            for b in self._iter_filtered_batches():
+                self._memory_guard.check_batch(b, name="replace.batch", extra_factor=2.0)
+                arrays = [_replace_arr(b.column(c)) if c in target_set else b.column(c) for c in self._columns]
+                yield pa.RecordBatch.from_arrays(arrays, schema=schema)
+
+        new_ds = Dataset.from_batches(schema, _iter_full(), self._new_dataset_dir())
+        return CadwDataFrame(new_ds, memory_guard=self._memory_guard, spill_dir=self._spill_dir)
+
+    def assign(self, **kwargs: Any) -> "CadwDataFrame":
+        """Assign new or overwrite existing columns via per-batch callables or scalars (zero-I/O)."""
+        from cadw.dataframe import CadwDataFrame
+        from cadw.dataframe_helpers import (
+            _append_columns_via_add_column,
+            _modify_columns_via_partial_rewrite,
+        )
+
+        if not kwargs:
+            return self._as_df()
+        schema = self._dataset.schema
+        assert schema is not None
+
+        def _eval_batch(b: pa.RecordBatch) -> dict[str, pa.Array]:
+            n = b.num_rows
+            batch_df = CadwDataFrame.from_table(
+                pa.Table.from_batches([b]), memory_guard=self._memory_guard
+            )
+            evaluated: dict[str, pa.Array] = {}
+            for col_name, spec in kwargs.items():
+                val: Any = spec(batch_df) if callable(spec) else spec
+                if isinstance(val, pa.Array):
+                    arr = val
+                elif isinstance(val, np.ndarray):
+                    arr = pa.array(val)
+                elif isinstance(val, (list, tuple)):
+                    arr = pa.array(val)
+                else:
+                    arr = pa.repeat(pa.scalar(val), n)
+                if len(arr) != n:
+                    raise ValueError(
+                        f"assign: column {col_name!r} produced {len(arr)} rows, expected {n}"
+                    )
+                evaluated[col_name] = arr
+            return evaluated
+
+        # Probe first non-empty batch to determine output types accurately
+        probe_types: dict[str, pa.DataType] = {}
+        for b in self._iter_filtered_batches():
+            if b.num_rows > 0:
+                ev = _eval_batch(b)
+                probe_types = {k: v.type for k, v in ev.items()}
+                break
+        if not probe_types:
+            for col_name, spec in kwargs.items():
+                val: Any = 0.0 if callable(spec) else spec
+                probe_types[col_name] = pa.array([val]).type
+
+        existing_set = set(self._columns)
+        new_cols = [c for c in kwargs if c not in existing_set]
+        mod_cols = [c for c in kwargs if c in existing_set]
+
+        final_fields = [
+            pa.field(c, probe_types[c], nullable=True) if c in probe_types else schema.field(c)
+            for c in self._columns
+        ] + [
+            pa.field(c, probe_types[c], nullable=True) for c in new_cols
+        ]
+        out_schema = pa.schema(final_fields)
+
+        # Fast zero-I/O path when only appending new columns
+        if not self._row_filters and new_cols and not mod_cols:
+            new_schema = pa.schema([pa.field(c, probe_types[c], nullable=True) for c in new_cols])
+
+            def _iter_new_only():
+                for b in self._iter_arrow_batches():
+                    self._memory_guard.check_batch(b, name="assign.new_cols", extra_factor=2.5)
+                    ev = _eval_batch(b)
+                    yield pa.RecordBatch.from_arrays([ev[c] for c in new_cols], schema=new_schema)
+
+            partial = _append_columns_via_add_column(self._as_df(), out_schema, _iter_new_only)
+            if partial is not None:
+                return partial
+
+        # Fast zero-I/O path when only overwriting existing columns
+        if not self._row_filters and mod_cols and not new_cols:
+            mod_schema = pa.schema([pa.field(c, probe_types[c], nullable=True) for c in mod_cols])
+
+            def _iter_mod_only():
+                for b in self._iter_arrow_batches():
+                    self._memory_guard.check_batch(b, name="assign.mod_cols", extra_factor=2.5)
+                    ev = _eval_batch(b)
+                    yield pa.RecordBatch.from_arrays([ev[c] for c in mod_cols], schema=mod_schema)
+
+            partial = _modify_columns_via_partial_rewrite(self._as_df(), mod_cols, out_schema, _iter_mod_only)
+            if partial is not None:
+                return partial
+
+        def _iter_full():
+            for b in self._iter_filtered_batches():
+                self._memory_guard.check_batch(b, name="assign.full", extra_factor=2.5)
+                ev = _eval_batch(b)
+                arrays = [ev[c] if c in ev else b.column(c) for c in self._columns]
+                arrays.extend(ev[c] for c in new_cols)
+                yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+        new_ds = Dataset.from_batches(out_schema, _iter_full(), self._new_dataset_dir())
+        return CadwDataFrame(new_ds, memory_guard=self._memory_guard, spill_dir=self._spill_dir)
