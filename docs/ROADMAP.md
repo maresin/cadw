@@ -1,6 +1,6 @@
 # CADW Roadmap
 
-Last updated: 2026-12-11 (at v0.9.274).
+Last updated: 2026-12-12 (at v0.9.276 — Phases 1–4 Completed).
 
 ## Current State: v0.9.274 — Core OOC Architecture Complete
 

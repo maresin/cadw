@@ -16,6 +16,16 @@
 
 ## [Unreleased]
 
+## — 2026-12-12 (pre-flight memory profiler, mini-batch neural adapters, and zero-I/O assign/clip/replace)
+
+### Added
+- **Pre-flight Pipeline Memory Profiler (`cadw/pipeline.py`):**
+  - Added `Pipeline.explain_memory(df)` and `MemoryExplanation` (`__str__`, `_repr_html_`, `to_dict()`) combining per-stage `plan(df)` estimates with `ram_formula` / `min_ram_formula` / `ooc_status` from `docs/ml_tools/*.yaml`, identifying `bottleneck_step` and `min_recommended_mb` without raising on tight budgets.
+- **Strictly Mini-Batch Neural Adapters (`cadw/adapters/`):**
+  - Added `MiniBatchNeuralAdapter` (streaming `O(batch + weights)` training and inference) and `ONNXPredictor` (lazy `onnxruntime` CPU inference with `MemoryGuard` bounds and JSON roundtrip) with zero mandatory dependencies added to core `cadw`.
+- **Zero-I/O DataFrame Methods (`cadw/dataframe/_transformers_fill.py`):**
+  - Added `CadwDataFrame.assign(**kwargs)`, `CadwDataFrame.clip(lower, upper)`, and `CadwDataFrame.replace(to_replace, value)` backed by hardlink column addition (`_append_columns_via_add_column`) and partial column rewrite (`_modify_columns_via_partial_rewrite`).
+
 ## — 2026-12-12 (heterogeneous out-of-core ensembles across all ML domains)
 
 ### Added
