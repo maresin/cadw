@@ -63,7 +63,7 @@ class TableOptimizer:
 
         m_cons = len(self.constraints)
         # Check memory needed for objective, bounds, constraint columns, and HiGHS workspace
-        est_bytes = n * (3 + m_cons + (1 if self.group_col else 0)) * 8 + 65_536
+        est_bytes = n * (3 + m_cons + (1 if self.group_col else 0)) * 8 * 4 + 131_072
         mg.check_state(est_bytes, name="table_optimizer.vectors")
 
         c_vec = np.empty(n, dtype=np.float64)
