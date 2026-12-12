@@ -373,6 +373,39 @@ class QEnsemblePolicy(Model):
     def estimate_state_bytes(self, dc=None) -> int:
         return self._linear_fqi.estimate_state_bytes(dc) + self._cql_fqi.estimate_state_bytes(dc)
 
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "linear_fqi": self._linear_fqi.to_dict(),
+            "cql_fqi": self._cql_fqi.to_dict(),
+            "output_col": self._output_col,
+            "q_col": self._q_col,
+            "fitted": bool(getattr(self, "_fitted_", False)),
+        }
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "QEnsemblePolicy":
+        if "state" in d and isinstance(d["state"], dict):
+            d = {**d, **d["state"]}
+        lin = FittedQIteration.from_dict(d["linear_fqi"])
+        cql = ConservativeQIteration.from_dict(d["cql_fqi"])
+        obj = cls(
+            lin._state_cols,
+            action_col=lin._action_col,
+            reward_col=lin._reward_col,
+            next_state_cols=lin._next_state_cols,
+            done_col=lin._done_col,
+            n_actions=lin._n_actions,
+            gamma=lin._gamma,
+            n_iter=lin._n_iter,
+            output_col=d.get("output_col", "best_action"),
+            q_col=d.get("q_col", "q_value"),
+        )
+        obj._linear_fqi = lin
+        obj._cql_fqi = cql
+        obj._fitted_ = bool(d.get("fitted", False))
+        return obj
+
 from cadw.pipeline import register_step_type as _register_step_type
 _register_step_type("FittedQIteration", FittedQIteration)
 _register_step_type("ConservativeQIteration", ConservativeQIteration)
