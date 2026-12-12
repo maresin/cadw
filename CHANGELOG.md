@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-13 (OOC RFE, MRMRSelector, RandomUnderSampler, and SMOTENC)
+
+### Added
+- **Wrapper & Redundancy-Aware Feature Selection (`cadw/prep/feature_select.py`, `docs/ml_tools/O_eda.yaml` `O4`):**
+  - Added `RFE` (Recursive Feature Elimination over OOC estimators) and single-pass `O(d^2)`-RAM `MRMRSelector` (Minimum Redundancy Maximum Relevance).
+- **Streaming Undersampling & Mixed-Type SMOTE (`cadw/prep/resampling.py`, `docs/ml_tools/O_eda.yaml` `O6`):**
+  - Added streaming `O(batch)`-RAM `RandomUnderSampler` (binary & multiclass) and batched-kNN `SMOTENC` for mixed numeric/categorical datasets.
+
 ## — 2026-12-13 (OOC SMOTE, WeightedSample, SelectKBest, CorrelationFilter, and SelectFromModel)
 
 ### Added
