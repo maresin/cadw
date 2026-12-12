@@ -333,22 +333,24 @@ subtypes:
       metric: objective_value
       value: null
       note: 'no_public_benchmark: HiGHS is the #1 open-source LP/MILP solver on Mittelmann benchmarks.'
-    ram_formula: n_rows * (n_constraints + 4) * f64 * 4 + 131072
+    ram_formula: n * (n_constraints + 4) * f64 * 4 + 131072
     formula_evidence:
       state_vectors: optimization.py -- c, lb, ub, constraint columns + 4x HiGHS C++ simplex/BnB workspace
       state_header: optimization.py -- 131072 B base solver overhead
-    min_ram_formula: n_rows * 4 * f64 * 4 + 131072
+    min_ram_formula: n * 4 * f64 * 4 + 131072
     min_ram_evidence:
       derived_from: ram_formula (n_constraints=0)
     state_type: aggregation
     state_class: O(n)
+    bounded_state_dims:
+      n: 1
+      n_constraints: 1
     bounded_state: false
     n_scalability: refuse_at_guard
     streaming_strategy:
       fit: streaming vector extraction guarded by 4x MemoryGuard.check_state + C++ HiGHS solver.
       predict: streaming decision column emission via Dataset.from_batches.
-    primitive_reuse:
-    - dataset
+    primitive_reuse: []
     ooc_status: achieved
     ooc_strategy: Pattern #3 memory-guarded compact vector extraction + C++ HiGHS solver + streaming emission.
   - name: BayesianOptimizer
@@ -378,9 +380,9 @@ subtypes:
       n_iter: int
     cadw_function: BayesianOptimizer
     cadw_module: cadw.ml.optimization
-    input_api: callable
-    fit_batched: false
-    predict_batched: false
+    input_api: df
+    fit_batched: true
+    predict_batched: true
     depends_on: []
     benchmark_results:
     - benchmark: HPOBench
@@ -402,6 +404,9 @@ subtypes:
       derived_from: ram_formula (minimal trials)
     state_type: iterative
     state_class: O(1)
+    bounded_state_dims:
+      n_initial: 1
+      n_iter: 1
     bounded_state: true
     n_scalability: full
     streaming_strategy:

@@ -189,11 +189,12 @@ subtypes:
       metric: empirical_coverage
       value: null
       note: 'no_public_benchmark: Lei et al. 2018 JASA; canonical distribution-free conformal wrapper.'
-    ram_formula: 2.0 * batch * row_size + 512
+    ram_formula: 2.0 * batch * row_size + 2 * external_sort_buffer + 512
     formula_evidence:
+      primitive_sort: external_sort calibration residual quantile (+ 2 * external_sort_buffer)
       state_qhat: conformal.py -- scalar _q_hat + base estimator state + 256 B header
       batch_term: conformal.py -- per-batch [yhat - q, yhat + q] emission with extra_factor=1.5
-    min_ram_formula: 2.0 * 1 * row_size + 512
+    min_ram_formula: 2.0 * 1 * row_size + 2 * external_sort_buffer + 512
     min_ram_evidence:
       derived_from: ram_formula (batch=1)
     state_type: aggregation
@@ -201,9 +202,10 @@ subtypes:
     bounded_state: true
     n_scalability: full
     streaming_strategy:
-      fit: inductive calibration split + streaming quantile of absolute residuals.
+      fit: inductive calibration split + external_sort quantile of absolute residuals.
       predict: per-batch [y_pred - q_hat, y_pred + q_hat] interval emission.
-    primitive_reuse: [quantile, dataset]
+    primitive_reuse:
+    - external_sort
     ooc_status: achieved
     ooc_strategy: Pattern #1 streaming calibration quantile + per-batch interval emission.
     roles:

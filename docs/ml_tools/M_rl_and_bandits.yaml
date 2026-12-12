@@ -477,12 +477,12 @@ subtypes:
       metric: ips_value
       value: null
       note: 'no_public_benchmark: Ernst et al. 2005 canonical batch-mode RL baseline.'
-    ram_formula: n_actions * (d * d * f64 + d * f64 + 128) + 256 + 2.5 * batch * row_size
+    ram_formula: n_actions * (d * d * f64 + d * f64 * 2 + 256) + 256 + 2.5 * batch * row_size
     formula_evidence:
-      state_arms: offline_rl.py -- n_actions per-action LinearRegressor normal equations (d^2 + d) * f64 + 128
+      primitive_xtx: PRIMITIVES.yaml XTXOp = d * d * f64 + d * f64 * 2 + 256 (per action arm)
       state_header: offline_rl.py -- _HEADER_BYTES = 256
       batch_term: offline_rl.py -- Bellman target construction & batch predict with extra_factor=2.5
-    min_ram_formula: n_actions * (d * d * f64 + d * f64 + 128) + 256 + 2.5 * 1 * row_size
+    min_ram_formula: n_actions * (d * d * f64 + d * f64 * 2 + 256) + 256 + 2.5 * 1 * row_size
     min_ram_evidence:
       derived_from: ram_formula (batch=1)
     state_type: iterative
@@ -497,7 +497,7 @@ subtypes:
       predict: per-batch argmax_a Q(s, a) greedy policy inference.
     primitive_reuse:
     - reduce
-    - dataset
+    - XTXOp
     ooc_status: achieved
     ooc_strategy: Pattern #1 batch-layer with disk-backed Bellman target Dataset per iteration. Module cadw.ml.offline_rl.
   - name: ConservativeQIteration
@@ -564,7 +564,6 @@ subtypes:
       predict: per-batch greedy policy inference.
     primitive_reuse:
     - reduce
-    - dataset
     ooc_status: achieved
     ooc_strategy: Pattern #1 batch-layer with disk-backed CQL Bellman targets and OOC histogram boosting. Module cadw.ml.offline_rl.
   - name: QEnsemblePolicy
@@ -613,11 +612,11 @@ subtypes:
       metric: ips_value
       value: null
       note: 'no_public_benchmark: An et al. 2021 NeurIPS; ensemble Q-value averaging reduces overestimation.'
-    ram_formula: n_actions * (d * d * f64 + d * f64 + 65664) + 512 + 2.5 * batch * row_size
+    ram_formula: n_actions * (d * d * f64 + d * f64 * 2 + 65792) + 512 + 2.5 * batch * row_size
     formula_evidence:
-      state_members: offline_rl.py -- sum of FittedQIteration and ConservativeQIteration states
+      state_members: offline_rl.py -- sum of FittedQIteration (XTXOp) and ConservativeQIteration states
       batch_term: offline_rl.py -- per-batch averaged Q-matrix inference with extra_factor=2.0
-    min_ram_formula: n_actions * (d * d * f64 + d * f64 + 65664) + 512 + 2.5 * 1 * row_size
+    min_ram_formula: n_actions * (d * d * f64 + d * f64 * 2 + 65792) + 512 + 2.5 * 1 * row_size
     min_ram_evidence:
       derived_from: ram_formula (batch=1)
     state_type: iterative
@@ -632,7 +631,7 @@ subtypes:
       predict: per-batch averaged Q-value greedy action selection.
     primitive_reuse:
     - reduce
-    - dataset
+    - XTXOp
     ooc_status: achieved
     ooc_strategy: Pattern #1 sequential heterogeneous Q-function blend. Module cadw.ml.offline_rl.
   metrics:
