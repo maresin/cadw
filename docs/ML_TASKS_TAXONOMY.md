@@ -67,6 +67,7 @@ ensemble candidates) and CADW implementation status.
 | **L1** | Graph ML (node/graph) | Label propagation | (torch GNN) | (Reduce label prop) |
 | **L2** | Graph embeddings | Node2vec (sample+stream) | DeepWalk | (Reduce walks + embed) |
 | **M1** | RL / bandits | ε-greedy | LinUCB (contextual) | UCB + LinUCB |
+| **M2** | Offline RL (Batch RL) | FittedQIteration (FQI) | ConservativeQIteration (CQL) | QEnsemblePolicy (FQI + CQL) |
 | **N1** | Density / VAE / flows | Histogram | GMM (Reduce EM) | GMM + KDE |
 | **N2** | Diffusion / LLM | (torch only) | LLM | (out of scope) |
 | **O1** | EDA | CADW describe/hist | ydata-profiling (sample) | — |
@@ -296,7 +297,8 @@ Same as A6 (imbalanced) — rare events with labels.
 - **H1/H2** (causal/uplift) — ✓ T/S-learner v0.9.37 (D.3.2), ✓ uplift v0.9.37 (D.3.3)
 - **I1** (survival) — ✓ CoxPH v0.9.36 (D.3.1)
 - **J1/J3/J4** (text) — ✓ TF-IDF v0.9.41 (D.6.9), ✓ LDA topics v0.9.41 (D.6.6), N11
-- **M1** (bandits) — ✓ LinUCB v0.9.41 (D.6.7)
+- **M1** (bandits) — ✓ LinUCB, EpsilonGreedy, UCB1, ThompsonSampling (`cadw.rl` / `cadw.bandits`)
+- **M2** (Offline RL) — ✓ FittedQIteration, ConservativeQIteration, QEnsemblePolicy, OffPolicyEvaluator v0.9.278 (`cadw.rl`)
 - **N1** (density) — ✓ GMM v0.9.31 (D.6.8)
 - **O12/O13** (online / geospatial) — ✓ geo agg v0.9.40 (D.6.5), N37
 
