@@ -73,3 +73,33 @@ def test_timeseries_imputer_panel_with_limit():
     # s1 gap length=1 -> interpolated to 20.0; s2 gap length=2 > limit=1 -> falls back to median (35.0)
     np.testing.assert_allclose(vals[:4], [10.0, 20.0, 30.0, 40.0])
     assert vals[5] == vals[6]
+
+def test_advanced_interpolation_methods_and_df_interpolate():
+    # 1. Irregular timestamps: time_aware vs index-based linear
+    # t =, y = [0, nan, 100] -> at t=1 exact time_aware value is 10.0 (whereas index-based gives 50.0)
+    tbl = pa.table({
+        "t": pa.array([0.0, 1.0, 10.0], type=pa.float64()),
+        "y": pa.array([0.0, np.nan, 100.0], type=pa.float64()),
+    })
+    df = CadwDataFrame.from_table(tbl, memory_guard=MemoryGuard(max_memory_mb=64.0))
+    out_ta = _collect_table(df.interpolate(method="time_aware", time_col="t", columns=["y"]))
+    np.testing.assert_allclose(out_ta.column("y").to_numpy(), [0.0, 10.0, 100.0])
+
+    # 2. Monotone PCHIP spline (no overshoot on step-like monotone curve)
+    tbl_p = pa.table({
+        "t": pa.array([0.0, 1.0, 2.0, 3.0, 4.0], type=pa.float64()),
+        "y": pa.array([0.0, 0.0, np.nan, 10.0, 10.0], type=pa.float64()),
+    })
+    df_p = CadwDataFrame.from_table(tbl_p, memory_guard=MemoryGuard(max_memory_mb=64.0))
+    out_pchip = _collect_table(df_p.interpolate(method="pchip", time_col="t", columns=["y"])).column("y").to_numpy()
+    assert 0.0 <= out_pchip[2] <= 10.0
+    np.testing.assert_allclose(out_pchip[2], 5.0, atol=1e-6)
+
+    # 3. Seasonal gap filling (period=2)
+    tbl_s = pa.table({
+        "t": pa.array([0, 1, 2, 3], type=pa.int64()),
+        "y": pa.array([10.0, 50.0, np.nan, 52.0], type=pa.float64()),
+    })
+    df_s = CadwDataFrame.from_table(tbl_s, memory_guard=MemoryGuard(max_memory_mb=64.0))
+    out_seas = _collect_table(df_s.interpolate(method="seasonal", time_col="t", period=2, columns=["y"])).column("y").to_numpy()
+    np.testing.assert_allclose(out_seas, [10.0, 50.0, 10.0, 52.0])

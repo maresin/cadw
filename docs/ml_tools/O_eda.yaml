@@ -367,38 +367,141 @@ subtypes:
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module: cadw.prep.knn_imputer.'
   - name: IterativeImputer
+    display_name: IterativeImputer (OOC MICE Chained Equations)
+    aliases: []
     tier: sota
-    depends_on: []
-    tier_level: tier2_wrapper
+    depends_on:
+    - cadw.ml.linear.LinearRegressor
+    tier_level: tier1_core
     implementation_status:
-      described_only: true
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: IterativeImputer
+    step_module: cadw.prep.iterative_imputer
     roles:
     - linear_signal
     - representation
-    purpose: 'Iteratively regress each feature on the others (MICE / EM-like). Inductive bias: linear cross-feature structure;
-      captures correlations SimpleImputer loses.'
+    purpose: 'van Buuren & Groothuis-Oudshoorn 2011 (JSS) — Multivariate Imputation by Chained Equations (MICE) over OOC regressors (LinearRegressor or CADWBoostRegressor). Inductive bias: cross-feature predictability; captures multivariate correlations SimpleImputer loses.'
     real_life_examples:
-    - Clinical multi-feature gaps
-    - Survey with correlated items
-    - Sensor fusion with redundancy
+    - Clinical multi-feature lab panel gaps
+    - Survey datasets with correlated items
+    - Industrial sensor fusion with redundant channels
     config:
       max_iter: int
       estimator: string
     benchmark_results:
     - benchmark: sklearn_reference
-      benchmark_url: https://scikit-learn.org/stable/modules/impute.html
+      benchmark_url: https://scikit-learn.org
       algorithm: sklearn.impute.IterativeImputer
-      algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.impute.IterativeImputer.html
+      algorithm_source_url: https://scikit-learn.org
       algorithm_source_kind: docs
       attribution: literature
       task_type: imputation
       n_datasets: null
       metric: rmse
       value: null
-      note: 'no_public_benchmark: IterativeImputer ships no per-dataset RMSE table; it is the reference MICE implementation.'
-    ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Iteratively regress each feature on the others (MICE / EM-like). Inductive
-      bias: linear cross-featur... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+      note: 'no_public_benchmark: IterativeImputer ships no per-dataset RMSE table; reference MICE implementation.'
+    cadw_function: IterativeImputer
+    cadw_module: cadw.prep.iterative_imputer
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: d * (d * d * f64 + 128) + 256 + 2.5 * batch * row_size
+    min_ram_formula: d * (d * d * f64 + 128) + 256 + 2.5 * 1 * row_size
+    state_type: iterative
+    state_class: O(d^2)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: chained OOC regression passes per target feature with disk-backed intermediate Dataset.
+      predict: per-batch missing-cell replacement with optional binary missingness indicators.
+    primitive_reuse:
+    - reduce
+    - dataset
+    ooc_status: achieved
+    ooc_strategy: Pattern #1 chained OOC regressors with disk-backed intermediate Dataset. Module cadw.prep.iterative_imputer.
+  - name: GroupImputer
+    display_name: GroupImputer (Conditional Per-Category Imputer)
+    aliases: []
+    tier: baseline
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: GroupImputer
+    step_module: cadw.prep.group_imputer
+    roles:
+    - local_structure
+    purpose: 'Conditional per-segment imputation (mean, median, most_frequent) grouped by categorical keys with global fallback. Inductive bias: intra-segment homogeneity across regions, product categories, or cohorts.'
+    real_life_examples:
+    - Income imputation conditioned on city and occupation
+    - Retail price imputation conditioned on brand and category
+    - Tariff or plan mode imputation per customer segment
+    config:
+      strategy: string
+    cadw_function: GroupImputer
+    cadw_module: cadw.prep.group_imputer
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: n_groups * 64 + 256 + 2.0 * batch * row_size
+    min_ram_formula: 256 + 2.0 * 1 * row_size
+    state_type: aggregation
+    state_class: O(K)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: streaming groupby aggregation / sorted group scan with global fallback.
+      predict: per-batch hash lookup fill with optional missingness indicators.
+    primitive_reuse:
+    - reduce
+    - sort
+    ooc_status: achieved
+    ooc_strategy: Pattern #1 streaming segment aggregation. Module cadw.prep.group_imputer.
+  - name: TimeSeriesImputer
+    display_name: TimeSeriesImputer (Time-Aware, PCHIP, Cubic & Seasonal Imputer)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: TimeSeriesImputer
+    step_module: cadw.prep.ts_imputer
+    roles:
+    - temporal_dynamics
+    purpose: 'Fritsch & Carlson 1980 (SIAM J. Numer. Anal.) — single and panel time-series gap imputation supporting linear, time_aware, monotone PCHIP spline, cubic spline, nearest, seasonal lag, ffill, and bfill with max gap limit. Inductive bias: local temporal continuity without spline overshoot.'
+    real_life_examples:
+    - Irregular IoT sensor telemetry dropout recovery (time_aware / pchip)
+    - Retail & energy demand seasonal gap filling (seasonal)
+    - Panel time-series forward/backward fill with max gap limit
+    config:
+      method: string
+      limit: int
+    cadw_function: TimeSeriesImputer
+    cadw_module: cadw.prep.ts_imputer
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: 2.5 * batch * row_size + 256
+    min_ram_formula: 2.5 * 1 * row_size + 256
+    state_type: partitioned
+    state_class: O(batch)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: streaming per-column fallback median computation.
+      predict: external sort by (group_col, time_col) + group-bounded 1D spline/seasonal gap filling.
+    primitive_reuse:
+    - sort
+    - dataset
+    ooc_status: achieved
+    ooc_strategy: Pattern #1 external sort + group-bounded 1D interpolation. Module cadw.prep.ts_imputer.
   metrics:
   - name: rmse
     combination: anchor

@@ -1233,3 +1233,44 @@ class _TransformersFillMixin(_DataFrameMixinBase):
             for c in cols
         }
         return df_cur.assign(**assign_kwargs)
+
+    def interpolate(
+        self,
+        method: str = "linear",
+        *,
+        time_col: Optional[str] = None,
+        group_col: Optional[str] = None,
+        limit: Optional[int] = None,
+        period: int = 1,
+        columns: Optional[Sequence[str] | str] = None,
+    ) -> "CadwDataFrame":
+        """Interpolate missing values along row order or `time_col` (linear, time_aware, pchip, cubic, nearest, seasonal)."""
+        from cadw.prep.ts_imputer import TimeSeriesImputer
+
+        df_work = self._as_df()
+        t_col = time_col
+        drop_temp = False
+        if t_col is None:
+            t_col = "__interp_idx__"
+            drop_temp = True
+            offset = 0
+            def _idx_fn(bdf):
+                nonlocal offset
+                n = len(bdf)
+                arr = np.arange(offset, offset + n, dtype=np.float64)
+                offset += n
+                return arr
+            df_work = df_work.assign(**{t_col: _idx_fn})
+
+        imp = TimeSeriesImputer(
+            columns=columns,
+            time_col=t_col,
+            group_col=group_col,
+            method=method,
+            limit=limit,
+            period=period,
+            fallback_fill=False,
+        )
+        imp.fit(df_work)
+        res = imp.transform(df_work)
+        return res.drop(t_col) if drop_temp else res

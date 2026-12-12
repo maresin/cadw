@@ -290,3 +290,14 @@ operations:
   memory_guard_site: "assign.mod_cols"
   depends_on: [cadw.ops.reduce.ReduceOp]
   notes: "Out-of-core standard or robust (median/MAD) z-score standardization."
+
+- name: interpolate
+  cadw_method: "CadwDataFrame.interpolate"
+  category: imputation
+  status: verified
+  bounded_state: true
+  ram_formula: "2.5 * batch * row_size + 256"
+  min_ram_formula: "2.5 * row_size + 256"
+  memory_guard_site: "ts_imputer.transform"
+  depends_on: [cadw.prep.ts_imputer.TimeSeriesImputer]
+  notes: "Time-aware, PCHIP, cubic, nearest, seasonal, ffill, and bfill interpolation with max gap limit."

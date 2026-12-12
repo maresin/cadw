@@ -11,7 +11,7 @@ from cadw.dataset import Dataset
 from cadw.steps.base import StatefulTransformer
 
 _HEADER_BYTES = 256
-_VALID_TS_METHODS = frozenset({"linear", "ffill", "bfill"})
+_VALID_TS_METHODS = frozenset({"linear", "time_aware", "pchip", "cubic", "nearest", "seasonal", "ffill", "bfill"})
 
 class TimeSeriesImputer(StatefulTransformer):
     """Time-series & panel imputer supporting linear interpolation, ffill, bfill, and max gap `limit`."""
@@ -28,6 +28,7 @@ class TimeSeriesImputer(StatefulTransformer):
         group_col: Optional[str] = None,
         method: str = "linear",
         limit: Optional[int] = None,
+        period: int = 1,
         fallback_fill: bool = True,
     ) -> None:
         if method not in _VALID_TS_METHODS:
@@ -46,6 +47,7 @@ class TimeSeriesImputer(StatefulTransformer):
         self.group_col = group_col
         self.method = str(method)
         self.limit = int(limit) if limit is not None else None
+        self.period = max(1, int(period))
         self.fallback_fill = bool(fallback_fill)
         self._col_medians_: dict[str, float] = {}
 
@@ -83,7 +85,9 @@ class TimeSeriesImputer(StatefulTransformer):
         self._fitted_ = True
         return self
 
-    def _fill_1d_series(self, arr: np.ndarray, fallback: float) -> np.ndarray:
+    def _fill_1d_series(self, arr: np.ndarray, fallback: float, t_axis: Optional[np.ndarray] = None) -> np.ndarray:
+        from scipy.interpolate import CubicSpline, PchipInterpolator, interp1d
+
         n = len(arr)
         out = arr.astype(np.float64, copy=True)
         isna = np.isnan(out)
@@ -93,6 +97,10 @@ class TimeSeriesImputer(StatefulTransformer):
             return np.full(n, fallback, dtype=np.float64) if self.fallback_fill else out
 
         valid_idx = np.flatnonzero(~isna)
+        x_all = t_axis if (t_axis is not None and len(t_axis) == n) else np.arange(n, dtype=np.float64)
+        x_val = x_all[valid_idx]
+        y_val = out[valid_idx]
+
         if self.method == "ffill":
             last_i = -1
             for i in range(n):
@@ -107,12 +115,30 @@ class TimeSeriesImputer(StatefulTransformer):
                     next_i = i
                 elif next_i >= 0 and (self.limit is None or (next_i - i) <= self.limit):
                     out[i] = out[next_i]
+        elif self.method == "seasonal":
+            p = self.period
+            for i in range(n):
+                if not isna[i]:
+                    continue
+                if i - p >= 0 and not np.isnan(out[i - p]):
+                    out[i] = out[i - p]
+                elif i + p < n and not np.isnan(out[i + p]):
+                    out[i] = out[i + p]
         else:
-            interp_vals = np.interp(np.arange(n, dtype=np.float64), valid_idx.astype(np.float64), out[valid_idx])
+            if len(valid_idx) < 2 or self.method in ("linear", "time_aware"):
+                xs = x_val if self.method == "time_aware" else valid_idx.astype(np.float64)
+                xq = x_all if self.method == "time_aware" else np.arange(n, dtype=np.float64)
+                interp_vals = np.interp(xq, xs, y_val)
+            elif self.method == "pchip":
+                interp_vals = PchipInterpolator(x_val, y_val, extrapolate=False)(x_all)
+            elif self.method == "cubic" and len(valid_idx) >= 4:
+                interp_vals = CubicSpline(x_val, y_val, extrapolate=False)(x_all)
+            else:
+                interp_vals = interp1d(x_val, y_val, kind="nearest", bounds_error=False)(x_all)
+
             if self.limit is None:
                 out[isna] = interp_vals[isna]
             else:
-                # Only interpolate interior gaps whose run length <= self.limit
                 i = 0
                 while i < n:
                     if not isna[i]:
@@ -121,8 +147,7 @@ class TimeSeriesImputer(StatefulTransformer):
                     j = i
                     while j < n and isna[j]:
                         j += 1
-                    run_len = j - i
-                    if i > 0 and j < n and run_len <= self.limit:
+                    if i > 0 and j < n and (j - i) <= self.limit:
                         out[i:j] = interp_vals[i:j]
                     i = j
 
@@ -150,15 +175,17 @@ class TimeSeriesImputer(StatefulTransformer):
 
         # Group-aware streaming state across batches
         carry: dict[Any, dict[str, list[float]]] = {}
+        carry_t: dict[Any, list[float]] = {}
         carry_meta: dict[Any, list[pa.RecordBatch]] = {}
 
         def _flush_group(g_key: Any):
             batches_g = carry_meta.pop(g_key, [])
             cols_g = carry.pop(g_key, {})
+            t_g = np.asarray(carry_t.pop(g_key, []), dtype=np.float64)
             if not batches_g:
                 return
             filled_cols = {
-                c: self._fill_1d_series(np.asarray(cols_g[c], dtype=np.float64), self._col_medians_.get(c, 0.0))
+                c: self._fill_1d_series(np.asarray(cols_g[c], dtype=np.float64), self._col_medians_.get(c, 0.0), t_axis=t_g)
                 for c in cols
             }
             pos = 0
@@ -182,9 +209,11 @@ class TimeSeriesImputer(StatefulTransformer):
                     if active_g != g_key:
                         active_g = g_key
                         carry[g_key] = {c: [] for c in cols}
+                        carry_t[g_key] = []
                         carry_meta[g_key] = []
                     for c in cols:
                         carry[g_key][c].extend(b.column(c).to_numpy(zero_copy_only=False).astype(np.float64).tolist())
+                    carry_t[g_key].extend(b.column(self.time_col).to_numpy(zero_copy_only=False).astype(np.float64).tolist())
                     carry_meta[g_key].append(b)
                 else:
                     g_vals = b.column(self.group_col).to_pylist()
@@ -195,11 +224,13 @@ class TimeSeriesImputer(StatefulTransformer):
                         active_g = gk
                         if gk not in carry:
                             carry[gk] = {c: [] for c in cols}
+                            carry_t[gk] = []
                             carry_meta[gk] = []
                         mask = pa.array([v == gk for v in g_vals], type=pa.bool_())
                         sub_b = b.filter(mask)
                         for c in cols:
                             carry[gk][c].extend(sub_b.column(c).to_numpy(zero_copy_only=False).astype(np.float64).tolist())
+                        carry_t[gk].extend(sub_b.column(self.time_col).to_numpy(zero_copy_only=False).astype(np.float64).tolist())
                         carry_meta[gk].append(sub_b)
             if active_g in carry:
                 yield from _flush_group(active_g)
