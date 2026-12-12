@@ -1,4 +1,4 @@
-"""v0.9.143-batch5: verification for cadw.prep.one_hot_encoder (DEC-033).
+"""v0.9.143-batch5: verification for cadw.prep.encoders (DEC-033).
 
 State = total_categories Python objects + per-column pointer arrays + 256.
 Exact via state_nbytes (sys.getsizeof-based). G2 guard during vocab.
@@ -12,7 +12,7 @@ import pytest
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
-from cadw.prep.one_hot_encoder import fit_one_hot_encoder, OneHotEncoderModel
+from cadw.prep.encoders import fit_one_hot_encoder, OneHotEncoderModel
 
 
 def _make_df(n, cardinalities, seed=0):

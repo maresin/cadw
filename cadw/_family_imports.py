@@ -141,11 +141,11 @@ SCHEME["nlp"] = [
 ]
 
 SCHEME["eda"] = [
-    ("cadw.prep.simple_imputer", "SimpleImputer", "SimpleImputer"),
-    ("cadw.prep.knn_imputer", "KNNImputer", "KNNImputer"),
-    ("cadw.prep.group_imputer", "GroupImputer", "GroupImputer"),
-    ("cadw.prep.iterative_imputer", "IterativeImputer", "IterativeImputer"),
-    ("cadw.prep.ts_imputer", "TimeSeriesImputer", "TimeSeriesImputer"),
+    ("cadw.prep.imputers", "SimpleImputer", "SimpleImputer"),
+    ("cadw.prep.imputers", "KNNImputer", "KNNImputer"),
+    ("cadw.prep.imputers", "GroupImputer", "GroupImputer"),
+    ("cadw.prep.imputers", "IterativeImputer", "IterativeImputer"),
+    ("cadw.prep.imputers", "TimeSeriesImputer", "TimeSeriesImputer"),
     ("cadw.prep.scalers", "StandardScaler", "StandardScaler"),
     ("cadw.prep.scalers", "MinMaxScaler", "MinMaxScaler"),
     ("cadw.prep.scalers", "RobustScaler", "RobustScaler"),
@@ -153,7 +153,17 @@ SCHEME["eda"] = [
     ("cadw.prep.scalers", "QuantileTransformer", "QuantileTransformer"),
     ("cadw.prep.scalers", "PowerTransformer", "PowerTransformer"),
     ("cadw.prep.scalers", "Normalizer", "Normalizer"),
-    ("cadw.prep.one_hot_encoder", "OneHotEncoder", "OneHotEncoder"),
+    ("cadw.prep.encoders", "OneHotEncoder", "OneHotEncoder"),
+    ("cadw.prep.encoders", "TargetEncoder", "TargetEncoder"),
+    ("cadw.prep.encoders", "FrequencyEncoder", "FrequencyEncoder"),
+    ("cadw.prep.encoders", "OrdinalEncoder", "OrdinalEncoder"),
+    ("cadw.prep.encoders", "WOEEncoder", "WOEEncoder"),
+    ("cadw.prep.encoders", "HashingEncoder", "HashingEncoder"),
+    ("cadw.prep.encoders", "CatBoostEncoder", "CatBoostEncoder"),
+    ("cadw.prep.encoders", "QuantileEncoder", "QuantileEncoder"),
+    ("cadw.prep.encoders", "BinaryEncoder", "BinaryEncoder"),
+    ("cadw.prep.discretizer", "KBinsDiscretizer", "KBinsDiscretizer"),
+    ("cadw.prep.discretizer", "PolynomialFeatures", "PolynomialFeatures"),
 ]
 
 MIRROR = "cadw.ml"

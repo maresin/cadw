@@ -4,7 +4,7 @@ from .linear import (
     fit_lasso, fit_elasticnet, LinearRegressor,
 )
 from .pca import PCAProjector
-from cadw.prep.one_hot_encoder import OneHotEncoder
+from cadw.prep.encoders import OneHotEncoder
 from .quantile_linear import (
     QuantileLinearModel, fit_linear_quantile,
 )
@@ -48,7 +48,7 @@ from .dbscan import DBSCANResult, fit_dbscan
 from .kmeans_only import KMeansOnlyResult, fit_kmeans_only
 from cadw.ts.euclidean_kmeans_z import (EuclideanKMeansZResult, fit_euclidean_kmeans_z)
 from .agglomerative import (AgglomerativeResult, fit_agglomerative)
-from cadw.prep.knn_imputer import (KNNImputerResult, fit_knn_imputer)
+from cadw.prep.imputers import (KNNImputerResult, fit_knn_imputer)
 from .naive_bayes import (
     GaussianNB, fit_gaussian_nb,
     MultinomialNB, fit_multinomial_nb,
@@ -58,7 +58,7 @@ from .naive_bayes import (
 from cadw.prep.stratified_split import (  # noqa: E402
     StratifiedSplitModel, fit_stratified_split,
 )
-from cadw.prep.one_hot_encoder import (  # noqa: E402
+from cadw.prep.encoders import (  # noqa: E402
     OneHotEncoderModel, fit_one_hot_encoder,
 )
 from cadw.prep.reservoir_sample import (  # noqa: E402

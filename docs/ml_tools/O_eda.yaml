@@ -300,7 +300,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: KNNImputer
-    step_module: cadw.prep.knn_imputer
+    step_module: cadw.prep.imputers
     roles:
     - local_structure
     purpose: 'Impute from k nearest neighbours in feature space. Inductive bias: local similarity predicts missing values;
@@ -324,7 +324,7 @@ subtypes:
       value: null
       note: 'no_public_benchmark: KNNImputer docs example numbers are illustrative, not a benchmark ranking.'
     cadw_function: fit_knn_imputer
-    cadw_module: cadw.prep.knn_imputer
+    cadw_module: cadw.prep.imputers
     input_api: df
     bounded_state: true
     n_scalability: constant
@@ -365,7 +365,7 @@ subtypes:
       distance: 1.4e-13. All-NaN cols dropped (sklearn behavior). Requires release_train_state(). Nan_euclidean: partial-distance
       with d/n_common scaling (sklearn parity, P6/P8b).'
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module: cadw.prep.knn_imputer.'
+    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module: cadw.prep.imputers.'
   - name: IterativeImputer
     display_name: IterativeImputer (OOC MICE Chained Equations)
     aliases: []
@@ -378,7 +378,7 @@ subtypes:
       status: verified
     architecture_pattern: A
     step_class: IterativeImputer
-    step_module: cadw.prep.iterative_imputer
+    step_module: cadw.prep.imputers
     roles:
     - linear_signal
     - representation
@@ -403,7 +403,7 @@ subtypes:
       value: null
       note: 'no_public_benchmark: IterativeImputer ships no per-dataset RMSE table; reference MICE implementation.'
     cadw_function: IterativeImputer
-    cadw_module: cadw.prep.iterative_imputer
+    cadw_module: cadw.prep.imputers
     input_api: df
     fit_batched: true
     predict_batched: true
@@ -430,7 +430,7 @@ subtypes:
     - external_sort
     - XTXOp
     ooc_status: achieved
-    ooc_strategy: Pattern #1 chained OOC regressors with disk-backed intermediate Dataset. Module cadw.prep.iterative_imputer.
+    ooc_strategy: Pattern #1 chained OOC regressors with disk-backed intermediate Dataset. Module cadw.prep.imputers.
   - name: GroupImputer
     display_name: GroupImputer (Conditional Per-Category Imputer)
     aliases: []
@@ -442,7 +442,7 @@ subtypes:
       status: verified
     architecture_pattern: A
     step_class: GroupImputer
-    step_module: cadw.prep.group_imputer
+    step_module: cadw.prep.imputers
     roles:
     - local_structure
     purpose: 'Conditional per-segment imputation (mean, median, most_frequent) grouped by categorical keys with global fallback. Inductive bias: intra-segment homogeneity across regions, product categories, or cohorts.'
@@ -453,7 +453,7 @@ subtypes:
     config:
       strategy: string
     cadw_function: GroupImputer
-    cadw_module: cadw.prep.group_imputer
+    cadw_module: cadw.prep.imputers
     input_api: df
     fit_batched: true
     predict_batched: true
@@ -480,7 +480,7 @@ subtypes:
     - hash_shuffle
     - external_sort
     ooc_status: achieved
-    ooc_strategy: Pattern #1 streaming segment aggregation. Module cadw.prep.group_imputer.
+    ooc_strategy: Pattern #1 streaming segment aggregation. Module cadw.prep.imputers.
   - name: TimeSeriesImputer
     display_name: TimeSeriesImputer (Time-Aware, PCHIP, Cubic & Seasonal Imputer)
     aliases: []
@@ -492,7 +492,7 @@ subtypes:
       status: verified
     architecture_pattern: A
     step_class: TimeSeriesImputer
-    step_module: cadw.prep.ts_imputer
+    step_module: cadw.prep.imputers
     roles:
     - temporal_dynamics
     purpose: 'Fritsch & Carlson 1980 (SIAM J. Numer. Anal.) — single and panel time-series gap imputation supporting linear, time_aware, monotone PCHIP spline, cubic spline, nearest, seasonal lag, ffill, and bfill with max gap limit. Inductive bias: local temporal continuity without spline overshoot.'
@@ -504,7 +504,7 @@ subtypes:
       method: string
       limit: int
     cadw_function: TimeSeriesImputer
-    cadw_module: cadw.prep.ts_imputer
+    cadw_module: cadw.prep.imputers
     input_api: df
     fit_batched: true
     predict_batched: true
@@ -527,7 +527,7 @@ subtypes:
     primitive_reuse:
     - external_sort
     ooc_status: achieved
-    ooc_strategy: Pattern #1 external sort + group-bounded 1D interpolation. Module cadw.prep.ts_imputer.
+    ooc_strategy: Pattern #1 external sort + group-bounded 1D interpolation. Module cadw.prep.imputers.
   metrics:
   - name: rmse
     combination: anchor
@@ -563,7 +563,7 @@ subtypes:
   models:
   - name: OneHotEncoder
     cadw_function: fit_one_hot_encoder
-    cadw_module: cadw.prep.one_hot_encoder
+    cadw_module: cadw.prep.encoders
     input_api: df
     n_scalability: constant
     bounded_state: true
@@ -615,7 +615,7 @@ subtypes:
       status: verified
     architecture_pattern: C
     step_class: OneHotEncoder
-    step_module: cadw.prep.one_hot_encoder
+    step_module: cadw.prep.encoders
     roles:
     - representation
     purpose: 'Expand a categorical column to one binary indicator per category. Inductive bias: categories are independent;
@@ -642,72 +642,128 @@ subtypes:
       note: 'no_public_benchmark: encoding is a preprocessing step; OpenML leaderboards rank full pipelines, not encoders
         alone.'
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state total_categories:1, n_cats_cols:1; independent of n. Module: cadw.prep.one_hot_encoder.'
+    ooc_strategy: 'Pattern #1 batch-layer. state total_categories:1, n_cats_cols:1; independent of n. Module: cadw.prep.encoders.'
   - name: KBinsDiscretizer
+    display_name: KBinsDiscretizer (Quantile, Uniform & 1D K-Means Binning)
+    aliases: []
     tier: baseline
-    depends_on: []
+    depends_on:
+    - cadw.ops.sampling.reservoir_sample
     tier_level: tier1_core
     implementation_status:
-      described_only: true
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: KBinsDiscretizer
+    step_module: cadw.prep.discretizer
     roles:
     - representation
-    purpose: 'Bin a continuous column into k quantile/uniform bins. Inductive bias: piecewise-constant effect of the feature;
-      can help non-linear models and regularize. Deferred per docs/impl/REPORT.md §4 (proved by O/OneHotEncoder).'
+    purpose: 'Discretize continuous features into k intervals (quantile, uniform, or 1D k-means) with ordinal or one-hot encoding. Inductive bias: piecewise-constant nonlinear feature effects.'
     real_life_examples:
-    - Age buckets
-    - Income deciles
-    - Monotone encoding for linear models
+    - Age, income, and tenure binning for generalized linear scorecards
+    - Discretizing skewed continuous signals prior to interaction encoding
     config:
       n_bins: int
+      encode: string
       strategy: string
     benchmark_results:
     - benchmark: OpenML_Benchmarks
-      benchmark_url: https://www.openml.org/search?type=benchmark
+      benchmark_url: https://openml.org
       algorithm: sklearn.preprocessing.KBinsDiscretizer
-      algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.KBinsDiscretizer.html
+      algorithm_source_url: https://scikit-learn.org
       algorithm_source_kind: docs
       attribution: literature
-      task_type: tabular
+      task_type: preprocessing
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: binning has no standalone accuracy leaderboard.'
-    ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Bin a continuous column into k quantile/uniform bins. Inductive bias:
-      piecewise-constant effect of t... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+      note: 'no_public_benchmark: preprocessing step evaluated via downstream tabular pipelines.'
+    cadw_function: KBinsDiscretizer
+    cadw_module: cadw.prep.discretizer
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: subsample * f64 + d * (n_bins + 1) * f64 + 2.5 * batch * row_size + 524288
+    formula_evidence:
+      primitive_reservoir: PRIMITIVES.yaml reservoir_sample = k * d * f64 + 3 * batch * row_size + 512
+      state_edges: discretizer.py -- d bin edge arrays of length (n_bins + 1) * f64 + 512 KiB Arrow workspace
+    min_ram_formula: 1 * f64 + d * (n_bins + 1) * f64 + 2.5 * 1 * row_size + 524288
+    min_ram_evidence:
+      derived_from: ram_formula (subsample=1, batch=1)
+    state_type: aggregation
+    state_class: O(d)
+    bounded_state_dims:
+      d: 1
+      n_bins: 1
+      subsample: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: external_sort quantile / min-max reduction or bounded 1D k-means on reservoir_sample.
+      predict: per-batch np.searchsorted bin lookup emitting ordinal or one-hot columns.
+    primitive_reuse:
+    - external_sort
+    - reduce
+    - reservoir_sample
+    ooc_status: achieved
   - name: PolynomialFeatures
+    display_name: PolynomialFeatures (Streaming Degree-2 Interactions)
+    aliases: []
     tier: sota
-    depends_on: []
+    depends_on:
+    - cadw.ops.batch.batch_to_float64_matrix
     tier_level: tier1_core
     implementation_status:
-      described_only: true
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: PolynomialFeatures
+    step_module: cadw.prep.discretizer
     roles:
     - nonlinear_interactions
     - representation
-    purpose: 'Expand features to degree-k polynomial terms, adding cross-products. Inductive bias: interaction structure is
-      multiplicative; explodes d^k without regularization.'
+    purpose: 'Stateless streaming generation of degree-2 polynomial and pairwise interaction features. Inductive bias: multiplicative pairwise feature interactions for linear and generalized additive models.'
     real_life_examples:
-    - Linear model with interactions
-    - Physics formula recovery
-    - Feature crosses for CTLs
+    - Pairwise price-quantity and ratio interactions for Ridge / LogisticRegression
     config:
       degree: int
       interaction_only: bool
+      include_bias: bool
     benchmark_results:
     - benchmark: OpenML_Benchmarks
-      benchmark_url: https://www.openml.org/search?type=benchmark
+      benchmark_url: https://openml.org
       algorithm: sklearn.preprocessing.PolynomialFeatures
-      algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.PolynomialFeatures.html
+      algorithm_source_url: https://scikit-learn.org
       algorithm_source_kind: docs
       attribution: literature
-      task_type: tabular
+      task_type: preprocessing
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: polynomial expansion is a preprocessing transform; no standalone leaderboard.'
-    ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Expand features to degree-k polynomial terms, adding cross-products.
-      Inductive bias: interaction str... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+      note: 'no_public_benchmark: preprocessing step evaluated via downstream tabular pipelines.'
+    cadw_function: PolynomialFeatures
+    cadw_module: cadw.prep.discretizer
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: batch * d * f64 + 2.5 * batch * row_size + 262144
+    formula_evidence:
+      primitive_batch: PRIMITIVES.yaml batch_to_float64_matrix = batch * d * f64 + 128 + 256 KiB Arrow workspace
+    min_ram_formula: 1 * 1 * f64 + 2.5 * 1 * row_size + 262144
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1, d=1)
+    state_type: elementwise
+    state_class: O(1)
+    bounded_state_dims:
+      d: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: stateless fit_iter schema pass-through.
+      predict: per-batch pairwise product emission via batch_to_float64_matrix.
+    primitive_reuse:
+    - batch_to_float64_matrix
+    ooc_status: achieved
   - name: EncodeCategorical
     tier: baseline
     not_a_model: true
@@ -746,36 +802,367 @@ subtypes:
       K: 1
     transient_factor: 22.5
   - name: TargetEncoder
+    display_name: TargetEncoder (m-Estimate K-Fold OOF Target Encoding)
+    aliases: []
     tier: baseline
     depends_on: []
     tier_level: tier1_core
     implementation_status:
-      described_only: true
-      not_implemented_in_cadw: true
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: TargetEncoder
+    step_module: cadw.prep.encoders
     roles:
     - local_structure
-    purpose: Out-of-fold target statistic encoding; local (per-category) mean with smoothing.
+    purpose: 'Micci-Barreca 2001 (SIGKDD Explorations) — empirical Bayes m-estimate target encoding with leakage-free K-fold out-of-fold fit_transform. Inductive bias: smooth shrinkage of high-cardinality category target means toward global prior.'
     real_life_examples:
-    - High-cardinality categorical
-    - Leakage-safe encoding
+    - High-cardinality merchant, zip-code, and ad-placement encoding in CTR and credit models
     config:
       smoothing: float
-      n_folds: int
+      cv: int
     benchmark_results:
-    - benchmark: cadw_internal
-      benchmark_url: docs/benches/
-      algorithm: TargetEncoder
-      algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.TargetEncoder.html
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: category_encoders.TargetEncoder
+      algorithm_source_url: https://scikit-learn.org
       algorithm_source_kind: docs
       attribution: literature
-      task_type: feature_selection
+      task_type: preprocessing
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: target encoding quality = downstream proxy'
-    ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Out-of-fold target statistic encoding; local (per-category) mean with
-      smoothing... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+      note: 'no_public_benchmark: target encoding quality measured on downstream tabular models.'
+    cadw_function: TargetEncoder
+    cadw_module: cadw.prep.encoders
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: d * K * 64 + 2.5 * batch * row_size + 12582912
+    formula_evidence:
+      state_dict: encoders.py -- per-category smoothed target lookup (d * K * 64 B) + 12 MiB external_sort/OOF workspace
+    min_ram_formula: 2.5 * 1 * row_size + 12582912
+    min_ram_evidence:
+      derived_from: ram_formula (K=0, batch=1)
+    state_type: aggregation
+    state_class: O(K)
+    bounded_state_dims:
+      d: 1
+      K: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: external_sort by category + O(1)-per-category run-length target accumulation.
+      predict: per-batch dictionary lookup with global prior fallback.
+    primitive_reuse:
+    - external_sort
+    ooc_status: achieved
+  - name: FrequencyEncoder
+    display_name: FrequencyEncoder (Category Frequency & Count Encoding)
+    aliases: []
+    tier: baseline
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: FrequencyEncoder
+    step_module: cadw.prep.encoders
+    roles:
+    - local_structure
+    purpose: 'Maps categorical levels to their empirical relative frequency or count via external_sort run-length scan. Inductive bias: category prevalence carries predictive signal.'
+    real_life_examples:
+    - Fraud detection and churn modeling on rare vs frequent user agents, IPs, or SKUs
+    config:
+      normalize: bool
+    cadw_function: FrequencyEncoder
+    cadw_module: cadw.prep.encoders
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    benchmark_results: []
+    ram_formula: d * K * 64 + 2.5 * batch * row_size + 2621440
+    formula_evidence:
+      state_dict: encoders.py -- per-category frequency map (d * K * 64 B) + 2.5 MiB sort workspace
+    min_ram_formula: 2.5 * 1 * row_size + 2621440
+    min_ram_evidence:
+      derived_from: ram_formula (K=0, batch=1)
+    state_type: aggregation
+    state_class: O(K)
+    bounded_state_dims:
+      d: 1
+      K: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: external_sort + streaming run-length category count.
+      predict: per-batch frequency lookup (0.0 for unseen categories).
+    primitive_reuse:
+    - external_sort
+    ooc_status: achieved
+  - name: OrdinalEncoder
+    display_name: OrdinalEncoder (Deterministic 0..K-1 Category Indexer)
+    aliases: []
+    tier: baseline
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: OrdinalEncoder
+    step_module: cadw.prep.encoders
+    roles:
+    - representation
+    purpose: 'Deterministic lexicographical mapping of categorical values to contiguous integers 0..K-1 with unknown_value fallback.'
+    real_life_examples:
+    - Integer category indexing for tree-based models and embedding lookup tables
+    config:
+      unknown_value: float
+    cadw_function: OrdinalEncoder
+    cadw_module: cadw.prep.encoders
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    benchmark_results: []
+    ram_formula: d * K * 64 + 2.5 * batch * row_size + 8388608
+    formula_evidence:
+      state_dict: encoders.py -- sorted category vocabulary (d * K * 64 B) + 8 MiB external_sort buffer
+    min_ram_formula: 2.5 * 1 * row_size + 8388608
+    min_ram_evidence:
+      derived_from: ram_formula (K=0, batch=1)
+    state_type: aggregation
+    state_class: O(K)
+    bounded_state_dims:
+      d: 1
+      K: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: external_sort unique category vocabulary scan.
+      predict: per-batch dictionary lookup with unknown_value fallback.
+    primitive_reuse:
+    - external_sort
+    ooc_status: achieved
+  - name: WOEEncoder
+    display_name: WOEEncoder (Weight of Evidence & Information Value)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: WOEEncoder
+    step_module: cadw.prep.encoders
+    roles:
+    - local_structure
+    purpose: 'Siddiqi 2006 — regularized Weight of Evidence log-odds encoding and Information Value (IV) computation for binary classification.'
+    real_life_examples:
+    - Credit risk scorecards, probability of default, and fraud log-odds feature engineering
+    config:
+      regularization: float
+    cadw_function: WOEEncoder
+    cadw_module: cadw.prep.encoders
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    benchmark_results: []
+    ram_formula: d * K * 64 + 2.5 * batch * row_size + 6291456
+    formula_evidence:
+      state_dict: encoders.py -- per-category WoE table + IV summary (d * K * 64 B) + 6 MiB sort workspace
+    min_ram_formula: 2.5 * 1 * row_size + 6291456
+    min_ram_evidence:
+      derived_from: ram_formula (K=0, batch=1)
+    state_type: aggregation
+    state_class: O(K)
+    bounded_state_dims:
+      d: 1
+      K: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: external_sort by category + run-length positive/negative event counting.
+      predict: per-batch WoE log-odds lookup (0.0 neutral fallback for unseen categories).
+    primitive_reuse:
+    - external_sort
+    ooc_status: achieved
+  - name: HashingEncoder
+    display_name: HashingEncoder (Stateless O(1)-RAM Feature Hashing)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: HashingEncoder
+    step_module: cadw.prep.encoders
+    roles:
+    - representation
+    purpose: 'Weinberger et al. 2009 (ICML) — signed feature hashing trick projecting unbounded high-cardinality categories (K > RAM) into fixed n_components with zero dictionary state.'
+    real_life_examples:
+    - Ultra-high-cardinality user_id, URL, domain, and item SKU streams where K exceeds RAM
+    config:
+      n_components: int
+    cadw_function: HashingEncoder
+    cadw_module: cadw.prep.encoders
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    benchmark_results: []
+    ram_formula: batch * n_components * f64 + 2.5 * batch * row_size + 1048576
+    formula_evidence:
+      state_header: encoders.py -- stateless blake2b signed hashing (128 B state + 1 MiB Arrow batch workspace)
+    min_ram_formula: 1 * n_components * f64 + 2.5 * 1 * row_size + 1048576
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
+    state_type: elementwise
+    state_class: O(1)
+    bounded_state_dims:
+      n_components: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: stateless fit_iter schema pass-through.
+      predict: per-batch signed blake2b projection into n_components columns.
+    primitive_reuse: []
+    ooc_status: achieved
+  - name: CatBoostEncoder
+    display_name: CatBoostEncoder (Ordered Online Target Encoding)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: CatBoostEncoder
+    step_module: cadw.prep.encoders
+    roles:
+    - local_structure
+    purpose: 'Prokhorenkova et al. 2018 (NeurIPS) — ordered target statistics computed strictly from preceding observations during fit_transform to prevent target leakage.'
+    real_life_examples:
+    - Sequential click logs, tabular GBDT pipelines, and medium-to-high cardinality categorical features
+    config:
+      a: float
+    cadw_function: CatBoostEncoder
+    cadw_module: cadw.prep.encoders
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    benchmark_results: []
+    ram_formula: d * K * 64 + 2.5 * batch * row_size + 4194304
+    formula_evidence:
+      state_dict: encoders.py -- per-category prior-smoothed target lookup (d * K * 64 B) + 4 MiB streaming workspace
+    min_ram_formula: 2.5 * 1 * row_size + 4194304
+    min_ram_evidence:
+      derived_from: ram_formula (K=0, batch=1)
+    state_type: aggregation
+    state_class: O(K)
+    bounded_state_dims:
+      d: 1
+      K: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: external_sort full target statistics + ordered online pass during fit_transform.
+      predict: per-batch smoothed category lookup.
+    primitive_reuse:
+    - external_sort
+    ooc_status: achieved
+  - name: QuantileEncoder
+    display_name: QuantileEncoder (Conditional Target Quantile Encoding)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: QuantileEncoder
+    step_module: cadw.prep.encoders
+    roles:
+    - local_structure
+    purpose: 'Mougan et al. 2021 — encodes categorical levels by smoothed conditional target quantiles (e.g., median) for outlier-robust regression.'
+    real_life_examples:
+    - Heavy-tailed real-estate price, delivery time, and claim-amount regression with outliers
+    config:
+      quantile: float
+      m: float
+    cadw_function: QuantileEncoder
+    cadw_module: cadw.prep.encoders
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    benchmark_results: []
+    ram_formula: d * K * 64 + 2.5 * batch * row_size + 4194304
+    formula_evidence:
+      state_dict: encoders.py -- per-category smoothed quantile lookup (d * K * 64 B) + 4 MiB external_sort workspace
+    min_ram_formula: 2.5 * 1 * row_size + 4194304
+    min_ram_evidence:
+      derived_from: ram_formula (K=0, batch=1)
+    state_type: aggregation
+    state_class: O(K)
+    bounded_state_dims:
+      d: 1
+      K: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: external_sort by (category, target) + O(1)-per-category streaming order-statistic extraction.
+      predict: per-batch smoothed quantile lookup.
+    primitive_reuse:
+    - external_sort
+    ooc_status: achieved
+  - name: BinaryEncoder
+    display_name: BinaryEncoder (Collision-Free Base-2 Bit Encoding)
+    aliases: []
+    tier: baseline
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: BinaryEncoder
+    step_module: cadw.prep.encoders
+    roles:
+    - representation
+    purpose: 'Encodes K categorical levels into ceil(log2(K+1)) binary bit columns, avoiding OneHot dimensionality explosion and Hashing collisions.'
+    real_life_examples:
+    - Compact tabular encoding of 100..50,000 categories for linear and neural models
+    config: {}
+    cadw_function: BinaryEncoder
+    cadw_module: cadw.prep.encoders
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    benchmark_results: []
+    ram_formula: d * K * 64 + 2.5 * batch * row_size + 2621440
+    formula_evidence:
+      state_dict: encoders.py -- category-to-integer dictionary (d * K * 64 B) + 2.5 MiB sort workspace
+    min_ram_formula: 2.5 * 1 * row_size + 2621440
+    min_ram_evidence:
+      derived_from: ram_formula (K=0, batch=1)
+    state_type: aggregation
+    state_class: O(K)
+    bounded_state_dims:
+      d: 1
+      K: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: external_sort unique category vocabulary scan.
+      predict: per-batch bit-shift expansion into ceil(log2(K+1)) float64 columns.
+    primitive_reuse:
+    - external_sort
+    ooc_status: achieved
   - name: StandardScaler
     aliases: [cadw.prep.scalers.StandardScaler]
     display_name: StandardScaler (Zero-Mean Unit-Variance)

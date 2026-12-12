@@ -5,7 +5,7 @@ from pathlib import Path
 
 from cadw.dataframe import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard
-from cadw.prep.simple_imputer import SimpleImputer
+from cadw.prep.imputers import SimpleImputer
 
 
 @pytest.fixture

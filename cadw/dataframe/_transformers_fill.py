@@ -1245,7 +1245,7 @@ class _TransformersFillMixin(_DataFrameMixinBase):
         columns: Optional[Sequence[str] | str] = None,
     ) -> "CadwDataFrame":
         """Interpolate missing values along row order or `time_col` (linear, time_aware, pchip, cubic, nearest, seasonal)."""
-        from cadw.prep.ts_imputer import TimeSeriesImputer
+        from cadw.prep.imputers import TimeSeriesImputer
 
         df_work = self._as_df()
         t_col = time_col

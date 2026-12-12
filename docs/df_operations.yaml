@@ -299,5 +299,5 @@ operations:
   ram_formula: "2.5 * batch * row_size + 256"
   min_ram_formula: "2.5 * row_size + 256"
   memory_guard_site: "ts_imputer.transform"
-  depends_on: [cadw.prep.ts_imputer.TimeSeriesImputer]
+  depends_on: [cadw.prep.imputers.TimeSeriesImputer]
   notes: "Time-aware, PCHIP, cubic, nearest, seasonal, ffill, and bfill interpolation with max gap limit."

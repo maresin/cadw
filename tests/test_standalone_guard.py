@@ -9,7 +9,7 @@ from cadw.core.memory_guard import MemoryGuard
 from cadw.dataset import Dataset
 from cadw.dataframe import CadwDataFrame
 from cadw.ml.linear import LinearRegressor
-from cadw.prep.one_hot_encoder import OneHotEncoder
+from cadw.prep.encoders import OneHotEncoder
 from cadw.ml.pca import PCAProjector
 from cadw.prep.scalers import (StandardScaler, MinMaxScaler,
                           MaxAbsScaler, RobustScaler)
