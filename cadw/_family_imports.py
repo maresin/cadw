@@ -107,6 +107,10 @@ SCHEME["bandits"] = [
     ("cadw.ml.bandits", "UCB1", "UCB1"),
     ("cadw.ml.bandits", "ThompsonSampling", "ThompsonSampling"),
     ("cadw.ml.linucb", "LinUCBModel", "LinUCB"),
+    ("cadw.ml.offline_rl", "FittedQIteration", "FittedQIteration"),
+    ("cadw.ml.offline_rl", "ConservativeQIteration", "ConservativeQIteration"),
+    ("cadw.ml.offline_rl", "QEnsemblePolicy", "QEnsemblePolicy"),
+    ("cadw.ml.offline_rl", "OffPolicyEvaluator", "OffPolicyEvaluator"),
 ]
 
 SCHEME["density"] = [
@@ -115,6 +119,12 @@ SCHEME["density"] = [
 
 SCHEME["uncertainty"] = [
     ("cadw.prep.calibration", "CalibratedModel", "ProbabilityCalibrator"),
+    ("cadw.ml.conformal", "SplitConformal", "SplitConformal"),
+]
+
+SCHEME["optimization"] = [
+    ("cadw.ml.optimization", "TableOptimizer", "TableOptimizer"),
+    ("cadw.ml.optimization", "BayesianOptimizer", "BayesianOptimizer"),
 ]
 
 SCHEME["probabilistic"] = [
