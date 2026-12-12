@@ -16,6 +16,16 @@
 
 ## [Unreleased]
 
+## — 2026-12-12 (canonical cadw.rl package, enriched YAML literature/benchmark cards, and QEnsemblePolicy serialization)
+
+### Added
+- **Canonical RL Family Package & Taxonomy (`cadw/_family_imports.py`, `docs/ML_TASKS_TAXONOMY.md`):**
+  - Added `SCHEME['rl']` (`cadw.rl`) exposing both contextual bandits and tabular Offline RL (`FittedQIteration`, `ConservativeQIteration`, `QEnsemblePolicy`, `OffPolicyEvaluator`) while preserving `cadw.bandits` as a backward-compatible alias.
+- **Full Literature, Inductive Bias & Benchmark Metadata (`docs/ml_tools/*.yaml`):**
+  - Registered `D4RL` and `Mittelmann_LP_MILP` in `docs/ml_tools/benchmarks.yaml` and enriched `M_rl_and_bandits.yaml`, `T_optimization.yaml`, and `V_uncertainty.yaml` with original paper citations, inductive biases, `formula_evidence`, and real-life examples.
+- **Serialization (`cadw/ml/offline_rl.py`):**
+  - Added `to_dict()` / `from_dict()` support for `QEnsemblePolicy`.
+
 ## — 2026-12-12 (tabular Offline RL, Split Conformal prediction, and family package exports)
 
 ### Added
