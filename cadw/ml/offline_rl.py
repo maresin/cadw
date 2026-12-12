@@ -185,6 +185,36 @@ class FittedQIteration(Model):
                     q_mat[:, a_idx] = pb.column(pb.num_columns - 1).to_numpy(zero_copy_only=False)
             yield q_mat
 
+    def _iter_bellman_batches(self, df, mg: MemoryGuard):
+        n_a = self._n_actions
+        target_schema = pa.schema([
+            *[df._dataset.schema.field(c) for c in self._state_cols],
+            df._dataset.schema.field(self._action_col),
+            pa.field("__q_target", pa.float64()),
+        ])
+        nq_iter = self._iter_q_matrix(df, self._next_state_cols)
+        for b in df._iter_filtered_batches():
+            nb = b.num_rows
+            if nb == 0:
+                continue
+            mg.check_batch(b, name="fqi.bellman_batch", extra_factor=2.5)
+            r = b.column(self._reward_col).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+            act = b.column(self._action_col).to_numpy(zero_copy_only=False).astype(np.int64, copy=False)
+            done = (
+                b.column(self._done_col).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+                if (self._done_col is not None and self._done_col in b.schema.names)
+                else np.zeros(nb, dtype=np.float64)
+            )
+            nq = next(nq_iter)
+            y_bellman = r + self._gamma * (1.0 - done) * np.max(nq, axis=1)
+            if self._cql_penalty > 0.0 and self._q_models:
+                lse = np.log(np.sum(np.exp(np.clip(nq, -50.0, 50.0)), axis=1))
+                chosen_q = nq[np.arange(nb), np.clip(act, 0, n_a - 1)]
+                y_bellman = y_bellman - self._cql_penalty * (lse - chosen_q)
+            arrays = [b.column(c) for c in self._state_cols] + [b.column(self._action_col), pa.array(y_bellman, type=pa.float64())]
+            yield pa.RecordBatch.from_arrays(arrays, schema=target_schema)
+
+
     def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
         from cadw import CadwDataFrame
 
@@ -200,30 +230,7 @@ class FittedQIteration(Model):
                 pa.field("__q_target", pa.float64()),
             ])
 
-            def _iter_bellman():
-                nq_iter = self._iter_q_matrix(df, self._next_state_cols)
-                for b in df._iter_filtered_batches():
-                    nb = b.num_rows
-                    if nb == 0:
-                        continue
-                    mg.check_batch(b, name="fqi.bellman_batch", extra_factor=2.5)
-                    r = b.column(self._reward_col).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
-                    act = b.column(self._action_col).to_numpy(zero_copy_only=False).astype(np.int64, copy=False)
-                    done = (
-                        b.column(self._done_col).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
-                        if (self._done_col is not None and self._done_col in b.schema.names)
-                        else np.zeros(nb, dtype=np.float64)
-                    )
-                    nq = next(nq_iter)
-                    y_bellman = r + self._gamma * (1.0 - done) * np.max(nq, axis=1)
-                    if self._cql_penalty > 0.0 and self._q_models:
-                        lse = np.log(np.sum(np.exp(np.clip(nq, -50.0, 50.0)), axis=1))
-                        chosen_q = nq[np.arange(nb), np.clip(act, 0, n_a - 1)]
-                        y_bellman = y_bellman - self._cql_penalty * (lse - chosen_q)
-                    arrays = [b.column(c) for c in self._state_cols] + [b.column(self._action_col), pa.array(y_bellman, type=pa.float64())]
-                    yield pa.RecordBatch.from_arrays(arrays, schema=target_schema)
-
-            bellman_ds = Dataset.from_batches(target_schema, _iter_bellman(), df._new_dataset_dir())
+            bellman_ds = Dataset.from_batches(target_schema, self._iter_bellman_batches(df, mg), df._new_dataset_dir())
             bellman_df = CadwDataFrame(bellman_ds, memory_guard=mg, spill_dir=getattr(df, "_spill_dir", None))
 
             new_models: list[Any] = []

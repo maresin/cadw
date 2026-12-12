@@ -777,8 +777,8 @@ subtypes:
     ooc_strategy: 'Not implemented. Planned approach: Out-of-fold target statistic encoding; local (per-category) mean with
       smoothing... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
   - name: StandardScaler
+    aliases: [cadw.prep.scalers.StandardScaler]
     display_name: StandardScaler (Zero-Mean Unit-Variance)
-    aliases: []
     tier: baseline
     tier_level: tier1_core
     implementation_status:
@@ -822,8 +822,8 @@ subtypes:
     - _numeric_stats
     ooc_status: achieved
   - name: MinMaxScaler
+    aliases: [cadw.prep.scalers.MinMaxScaler]
     display_name: MinMaxScaler (Bounded [0, 1] Scaling)
-    aliases: []
     tier: baseline
     tier_level: tier1_core
     implementation_status:
@@ -866,8 +866,8 @@ subtypes:
     - _numeric_stats
     ooc_status: achieved
   - name: MaxAbsScaler
+    aliases: [cadw.prep.scalers.MaxAbsScaler]
     display_name: MaxAbsScaler (Sparse-Safe [-1, 1] Scaling)
-    aliases: []
     tier: baseline
     tier_level: tier1_core
     implementation_status:
@@ -909,8 +909,8 @@ subtypes:
     - _numeric_stats
     ooc_status: achieved
   - name: RobustScaler
+    aliases: [cadw.prep.scalers.RobustScaler]
     display_name: RobustScaler (Median / IQR Outlier-Robust Scaling)
-    aliases: []
     tier: baseline
     tier_level: tier1_core
     implementation_status:
