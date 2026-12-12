@@ -332,6 +332,88 @@ class OneHotEncoder(Transformer):
 
 # ==================== Categorical Encoders ====================
 
+def _collect_category_stats(
+    df,
+    col: str,
+    mg: MemoryGuard,
+    *,
+    target_col: Optional[str] = None,
+    binary_target: bool = False,
+    min_frequency: int = 1,
+    max_categories: Optional[int] = None,
+    step_name: str = "encoder",
+) -> tuple[float, float, int, dict[Any, tuple[float, float, int]]]:
+    """Streaming O(1)-per-category run-length aggregation over external_sort with live MemoryGuard checks."""
+    cols = [col, target_col] if target_col is not None else [col]
+    sub = df.select(cols)[df[target_col].notnull()] if target_col is not None else df.select(cols)[df[col].notnull()]
+    sorted_df = sub.sort_values([col], ascending=True)
+
+    stats: dict[Any, tuple[float, float, int]] = {}
+    cur_cat: Any = object()
+    c_sum = 0.0
+    c_neg = 0.0
+    c_cnt = 0
+    tot_sum = 0.0
+    tot_neg = 0.0
+    tot_cnt = 0
+    min_f = max(1, int(min_frequency))
+
+    def _flush(cat_key: Any, s_v: float, n_v: float, cnt_v: int) -> None:
+        if cnt_v >= min_f:
+            stats[cat_key] = (s_v, n_v, cnt_v)
+            if len(stats) % 1024 == 0:
+                mg.check_state(_HEADER_BYTES + len(stats) * 128, name=f"{step_name}.vocab")
+
+    for b in sorted_df._iter_filtered_batches():
+        if b.num_rows == 0:
+            continue
+        mg.check_batch(b, name=f"{step_name}.fit", extra_factor=1.5)
+        cats = b.column(col).to_pylist()
+        if target_col is not None:
+            ys = b.column(target_col).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+            for cat, yv in zip(cats, ys):
+                if cat is None or np.isnan(yv):
+                    continue
+                pos_v = (1.0 if yv > 0.5 else 0.0) if binary_target else float(yv)
+                neg_v = (1.0 - pos_v) if binary_target else 0.0
+                tot_sum += pos_v
+                tot_neg += neg_v
+                tot_cnt += 1
+                if cat != cur_cat:
+                    if c_cnt > 0:
+                        _flush(cur_cat, c_sum, c_neg, c_cnt)
+                    cur_cat = cat
+                    c_sum = pos_v
+                    c_neg = neg_v
+                    c_cnt = 1
+                else:
+                    c_sum += pos_v
+                    c_neg += neg_v
+                    c_cnt += 1
+        else:
+            for cat in cats:
+                if cat is None:
+                    continue
+                tot_cnt += 1
+                if cat != cur_cat:
+                    if c_cnt > 0:
+                        _flush(cur_cat, 0.0, 0.0, c_cnt)
+                    cur_cat = cat
+                    c_cnt = 1
+                else:
+                    c_cnt += 1
+
+    if c_cnt > 0:
+        _flush(cur_cat, c_sum, c_neg, c_cnt)
+
+    if max_categories is not None and len(stats) > int(max_categories):
+        top_items = sorted(stats.items(), key=lambda kv: kv[1][2], reverse=True)[: int(max_categories)]
+        stats = dict(top_items)
+
+    mg.check_state(_HEADER_BYTES + len(stats) * 128, name=f"{step_name}.vocab_final")
+    return tot_sum, tot_neg, tot_cnt, stats
+
+
 """Out-of-core TargetEncoder (with K-fold OOF fit_transform) and FrequencyEncoder."""
 
 from typing import Any, Optional, Sequence
@@ -359,6 +441,8 @@ class TargetEncoder(StatefulTransformer):
         y_col: Optional[str] = None,
         smoothing: float = 10.0,
         cv: int = 5,
+        min_frequency: int = 1,
+        max_categories: Optional[int] = None,
         random_state: int = 42,
     ) -> None:
         if float(smoothing) < 0.0:
@@ -374,6 +458,8 @@ class TargetEncoder(StatefulTransformer):
         self.y_col = y_col
         self.smoothing = float(smoothing)
         self.cv = int(cv)
+        self.min_frequency = max(1, int(min_frequency))
+        self.max_categories = int(max_categories) if max_categories is not None else None
         self.random_state = int(random_state)
         self._prior_: float = 0.0
         self._encodings_: dict[str, dict[Any, float]] = {}
@@ -392,38 +478,12 @@ class TargetEncoder(StatefulTransformer):
         ]
 
     def _compute_col_stats(self, df, col: str, target_col: str, mg: MemoryGuard) -> tuple[float, dict[Any, tuple[float, int]]]:
-        sub = df.select([col, target_col])[df[target_col].notnull()]
-        sorted_df = sub.sort_values([col], ascending=True)
-        stats: dict[Any, tuple[float, int]] = {}
-        cur_cat: Any = object()
-        cur_sum = 0.0
-        cur_cnt = 0
-        tot_sum = 0.0
-        tot_cnt = 0
-        for b in sorted_df._iter_filtered_batches():
-            if b.num_rows == 0:
-                continue
-            mg.check_batch(b, name="target_encoder.fit_batch", extra_factor=1.5)
-            cats = b.column(col).to_pylist()
-            ys = b.column(target_col).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
-            for cat, yv in zip(cats, ys):
-                if np.isnan(yv):
-                    continue
-                tot_sum += float(yv)
-                tot_cnt += 1
-                if cat != cur_cat:
-                    if cur_cnt > 0:
-                        stats[cur_cat] = (cur_sum, cur_cnt)
-                    cur_cat = cat
-                    cur_sum = float(yv)
-                    cur_cnt = 1
-                else:
-                    cur_sum += float(yv)
-                    cur_cnt += 1
-        if cur_cnt > 0:
-            stats[cur_cat] = (cur_sum, cur_cnt)
+        tot_sum, _tot_neg, tot_cnt, raw = _collect_category_stats(
+            df, col, mg, target_col=target_col, min_frequency=self.min_frequency,
+            max_categories=self.max_categories, step_name="target_encoder",
+        )
         prior = (tot_sum / tot_cnt) if tot_cnt > 0 else 0.0
-        return prior, stats
+        return prior, {k: (s_v, cnt_v) for k, (s_v, _n_v, cnt_v) in raw.items()}
 
     def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
         mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None) or MemoryGuard(max_memory_mb=64)
@@ -596,7 +656,7 @@ class FrequencyEncoder(StatefulTransformer):
     _streamable = False
     cadw_function = "FrequencyEncoder"
 
-    def __init__(self, columns: Optional[Sequence[str] | str] = None, *, normalize: bool = True) -> None:
+    def __init__(self, columns: Optional[Sequence[str] | str] = None, *, normalize: bool = True, min_frequency: int = 1, max_categories: Optional[int] = None) -> None:
         if isinstance(columns, str):
             self.columns: Optional[list[str]] = [columns]
         elif columns is not None:
@@ -604,6 +664,8 @@ class FrequencyEncoder(StatefulTransformer):
         else:
             self.columns = None
         self.normalize = bool(normalize)
+        self.min_frequency = max(1, int(min_frequency))
+        self.max_categories = int(max_categories) if max_categories is not None else None
         self._freq_: dict[str, dict[Any, float]] = {}
 
     def _resolve_cols(self, df) -> list[str]:
@@ -626,28 +688,12 @@ class FrequencyEncoder(StatefulTransformer):
         self._freq_ = {}
 
         for c in cols:
-            sorted_df = df.select([c]).sort_values([c], ascending=True)
-            counts: dict[Any, int] = {}
-            cur_cat: Any = object()
-            cur_n = 0
-            tot_n = 0
-            for b in sorted_df._iter_filtered_batches():
-                if b.num_rows == 0:
-                    continue
-                mg.check_batch(b, name="frequency_encoder.fit", extra_factor=1.5)
-                for cat in b.column(c).to_pylist():
-                    tot_n += 1
-                    if cat != cur_cat:
-                        if cur_n > 0:
-                            counts[cur_cat] = cur_n
-                        cur_cat = cat
-                        cur_n = 1
-                    else:
-                        cur_n += 1
-            if cur_n > 0:
-                counts[cur_cat] = cur_n
+            _ts, _tn, tot_n, raw = _collect_category_stats(
+                df, c, mg, min_frequency=self.min_frequency,
+                max_categories=self.max_categories, step_name="frequency_encoder",
+            )
             denom = float(tot_n) if (self.normalize and tot_n > 0) else 1.0
-            self._freq_[c] = {k: float(v) / denom for k, v in counts.items()}
+            self._freq_[c] = {k: float(cnt_v) / denom for k, (_s, _n, cnt_v) in raw.items()}
 
         mg.check_state(self.estimate_state_bytes(), name="frequency_encoder.state")
         self._fitted_ = True
@@ -722,7 +768,7 @@ class OrdinalEncoder(StatefulTransformer):
     _streamable = False
     cadw_function = "OrdinalEncoder"
 
-    def __init__(self, columns: Optional[Sequence[str] | str] = None, *, unknown_value: float = -1.0) -> None:
+    def __init__(self, columns: Optional[Sequence[str] | str] = None, *, unknown_value: float = -1.0, min_frequency: int = 1, max_categories: Optional[int] = None) -> None:
         if isinstance(columns, str):
             self.columns: Optional[list[str]] = [columns]
         elif columns is not None:
@@ -730,6 +776,8 @@ class OrdinalEncoder(StatefulTransformer):
         else:
             self.columns = None
         self.unknown_value = float(unknown_value)
+        self.min_frequency = max(1, int(min_frequency))
+        self.max_categories = int(max_categories) if max_categories is not None else None
         self._mapping_: dict[str, dict[Any, float]] = {}
 
     def _resolve_cols(self, df) -> list[str]:
@@ -751,20 +799,11 @@ class OrdinalEncoder(StatefulTransformer):
         self.columns = cols
         self._mapping_ = {}
         for c in cols:
-            sorted_df = df.select([c])[df[c].notnull()].sort_values([c], ascending=True)
-            cmap: dict[Any, float] = {}
-            cur_cat: Any = object()
-            idx = 0
-            for b in sorted_df._iter_filtered_batches():
-                if b.num_rows == 0:
-                    continue
-                mg.check_batch(b, name="ordinal_encoder.fit", extra_factor=1.5)
-                for cat in b.column(c).to_pylist():
-                    if cat is not None and cat != cur_cat:
-                        cur_cat = cat
-                        cmap[cat] = float(idx)
-                        idx += 1
-            self._mapping_[c] = cmap
+            _ts, _tn, _tot, raw = _collect_category_stats(
+                df, c, mg, min_frequency=self.min_frequency,
+                max_categories=self.max_categories, step_name="ordinal_encoder",
+            )
+            self._mapping_[c] = {k: float(i) for i, k in enumerate(sorted(raw.keys(), key=str))}
         mg.check_state(self.estimate_state_bytes(), name="ordinal_encoder.state")
         self._fitted_ = True
         return self

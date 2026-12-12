@@ -1079,7 +1079,7 @@ class GroupImputer(StatefulTransformer):
             if self.strategy == "mean":
                 self._global_fill_[c] = float(non_null.mean(c))
                 sorted_df = non_null.sort_values(self.group_cols, ascending=True)
-                cur_key: Optional[tuple[Any, ...]] = None
+                cur_key_mean: Optional[tuple[Any, ...]] = None
                 cur_sum = 0.0
                 cur_cnt = 0
                 for b in sorted_df._iter_filtered_batches():
@@ -1090,17 +1090,17 @@ class GroupImputer(StatefulTransformer):
                         if np.isnan(v):
                             continue
                         k_tup = tuple(r_key)
-                        if k_tup != cur_key:
-                            if cur_key is not None and cur_cnt > 0:
-                                self._group_fill_[c][cur_key] = cur_sum / cur_cnt
-                            cur_key = k_tup
+                        if k_tup != cur_key_mean:
+                            if cur_key_mean is not None and cur_cnt > 0:
+                                self._group_fill_[c][cur_key_mean] = cur_sum / cur_cnt
+                            cur_key_mean = k_tup
                             cur_sum = float(v)
                             cur_cnt = 1
                         else:
                             cur_sum += float(v)
                             cur_cnt += 1
-                if cur_key is not None and cur_cnt > 0:
-                    self._group_fill_[c][cur_key] = cur_sum / cur_cnt
+                if cur_key_mean is not None and cur_cnt > 0:
+                    self._group_fill_[c][cur_key_mean] = cur_sum / cur_cnt
             elif self.strategy == "median":
                 q_glob = non_null.quantile(c, 0.5)
                 self._global_fill_[c] = float(q_glob[0] if isinstance(q_glob, list) else q_glob)
