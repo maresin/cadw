@@ -164,6 +164,11 @@ SCHEME["eda"] = [
     ("cadw.prep.encoders", "BinaryEncoder", "BinaryEncoder"),
     ("cadw.prep.discretizer", "KBinsDiscretizer", "KBinsDiscretizer"),
     ("cadw.prep.discretizer", "PolynomialFeatures", "PolynomialFeatures"),
+    ("cadw.prep.resampling", "SMOTE", "SMOTE"),
+    ("cadw.prep.resampling", "WeightedSample", "WeightedSample"),
+    ("cadw.prep.feature_select", "SelectKBest", "SelectKBest"),
+    ("cadw.prep.feature_select", "CorrelationFilter", "CorrelationFilter"),
+    ("cadw.prep.feature_select", "SelectFromModel", "SelectFromModel"),
 ]
 
 MIRROR = "cadw.ml"

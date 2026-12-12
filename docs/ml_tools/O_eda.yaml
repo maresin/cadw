@@ -1491,6 +1491,171 @@ subtypes:
   - High-dimensional genomics / wide tables
   - Reducing training cost for GBDT
   - Removing leakage / constant columns
+  - name: SelectKBest
+    display_name: SelectKBest (Streaming Univariate F-Test & Chi2 Selector)
+    aliases: []
+    tier: baseline
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: SelectKBest
+    step_module: cadw.prep.feature_select
+    roles:
+    - feature_selection
+    purpose: 'Streaming O(d)-RAM univariate statistical feature selection using ANOVA F-test (f_classif), Pearson F-regression (f_regression), or Pearson chi-squared (chi2) in a single pass without memmap.'
+    real_life_examples:
+    - Fast single-pass screening of thousands of numeric features before GBDT or linear modeling
+    config:
+      score_func: string
+      k: int
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: sklearn.feature_selection.SelectKBest
+      algorithm_source_url: https://scikit-learn.org
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: feature_selection
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: feature selection evaluated via downstream tabular pipelines.'
+    cadw_function: SelectKBest
+    cadw_module: cadw.prep.feature_select
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: d * f64 * 6 + 2.0 * batch * row_size + 262144
+    formula_evidence:
+      state_accum: feature_select.py -- O(d) sufficient statistics vectors (d * f64 * 6) + 256 KiB Arrow workspace
+    min_ram_formula: 1 * f64 * 6 + 2.0 * 1 * row_size + 262144
+    min_ram_evidence:
+      derived_from: ram_formula (d=1, batch=1)
+    state_type: aggregation
+    state_class: O(d)
+    bounded_state_dims:
+      d: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: single-pass streaming sufficient statistics (O(d) RAM) for f_regression, f_classif, or chi2.
+      predict: per-batch column projection dropping unselected features.
+    primitive_reuse:
+    - reduce
+    ooc_status: achieved
+  - name: CorrelationFilter
+    display_name: CorrelationFilter (Streaming Collinearity Pruning)
+    aliases: []
+    tier: baseline
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: CorrelationFilter
+    step_module: cadw.prep.feature_select
+    roles:
+    - feature_selection
+    purpose: 'Single-pass O(d^2)-RAM Pearson correlation matrix filter greedily dropping redundant collinear features exceeding |r_ij| > threshold.'
+    real_life_examples:
+    - Removing duplicate sensor signals and highly collinear engineered ratios before Ridge/Logistic regression
+    config:
+      threshold: float
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: feature_engine.selection.DropCorrelatedFeatures
+      algorithm_source_url: https://trainindata.com
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: feature_selection
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: collinearity pruning evaluated via downstream pipelines.'
+    cadw_function: CorrelationFilter
+    cadw_module: cadw.prep.feature_select
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: d * d * f64 + d * f64 * 2 + 2.0 * batch * row_size + 262144
+    formula_evidence:
+      primitive_xtx: PRIMITIVES.yaml XTXOp = d * d * f64 + d * f64 * 2 + 256 + 256 KiB Arrow workspace
+    min_ram_formula: 1 * 1 * f64 + 1 * f64 * 2 + 2.0 * 1 * row_size + 262144
+    min_ram_evidence:
+      derived_from: ram_formula (d=1, batch=1)
+    state_type: aggregation
+    state_class: O(d^2)
+    bounded_state_dims:
+      d: 2
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: single-pass streaming X^T X covariance accumulation (O(d^2) RAM).
+      predict: per-batch column projection dropping redundant features.
+    primitive_reuse:
+    - reduce
+    - XTXOp
+    ooc_status: achieved
+  - name: SelectFromModel
+    display_name: SelectFromModel (Model-Based Importance & Coef Selector)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: SelectFromModel
+    step_module: cadw.prep.feature_select
+    roles:
+    - feature_selection
+    purpose: 'Meta-transformer selecting informative features from any OOC estimator via feature_importances_ or |coef_| magnitudes above threshold or max_features.'
+    real_life_examples:
+    - Two-stage GBDT / Lasso feature selection pipelines for high-dimensional tabular data
+    config:
+      threshold: string
+      max_features: int
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: sklearn.feature_selection.SelectFromModel
+      algorithm_source_url: https://scikit-learn.org
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: feature_selection
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: meta-selector evaluated via downstream pipelines.'
+    cadw_function: SelectFromModel
+    cadw_module: cadw.prep.feature_select
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: d * 64 + 2.0 * batch * row_size + 1048576
+    formula_evidence:
+      state_imp: feature_select.py -- per-feature importance dictionary (d * 64 B) + 1 MiB wrapper workspace
+    min_ram_formula: 1 * 64 + 2.0 * 1 * row_size + 1048576
+    min_ram_evidence:
+      derived_from: ram_formula (d=1, batch=1)
+    state_type: aggregation
+    state_class: O(d)
+    bounded_state_dims:
+      d: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: delegates to underlying OOC estimator and extracts feature_importances_ or |coef_|.
+      predict: per-batch column projection keeping selected features.
+    primitive_reuse:
+    - reduce
+    ooc_status: achieved
   benchmarks:
   - name: OpenML_Benchmarks
     url: https://www.openml.org/search?type=benchmark
@@ -2001,69 +2166,114 @@ subtypes:
     ooc_status: achieved
     ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module: cadw.prep.reservoir_sample.'
   - name: SMOTE
+    display_name: SMOTE (Out-of-Core Synthetic Minority Oversampling)
+    aliases: []
     tier: sota
-    depends_on:
-    - cadw.ops.linalg.knn_query
-    - cadw.ops.stats.normalize_weights
-    tier_level: tier2_wrapper
-    implementation_status:
-      described_only: true
-      not_implemented_in_cadw: true
-    roles:
-    - nonlinear_interactions
-    - probabilistic
-    purpose: 'Synthesize minority-class points along kNN segments. Inductive bias: minority manifold is locally linear; effective
-      on low-dim dense features, harmful on high-dim sparse.'
-    real_life_examples:
-    - Rare-event classification
-    - Fraud oversampling
-    - Medical rare disease
-    config:
-      k_neighbors: int
-      sampling_strategy: string
-    benchmark_results:
-    - benchmark: sklearn_reference
-      benchmark_url: https://imbalanced-learn.org/stable/references/generated/imblearn.over_sampling.SMOTE.html
-      algorithm: imblearn.over_sampling.SMOTE
-      algorithm_source_url: https://arxiv.org/abs/1106.1813
-      algorithm_source_kind: paper
-      attribution: literature
-      task_type: sampling
-      n_datasets: null
-      metric: auc
-      value: null
-      note: 'no_public_benchmark: imbalanced-learn docs page has usage examples but no cross-dataset AUC leaderboard for SMOTE.'
-  - name: WeightedSample
-    tier: baseline
-    depends_on:
-    - cadw.ops.stats.normalize_weights
+    depends_on: []
     tier_level: tier1_core
     implementation_status:
-      described_only: true
-      not_implemented_in_cadw: true
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: SMOTE
+    step_module: cadw.prep.resampling
     roles:
-    - linear_signal
-    purpose: Importance-weighted sampling (IPW / class-weight); linear weights per row.
+    - representation
+    purpose: 'Chawla et al. 2002 (JAIR) — synthesize minority-class samples along k-nearest neighbor segments while streaming majority batches to disk. Inductive bias: local linear convexity of the minority class manifold.'
     real_life_examples:
-    - Covariate shift correction
-    - Reweighted CV
+    - Fraud detection, churn prediction, and rare medical event classification on imbalanced tables
     config:
-      weight_col: string
+      k_neighbors: int
+      sampling_strategy: float
     benchmark_results:
-    - benchmark: cadw_internal
-      benchmark_url: docs/benches/
-      algorithm: WeightedSample
-      algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.utils.class_weight.compute_sample_weight.html
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: imblearn.over_sampling.SMOTE
+      algorithm_source_url: https://imbalanced-learn.org
       algorithm_source_kind: docs
       attribution: literature
-      task_type: sampling
+      task_type: preprocessing
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: sampling utility; downstream metric'
-    ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Importance-weighted sampling (IPW / class-weight); linear weights per
-      row... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+      note: 'no_public_benchmark: resampling step evaluated on downstream imbalanced classification pipelines.'
+    cadw_function: SMOTE
+    cadw_module: cadw.prep.resampling
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: n_minority * n_minority * f64 + n_minority * d * f64 + 2.5 * batch * row_size + 524288
+    formula_evidence:
+      state_minority: resampling.py -- minority feature pool (n_minority * d * f64) + pairwise kNN distance matrix (n_minority^2 * f64) + 512 KiB Arrow workspace
+      batch_term: resampling.py -- streaming original & synthesized batch emission with extra_factor=1.5
+    min_ram_formula: 1 * 1 * f64 + 1 * 1 * f64 + 2.5 * 1 * row_size + 524288
+    min_ram_evidence:
+      derived_from: ram_formula (n_minority=1, d=1, batch=1)
+    state_type: aggregation
+    state_class: O(K)
+    bounded_state_dims:
+      n_minority: 2
+      d: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: streaming O(C) class frequency count.
+      predict: bounded minority pool kNN synthesis + streaming batch emission to disk.
+    primitive_reuse: []
+    ooc_status: achieved
+  - name: WeightedSample
+    display_name: WeightedSample (Streaming Importance & Poisson Row Sampling)
+    aliases: []
+    tier: baseline
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: WeightedSample
+    step_module: cadw.prep.resampling
+    roles:
+    - representation
+    purpose: 'Streaming O(batch)-RAM importance-weighted row sampling with replacement (Poisson) or without replacement (Bernoulli). Inductive bias: linear inverse-propensity / class-weight reweighting.'
+    real_life_examples:
+    - Inverse propensity weighting (IPW) and cost-sensitive class subsampling on large logs
+    config:
+      frac: float
+      replace: bool
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: pandas.DataFrame.sample(weights=...)
+      algorithm_source_url: https://pydata.org
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: preprocessing
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: resampling step evaluated on downstream pipelines.'
+    cadw_function: WeightedSample
+    cadw_module: cadw.prep.resampling
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: 2.0 * batch * row_size + 262144
+    formula_evidence:
+      state_scalar: resampling.py -- scalar _mean_weight_ + 256 KiB Arrow batch workspace
+    min_ram_formula: 2.0 * 1 * row_size + 262144
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
+    state_type: elementwise
+    state_class: O(1)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: streaming mean weight reduction via fit_iter.
+      predict: per-batch Poisson / Bernoulli weighted row selection.
+    primitive_reuse:
+    - reduce
+    ooc_status: achieved
   metrics:
   - name: auc
     combination: anchor
