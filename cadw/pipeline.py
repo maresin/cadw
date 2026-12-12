@@ -15,7 +15,7 @@ Design:
 """
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING
+from typing import Any, Sequence, TYPE_CHECKING
 if TYPE_CHECKING:
     import pyarrow as pa
 from dataclasses import dataclass, field
@@ -1664,6 +1664,38 @@ class Pipeline:
             "error": err_msg,
         }
         return sk, pk, report
+
+    def cross_validate(
+        self,
+        df: "CadwDataFrame",
+        cv: Any,
+        *,
+        y_col: str,
+        metrics: Sequence[str] | str,
+        pred_col: Optional[str] = None,
+        **metric_kwargs: Any,
+    ) -> dict[str, Any]:
+        """Run OOC cross-validation on this Pipeline by cloning per fold via to_dict/from_dict."""
+        import tempfile as _tf
+        from pathlib import Path as _Path
+        from cadw.cv import cv_score
+
+        def _clone_pipe() -> "Pipeline":
+            with _tf.TemporaryDirectory(prefix="cadw_cv_pipe_") as td:
+                pdir = _Path(td) / "pipe"
+                self.to_json(pdir)
+                return Pipeline.from_json(pdir, memory_guard=self._memory_guard)
+
+        return cv_score(
+            df,
+            cv,
+            _clone_pipe,
+            X_cols=list(df.columns),
+            y_col=y_col,
+            metrics=metrics,
+            pred_col=pred_col,
+            **metric_kwargs,
+        )
 
     def explain_memory(
         self,

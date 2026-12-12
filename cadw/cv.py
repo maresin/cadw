@@ -20,6 +20,8 @@ for N ≫ RAM — the exact scenario CADW exists for.
 """
 from __future__ import annotations
 
+from typing import Any
+
 from typing import Iterator, Sequence
 
 import numpy as np
@@ -366,56 +368,105 @@ class KFold:
 
 
 class TimeSeriesSplit:
-    """Time-series cross-validator (no future leakage).
+    """Time-series cross-validator supporting expanding/sliding windows, gap, and panel group_col."""
 
-    Sort by `time_col` once (external_sort), then split sequentially:
-      fold 0: train = [0, fs),     test = [fs, 2*fs)
-      fold 1: train = [0, 2*fs),   test = [2*fs, 3*fs)
-      ...
-      fold k-1: train = [0, k*fs), test = [k*fs, n)  (test = remainder)
+    __slots__ = ("n_splits", "time_col", "max_train_size", "gap", "group_col")
 
-    fs = n // (n_splits + 1).
-
-    Sort runs once per split() generator instantiation. If you call
-    split() twice, you pay for sort twice — cache the sorted_df outside
-    if reusing.
-    """
-
-    __slots__ = ("n_splits", "time_col")
-
-    def __init__(self, n_splits: int, time_col: str) -> None:
+    def __init__(
+        self,
+        n_splits: int,
+        time_col: str,
+        *,
+        max_train_size: int | None = None,
+        gap: int = 0,
+        group_col: str | None = None,
+    ) -> None:
         if not isinstance(n_splits, int) or n_splits < 1:
             raise ValueError(f"n_splits must be int >= 1; got {n_splits!r}")
         if not isinstance(time_col, str) or not time_col:
-            raise ValueError(
-                f"time_col must be non-empty str; got {time_col!r}"
-            )
+            raise ValueError(f"time_col must be non-empty str; got {time_col!r}")
+        if max_train_size is not None and int(max_train_size) < 1:
+            raise ValueError(f"max_train_size must be >= 1; got {max_train_size!r}")
+        if int(gap) < 0:
+            raise ValueError(f"gap must be >= 0; got {gap!r}")
         self.n_splits = n_splits
         self.time_col = time_col
+        self.max_train_size = int(max_train_size) if max_train_size is not None else None
+        self.gap = int(gap)
+        self.group_col = group_col
 
     def split(
         self, df: CadwDataFrame,
     ) -> Iterator[tuple[int, CadwDataFrame, CadwDataFrame]]:
         n = df.count()
-        if n < self.n_splits + 1:
+        if n < self.n_splits + 1 + self.gap:
             raise ValueError(
-                f"TimeSeriesSplit: n={n} < n_splits+1={self.n_splits + 1}"
+                f"TimeSeriesSplit: n={n} too small for n_splits={self.n_splits}, gap={self.gap}"
             )
         if self.time_col not in df.columns:
-            raise KeyError(
-                f"TimeSeriesSplit: time_col {self.time_col!r} not in "
-                f"{df.columns}"
-            )
+            raise KeyError(f"TimeSeriesSplit: time_col {self.time_col!r} not in {df.columns}")
 
-        sorted_df = df.sort_values(self.time_col, ascending=True)
-        fs = n // (self.n_splits + 1)
+        if self.group_col is None:
+            sorted_df = df.sort_values(self.time_col, ascending=True)
+            fs = (n - self.gap) // (self.n_splits + 1)
+            if fs < 1:
+                raise ValueError(f"TimeSeriesSplit: fold size < 1 (n={n}, n_splits={self.n_splits}, gap={self.gap})")
+
+            for i in range(self.n_splits):
+                train_end = fs * (i + 1)
+                train_start = max(0, train_end - self.max_train_size) if self.max_train_size is not None else 0
+                test_start = train_end + self.gap
+                test_end = (fs * (i + 2) + self.gap) if i < self.n_splits - 1 else n
+                if test_start >= test_end:
+                    continue
+                train = sorted_df.iloc[train_start:train_end]
+                test = sorted_df.iloc[test_start:test_end]
+                assert isinstance(train, CadwDataFrame) and isinstance(test, CadwDataFrame)
+                yield i, train, test
+            return
+
+        # Panel time-series path: sort by (group_col, time_col) and compute per-group relative rank
+        if self.group_col not in df.columns:
+            raise KeyError(f"TimeSeriesSplit: group_col {self.group_col!r} not in {df.columns}")
+        sorted_df = df.sort_values([self.group_col, self.time_col], ascending=True)
+
+        # Count rows per group via groupby
+        cnt_df = sorted_df.groupby(self.group_col).agg(self.time_col, "count")
+        cnt_tbl = pa.Table.from_batches(list(cnt_df._iter_filtered_batches()))
+        gcol = str(self.group_col)
+        g_col_out = cnt_tbl.column(gcol).to_pylist()
+        c_col_out = cnt_tbl.column(cnt_tbl.column_names[-1]).to_pylist()
+        group_counts = {g: int(c) for g, c in zip(g_col_out, c_col_out) if c is not None}
+
+        # Attach 0-based per-group positional index via stateful batch generator
+        pos_state: dict[Any, int] = {}
+
+        def _pos_fn(_offset: int, batch: pa.RecordBatch) -> pa.Array:
+            g_vals = batch.column(gcol).to_pylist()
+            out = np.empty(len(g_vals), dtype=np.int64)
+            for idx, gv in enumerate(g_vals):
+                cur = pos_state.get(gv, 0)
+                out[idx] = cur
+                pos_state[gv] = cur + 1
+            return pa.array(out, type=pa.int64())
+
+        indexed_df = _attach_column_with_fn(sorted_df, "__ts_pos__", pa.int64(), _pos_fn)
+        min_g = min(group_counts.values()) if group_counts else 0
+        fs = (min_g - self.gap) // (self.n_splits + 1)
+        if fs < 1:
+            raise ValueError(f"TimeSeriesSplit(group_col): shortest series has {min_g} rows, too short")
 
         for i in range(self.n_splits):
             train_end = fs * (i + 1)
-            test_end = fs * (i + 2) if i < self.n_splits - 1 else n
-            train = sorted_df.iloc[0:train_end]
-            test = sorted_df.iloc[train_end:test_end]
-            assert isinstance(train, CadwDataFrame) and isinstance(test, CadwDataFrame)
+            train_start = max(0, train_end - self.max_train_size) if self.max_train_size is not None else 0
+            test_start = train_end + self.gap
+            test_end = (fs * (i + 2) + self.gap) if i < self.n_splits - 1 else min_g
+            train = indexed_df[
+                (indexed_df["__ts_pos__"] >= train_start) & (indexed_df["__ts_pos__"] < train_end)
+            ].drop("__ts_pos__")
+            test = indexed_df[
+                (indexed_df["__ts_pos__"] >= test_start) & (indexed_df["__ts_pos__"] < test_end)
+            ].drop("__ts_pos__")
             yield i, train, test
 
 
@@ -576,3 +627,125 @@ def cv_score(
         for m in metrics
     }
     return {"fold_scores": fold_scores, "mean": mean, "std": std}
+
+def train_test_split(
+    df: CadwDataFrame,
+    *,
+    test_size: float | int = 0.2,
+    stratify_by: str | None = None,
+    group_col: str | None = None,
+    time_col: str | None = None,
+    gap: int = 0,
+    shuffle: bool = True,
+    random_state: int | None = 42,
+) -> tuple[CadwDataFrame, CadwDataFrame]:
+    """Out-of-core train/test split supporting random, stratified, grouped, and temporal splits."""
+    n = df.count()
+    if n < 2:
+        raise ValueError(f"train_test_split: dataset too small (n={n})")
+    if int(gap) < 0:
+        raise ValueError(f"train_test_split: gap must be >= 0; got {gap}")
+
+    if isinstance(test_size, float):
+        if not (0.0 < test_size < 1.0):
+            raise ValueError(f"train_test_split: float test_size must be in (0, 1); got {test_size}")
+        n_test = max(1, int(round(n * test_size)))
+    else:
+        n_test = int(test_size)
+        if not (1 <= n_test < n):
+            raise ValueError(f"train_test_split: int test_size must be in [1, {n - 1}]; got {n_test}")
+
+    # 1. Temporal split (single series or panel time series by group_col)
+    if time_col is not None:
+        if time_col not in df.columns:
+            raise KeyError(f"train_test_split: time_col {time_col!r} not in {df.columns}")
+        if group_col is None:
+            sorted_df = df.sort_values(time_col, ascending=True)
+            train_end = max(1, n - n_test - int(gap))
+            test_start = train_end + int(gap)
+            train_df = sorted_df.iloc[0:train_end]
+            test_df = sorted_df.iloc[test_start:n]
+            assert isinstance(train_df, CadwDataFrame) and isinstance(test_df, CadwDataFrame)
+            return train_df, test_df
+
+        if group_col not in df.columns:
+            raise KeyError(f"train_test_split: group_col {group_col!r} not in {df.columns}")
+        sorted_df = df.sort_values([group_col, time_col], ascending=True)
+        cnt_df = sorted_df.groupby(group_col).agg(time_col, "count")
+        cnt_tbl = pa.Table.from_batches(list(cnt_df._iter_filtered_batches()))
+        group_counts = {
+            g: int(c)
+            for g, c in zip(
+                cnt_tbl.column(group_col).to_pylist(),
+                cnt_tbl.column(cnt_tbl.column_names[-1]).to_pylist(),
+            )
+            if c is not None
+        }
+        pos_state: dict[Any, int] = {}
+
+        def _is_test_panel(_offset: int, batch: pa.RecordBatch) -> pa.Array:
+            g_vals = batch.column(group_col).to_pylist()
+            flags = np.zeros(len(g_vals), dtype=np.int8)
+            for idx, gv in enumerate(g_vals):
+                pos = pos_state.get(gv, 0)
+                pos_state[gv] = pos + 1
+                g_len = group_counts[gv]
+                g_test = max(1, int(round(g_len * float(test_size)))) if isinstance(test_size, float) else min(g_len - 1, int(test_size))
+                g_train_end = max(1, g_len - g_test - int(gap))
+                if pos >= g_train_end + int(gap):
+                    flags[idx] = 1
+                elif pos >= g_train_end:
+                    flags[idx] = -1  # gap row excluded from both
+            return pa.array(flags, type=pa.int8())
+
+        tagged = _attach_column_with_fn(sorted_df, "__split_flag__", pa.int8(), _is_test_panel)
+        return (
+            tagged[tagged["__split_flag__"] == 0].drop("__split_flag__"),
+            tagged[tagged["__split_flag__"] == 1].drop("__split_flag__"),
+        )
+
+    # 2. Group-aware split
+    if group_col is not None:
+        n_splits_eq = max(2, int(round(n / n_test)))
+        gkf = GroupKFold(n_splits=n_splits_eq, group_col=group_col, random_state=random_state)
+        _, tr, te = next(gkf.split(df))
+        return tr, te
+
+    # 3. Stratified split
+    if stratify_by is not None:
+        n_splits_eq = max(2, int(round(n / n_test)))
+        skf = KFold(n_splits=n_splits_eq, shuffle=shuffle, stratify_by=stratify_by, random_state=random_state)
+        _, tr, te = next(skf.split(df))
+        return tr, te
+
+    # 4. Sequential or deterministic hashed O(batch) split
+    if not shuffle:
+        train_end = n - n_test
+        tr = df.iloc[0:train_end]
+        te = df.iloc[train_end:n]
+        assert isinstance(tr, CadwDataFrame) and isinstance(te, CadwDataFrame)
+        return tr, te
+
+    seed = int(random_state) if random_state is not None else 42
+    thresh = int(round((n_test / n) * 10_000))
+    row_offset = 0
+
+    def _hash_flag(_offset: int, batch: pa.RecordBatch) -> pa.Array:
+        nonlocal row_offset
+        m = batch.num_rows
+        rids = np.arange(row_offset, row_offset + m, dtype=np.uint64)
+        row_offset += m
+        x = rids ^ np.uint64(seed & 0xFFFFFFFFFFFFFFFF)
+        x ^= x >> np.uint64(30)
+        x *= np.uint64(0xBF58476D1CE4E5B9)
+        x ^= x >> np.uint64(27)
+        x *= np.uint64(0x94D049BB133111EB)
+        x ^= x >> np.uint64(31)
+        is_test = ((x % np.uint64(10_000)) < np.uint64(thresh)).astype(np.int8)
+        return pa.array(is_test, type=pa.int8())
+
+    tagged = _attach_column_with_fn(df, "__split_flag__", pa.int8(), _hash_flag)
+    return (
+        tagged[tagged["__split_flag__"] == 0].drop("__split_flag__"),
+        tagged[tagged["__split_flag__"] == 1].drop("__split_flag__"),
+    )
