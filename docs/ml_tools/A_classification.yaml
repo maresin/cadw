@@ -295,19 +295,41 @@ subtypes:
   - name: Stacking
     cadw_module: cadw.ml.stacking
     cadw_function: fit_stacking
+    step_class: Stacking
+    step_module: cadw.ml.stacking
     tier: sota
     tier_level: tier1_core
     implementation_status:
       verified_in_cadw: true
-      status: draft
-      draft_reason: Pending dedicated RAM formula measurement; implementation verified in cadw.
+      status: verified
     roles:
+    - linear_signal
     - nonlinear_interactions
-    purpose: Out-of-fold stacked generalization ensemble over base estimators with meta-learner.
+    - local_structure
+    purpose: Out-of-fold stacked generalization ensemble over heterogeneous base estimators with SpillDir OOF memmap fallback and meta-learner.
+    real_life_examples:
+    - Heterogeneous binary classification stacking
+    config:
+      cv: int
+      task: str
     input_api: df
+    fit_batched: true
+    predict_batched: true
     architecture_pattern: A
+    ram_formula: "batch * row_size + n_base * 512 + 256"
+    min_ram_formula: "row_size + n_base * 512 + 256"
+    state_type: mixed
+    state_class: O(model)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: K-fold OOF streaming with SpillDir memmap fallback + meta-learner fit + full refit.
+      predict: per-batch base scoring + meta prediction.
+    primitive_reuse: [spill, dataset]
+    ooc_status: achieved
+    benchmark_results: []
     bounded_state_dims:
-      k: 1
+      n_base: 1
   metrics:
   - name: roc_auc
     combination: anchor

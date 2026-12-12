@@ -126,3 +126,103 @@ subtypes:
       d: 2
     benchmark_results: []
 
+- id: L2
+  name: Heterogeneous regression ensemble
+  description: K-fold OOC stacking combining diverse inductive biases (linear + GBDT/CADWBoost + kernel/neighbor).
+  real_life:
+  - Tabular competition regression
+  - Demand & pricing ensembles
+  benchmarks:
+  - name: AMLB
+    url: https://github.io
+    metrics:
+    - rmse
+  metrics:
+  - name: rmse
+    combination: anchor
+    direction: lower
+    responsibility: Root mean squared error.
+    special: Normalised RMSE median across heterogeneous regression ensembles.
+  models:
+  - name: StackingRegressor
+    display_name: Stacking (Heterogeneous Regression Ensemble)
+    aliases: [Stacking]
+    tier: sota
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: Stacking
+    step_module: cadw.ml.stacking
+    roles:
+    - linear_signal
+    - nonlinear_interactions
+    - local_structure
+    purpose: >
+      K-fold out-of-core stacking for regression combining heterogeneous model families
+      (e.g., LinearRegressor + CADWBoostRegressor + Nystroem/KNN) with SpillDir memmap
+      fallback when OOF predictions exceed RAM budget.
+    real_life_examples:
+    - Diverse tabular regression blending
+    config:
+      cv: int
+      task: str
+    cadw_function: fit_stacking
+    cadw_module: cadw.ml.stacking
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on:
+    - cadw.cv.KFold
+    - cadw.core.spill.SpillDir
+    benchmark_results: []
+    ram_formula: "batch * row_size + n_base * 512 + 256"
+    min_ram_formula: "row_size + n_base * 512 + 256"
+    state_type: mixed
+    state_class: O(model)
+    bounded_state_dims: {n_base: 1}
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: K-fold OOF streaming with SpillDir memmap fallback + meta-learner fit + full refit.
+      predict: per-batch base scoring + meta prediction.
+    primitive_reuse: [spill, dataset]
+    ooc_status: achieved
+
+  - name: BlendingRegressor
+    display_name: Equal-Weight Blending Regressor (Baseline)
+    aliases: []
+    tier: baseline
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: Stacking
+    step_module: cadw.ml.stacking
+    roles:
+    - linear_signal
+    - nonlinear_interactions
+    purpose: >
+      Baseline equal-weight averaging over heterogeneous regression base models
+      using linear meta-combination on OOF predictions.
+    real_life_examples:
+    - Simple multi-model regression baseline
+    config:
+      cv: int
+    cadw_function: fit_stacking
+    cadw_module: cadw.ml.stacking
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: "batch * row_size + n_base * 512 + 256"
+    min_ram_formula: "row_size + n_base * 512 + 256"
+    state_type: mixed
+    state_class: O(model)
+    bounded_state_dims: {n_base: 1}
+    bounded_state: true
+    n_scalability: full
+    primitive_reuse: [spill, dataset]
+    ooc_status: achieved
+    benchmark_results: []

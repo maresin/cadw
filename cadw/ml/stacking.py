@@ -25,7 +25,8 @@ from typing import Any, Optional, Sequence
 import numpy as np
 import pyarrow as pa
 
-from cadw.core.memory_guard import MemoryGuard
+from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
+from cadw.core.spill import SpillDir
 from cadw.cv import KFold
 from cadw.dataset import Dataset
 from cadw.steps.base import Model
@@ -134,17 +135,35 @@ def _collect_target(df, y_col):
     return np.concatenate(parts) if parts else np.zeros(0)
 
 
-def _build_meta_df(oof_X, meta_cols, y, y_col, task):
+def _build_meta_df(oof_X, meta_cols, y, y_col, task, *, dataset_dir=None, memory_guard=None, batch_size: int = 10_000):
+    from cadw import CadwDataFrame
+    y_type = pa.int64() if task == "classification" else pa.float64()
+    schema = pa.schema([
+        *(pa.field(c, pa.float64()) for c in meta_cols),
+        pa.field(y_col, y_type),
+    ])
+    n = len(y)
+    if dataset_dir is not None:
+        def _iter_meta():
+            for start in range(0, n, batch_size):
+                end = min(start + batch_size, n)
+                arrays: list[pa.Array] = [
+                    pa.array(np.asarray(oof_X[start:end, i], dtype=np.float64), type=pa.float64())
+                    for i in range(len(meta_cols))
+                ]
+                y_slice = np.asarray(y[start:end], dtype=np.int64 if task == "classification" else np.float64)
+                arrays.append(pa.array(y_slice, type=y_type))
+                yield pa.RecordBatch.from_arrays(arrays, schema=schema)
+
+        ds = Dataset.from_batches(schema, _iter_meta(), dataset_dir)
+        return CadwDataFrame(ds, memory_guard=memory_guard)
+
     tbl: dict[str, pa.Array] = {
-        meta_cols[i]: pa.array(oof_X[:, i], type=pa.float64())
+        meta_cols[i]: pa.array(np.asarray(oof_X[:, i], dtype=np.float64), type=pa.float64())
         for i in range(len(meta_cols))
     }
-    if task == "classification":
-        tbl[y_col] = pa.array(y.astype(np.int64), type=pa.int64())
-    else:
-        tbl[y_col] = pa.array(y.astype(np.float64), type=pa.float64())
-    from cadw import CadwDataFrame
-    return CadwDataFrame.from_table(pa.table(tbl))
+    tbl[y_col] = pa.array(np.asarray(y, dtype=np.int64 if task == "classification" else np.float64), type=y_type)
+    return CadwDataFrame.from_table(pa.table(tbl), memory_guard=memory_guard)
 
 
 def fit_stacking(
@@ -181,8 +200,12 @@ def fit_stacking(
         raise ValueError("fit_stacking: empty input")
     n_base = len(base_models)
 
-    mg.check_state(n * n_base * 8 + _STACKING_HEADER,
-                   name="stacking.oof")
+    oof_bytes = n * (n_base + 1) * 8 + _STACKING_HEADER
+    use_disk_oof = False
+    try:
+        mg.check_state(oof_bytes, name="stacking.oof")
+    except MemoryLimitExceeded:
+        use_disk_oof = True
 
     # KFold: materialize=False (streaming per fold); stratify classification.
     kf = KFold(
@@ -192,46 +215,50 @@ def fit_stacking(
         materialize=False,
     )
 
-    # Pass 1: OOF predictions in fold order (permutation-invariant meta fit).
-    base_oof_lists: list[list[np.ndarray]] = [[] for _ in range(n_base)]
-    y_oof_lists: list[np.ndarray] = []
-    n_seen = 0
-    for _fold_id, train_df, test_df in kf.split(df):
-        test_n = int(test_df.count())
-        if test_n == 0:
-            continue
-        y_test = _collect_target(test_df, y_col)
-        y_oof_lists.append(y_test)
-        for bi, (name, fit_fn) in enumerate(base_models):
-            try:
-                m = fit_fn(train_df, cols, y_col, memory_guard=mg)
-            except TypeError:
-                m = fit_fn(train_df, cols, y_col)
-            scores = _extract_scores(m, test_df, cols, task)
-            if scores.size != test_n:
-                raise RuntimeError(
-                    f"fit_stacking: base {name!r} returned {scores.size} "
-                    f"scores, expected {test_n} (fold test rows)")
-            base_oof_lists[bi].append(scores)
-        n_seen += test_n
-        mg.check_state(n_seen * n_base * 8 + _STACKING_HEADER,
-                       name="stacking.pass1_progress")
-    if n_seen != n:
-        raise RuntimeError(
-            f"fit_stacking: fold coverage {n_seen} != n={n}")
+    with SpillDir(guard=mg, name="stacking_oof") as spill:
+        if use_disk_oof:
+            oof_X: Any = np.memmap(str(spill.path("oof_X.bin")), dtype=np.float64, mode="w+", shape=(n, n_base))
+            y_oof: Any = np.memmap(str(spill.path("y_oof.bin")), dtype=np.float64, mode="w+", shape=(n,))
+        else:
+            oof_X = np.zeros((n, n_base), dtype=np.float64)
+            y_oof = np.zeros(n, dtype=np.float64)
 
-    oof_X = np.zeros((n, n_base), dtype=np.float64)
-    for bi in range(n_base):
-        oof_X[:, bi] = np.concatenate(base_oof_lists[bi])
-    y_oof = np.concatenate(y_oof_lists)
+        # Pass 1: OOF predictions in fold order (permutation-invariant meta fit).
+        n_seen = 0
+        for _fold_id, train_df, test_df in kf.split(df):
+            test_n = int(test_df.count())
+            if test_n == 0:
+                continue
+            y_test = _collect_target(test_df, y_col)
+            y_oof[n_seen:n_seen + test_n] = y_test
+            for bi, (name, fit_fn) in enumerate(base_models):
+                try:
+                    m = fit_fn(train_df, cols, y_col, memory_guard=mg)
+                except TypeError:
+                    m = fit_fn(train_df, cols, y_col)
+                scores = _extract_scores(m, test_df, cols, task)
+                if scores.size != test_n:
+                    raise RuntimeError(
+                        f"fit_stacking: base {name!r} returned {scores.size} "
+                        f"scores, expected {test_n} (fold test rows)")
+                oof_X[n_seen:n_seen + test_n, bi] = scores
+            if use_disk_oof:
+                oof_X.flush()
+                y_oof.flush()
+            n_seen += test_n
 
-    # Pass 2: fit meta on OOF.
-    meta_cols = [f"base_{name}" for name, _ in base_models]
-    meta_df = _build_meta_df(oof_X, meta_cols, y_oof, y_col, task)
-    try:
-        meta_model = meta_learner(meta_df, meta_cols, y_col, memory_guard=mg)
-    except TypeError:
-        meta_model = meta_learner(meta_df, meta_cols, y_col)
+        if n_seen != n:
+            raise RuntimeError(
+                f"fit_stacking: fold coverage {n_seen} != n={n}")
+
+        # Pass 2: fit meta on OOF (streamed via Dataset.from_batches).
+        meta_cols = [f"base_{name}" for name, _ in base_models]
+        meta_dir = df._new_dataset_dir() if hasattr(df, "_new_dataset_dir") else None
+        meta_df = _build_meta_df(oof_X, meta_cols, y_oof, y_col, task, dataset_dir=meta_dir, memory_guard=mg)
+        try:
+            meta_model = meta_learner(meta_df, meta_cols, y_col, memory_guard=mg)
+        except TypeError:
+            meta_model = meta_learner(meta_df, meta_cols, y_col)
 
     # Pass 3: refit bases on full df (production model).
     fitted_bases = []
