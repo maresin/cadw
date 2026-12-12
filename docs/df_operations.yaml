@@ -189,3 +189,37 @@ operations:
   bounded_state: false
   escape_hatch: true
   notes: "Explicit user contract: full pyarrow.Table in RAM (O(n*row_size)). Documented. No guard."
+
+# --- zero-I/O column transforms (v0.9.276) ---
+- name: assign
+  cadw_method: "CadwDataFrame.assign"
+  category: column_transform
+  status: verified
+  bounded_state: true
+  ram_formula: "2.5 * batch * row_size + 256"
+  min_ram_formula: "2.5 * row_size + 256"
+  memory_guard_site: "assign.new_cols"
+  depends_on: [cadw.dataset.Dataset]
+  notes: "Zero-I/O hardlink column addition or partial column rewrite."
+
+- name: clip
+  cadw_method: "CadwDataFrame.clip"
+  category: column_transform
+  status: verified
+  bounded_state: true
+  ram_formula: "2.0 * batch * row_size + 256"
+  min_ram_formula: "2.0 * row_size + 256"
+  memory_guard_site: "clip.batch"
+  depends_on: [cadw.dataset.Dataset]
+  notes: "Zero-I/O partial column rewrite via pyarrow.compute elementwise min/max."
+
+- name: replace
+  cadw_method: "CadwDataFrame.replace"
+  category: column_transform
+  status: verified
+  bounded_state: true
+  ram_formula: "2.0 * batch * row_size + 256"
+  min_ram_formula: "2.0 * row_size + 256"
+  memory_guard_site: "replace.batch"
+  depends_on: [cadw.dataset.Dataset]
+  notes: "Zero-I/O partial column rewrite via pyarrow.compute.if_else."
