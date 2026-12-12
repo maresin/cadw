@@ -38,3 +38,4 @@ from cadw.ml.anomaly_ensemble import AnomalyEnsemble  # noqa: F401
 from cadw.ml.consensus_clustering import ConsensusClustering  # noqa: F401
 from cadw.ml.rank_ensemble import RankBlendEnsemble  # noqa: F401
 from cadw.ml.survival_ensemble import SurvivalEnsemble  # noqa: F401
+from cadw.ml.uplift_ensemble import UpliftEnsemble  # noqa: F401

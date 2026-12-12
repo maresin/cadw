@@ -475,6 +475,47 @@ subtypes:
       metric: qini_coefficient
       value: null
       note: 'no_public_benchmark: DR-learner per-dataset'
+  - name: UpliftEnsemble
+    display_name: UpliftEnsemble (Heterogeneous Causal Uplift Ensemble)
+    aliases: [fit_uplift_ensemble]
+    tier: sota
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: UpliftEnsemble
+    step_module: cadw.ml.uplift_ensemble
+    roles:
+    - linear_signal
+    - nonlinear_interactions
+    purpose: >
+      Heterogeneous out-of-core causal uplift (CATE) ensemble combining
+      MetaLearner (T-learner), doubly-robust DRLearner (AIPW), and UpliftForest
+      trees via batched weighted CATE averaging.
+    real_life_examples:
+    - Multi-paradigm promotional targeting & CATE estimation
+    config:
+      treatment_col: str
+    cadw_function: fit_uplift_ensemble
+    cadw_module: cadw.ml.uplift_ensemble
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on: []
+    benchmark_results: []
+    ram_formula: "batch * row_size + n_models * 512 + 256"
+    min_ram_formula: "row_size + n_models * 512 + 256"
+    state_type: mixed
+    state_class: O(model)
+    bounded_state_dims: {n_models: 1}
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: sequential CATE estimator fit across diverse causal families.
+      predict: per-batch weighted CATE averaging on native outcome scale.
+    primitive_reuse: [dataset]
+    ooc_status: achieved
   metrics:
   - name: qini
     combination: anchor
