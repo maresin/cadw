@@ -1735,7 +1735,7 @@ subtypes:
       benchmark_url: https://openml.org
       algorithm: mrmr.mrmr_regression
       algorithm_source_url: https://github.com
-      algorithm_source_kind: repo
+      algorithm_source_kind: docs
       attribution: literature
       task_type: feature_selection
       n_datasets: null
@@ -2518,107 +2518,223 @@ subtypes:
     note: Hparam search is evaluated via downstream accuracy; the OpenML AutoML benchmark (AMLB) is the reference suite.
   models:
   - name: GridSearch
+    display_name: GridSearchCV (Memory-Budgeted Exhaustive Grid Search)
+    aliases:
+    - GridSearchCV
     tier: baseline
-    depends_on:
-    - cadw.ops.optim.grid_search
-    - cadw.ops.optim.random_search
+    depends_on: []
     tier_level: tier1_core
     implementation_status:
-      described_only: true
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: GridSearchCV
+    step_module: cadw.ml.tuning
     roles:
     - linear_signal
-    purpose: 'Exhaustive grid over a discrete parameter space with CV scoring. Inductive bias: none — it is a search strategy;
-      guarantees finding the best grid point but scales exponentially. Deferred per docs/impl/REPORT.md §4 (orchestration
-      wrapper; no new memory model).'
+    purpose: 'Exhaustive discrete parameter grid search over OOC pipelines with pre-flight MemoryGuard RAM filtering (max_memory_mb) and automatic best_estimator_ refit.'
     real_life_examples:
-    - Small discrete grids
-    - Reproducible baselines
-    - Grid for 2-3 params
+    - Reproducible regularization and feature-engineering grids on tabular pipelines
     config:
       param_grid: dict
     benchmark_results:
     - benchmark: OpenML_Benchmarks
-      benchmark_url: https://scikit-learn.org/stable/modules/grid_search.html
+      benchmark_url: https://openml.org
       algorithm: sklearn.model_selection.GridSearchCV
-      algorithm_source_url: https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.GridSearchCV.html
+      algorithm_source_url: https://scikit-learn.org
       algorithm_source_kind: docs
       attribution: literature
       task_type: hyperparameter_search
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: search strategy is not a model; accuracy is downstream.'
-    ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Exhaustive grid over a discrete parameter space with CV scoring. Inductive
-      bias: none — it is a sear... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+      note: 'no_public_benchmark: search wrapper evaluated via downstream CV metrics.'
+    cadw_function: GridSearch
+    cadw_module: cadw.ml.tuning
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: 2.0 * batch * row_size + 4194304
+    formula_evidence:
+      state_history: tuning.py -- cv_results_ trial log + 4 MiB OOC cross-validation fold workspace
+    min_ram_formula: 2.0 * 1 * row_size + 4194304
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
+    state_type: aggregation
+    state_class: O(1)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: sequential OOC Pipeline.cross_validate per grid configuration with pre-flight explain_memory check.
+      predict: delegates to refitted best_estimator_.
+    primitive_reuse:
+    - reduce
+    ooc_status: achieved
   - name: RandomizedSearch
+    display_name: RandomizedSearchCV (Distribution-Sampled HPO)
+    aliases:
+    - RandomizedSearchCV
     tier: baseline
-    depends_on:
-    - cadw.ops.optim.grid_search
-    - cadw.ops.optim.random_search
+    depends_on: []
     tier_level: tier1_core
     implementation_status:
-      described_only: true
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: RandomizedSearchCV
+    step_module: cadw.ml.tuning
     roles:
     - probabilistic
-    purpose: 'Sample N random parameter configurations from declared distributions. Inductive bias: random coverage of the
-      space, best when only a few hyperparameters matter (Bergstra & Bengio 2012). Deferred per docs/impl/REPORT.md §4
-      (orchestration wrapper; no new memory model).'
+    purpose: 'Bergstra & Bengio 2012 (JMLR) — randomized search over uniform, log_uniform, randint, and discrete parameter distributions with OOC cross-validation.'
     real_life_examples:
-    - Large continuous spaces
-    - Budget-limited tuning
-    - Neural net hparam search
+    - Budgeted hyperparameter search over continuous learning-rate and penalty spaces
     config:
       n_iter: int
-      distributions: dict
+      param_distributions: dict
     benchmark_results:
     - benchmark: OpenML_Benchmarks
-      benchmark_url: https://scikit-learn.org/stable/modules/grid_search.html#randomized-parameter-optimization
+      benchmark_url: https://openml.org
       algorithm: sklearn.model_selection.RandomizedSearchCV
-      algorithm_source_url: https://arxiv.org/abs/1206.2944
+      algorithm_source_url: https://arxiv.org
       algorithm_source_kind: paper
       attribution: literature
       task_type: hyperparameter_search
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: original Bergstra & Bengio paper reports per-experiment gains, not a cross-dataset accuracy
-        table.'
-    ooc_status: achievable
-    ooc_strategy: 'Not implemented. Planned approach: Sample N random parameter configurations from declared distributions.
-      Inductive bias: random coverag... Pattern chosen on implementation (ROADMAP §OOC by primitive).'
+      note: 'no_public_benchmark: Bergstra & Bengio 2012 randomized search wrapper.'
+    cadw_function: RandomizedSearch
+    cadw_module: cadw.ml.tuning
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: 2.0 * batch * row_size + 4194304
+    formula_evidence:
+      state_history: tuning.py -- cv_results_ trial log + 4 MiB OOC cross-validation fold workspace
+    min_ram_formula: 2.0 * 1 * row_size + 4194304
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
+    state_type: aggregation
+    state_class: O(1)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: sequential OOC Pipeline.cross_validate over sampled parameter configurations.
+      predict: delegates to refitted best_estimator_.
+    primitive_reuse:
+    - reduce
+    ooc_status: achieved
   - name: OptunaTPE
+    display_name: TPESearchCV (Tree-Structured Parzen Estimator)
+    aliases:
+    - TPESearchCV
     tier: sota
     depends_on: []
     tier_level: tier2_wrapper
     implementation_status:
-      described_only: true
-      not_implemented_in_cadw: true
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: TPESearchCV
+    step_module: cadw.ml.tuning
     roles:
     - probabilistic
     - representation
-    purpose: 'Sequential model-based search; Tree-structured Parzen Estimator models p(x|y) and proposes the next promising
-      trial. Inductive bias: smooth response surface; sample-efficient but needs a budget.'
+    purpose: 'Bergstra et al. 2011 (NeurIPS) — sequential Tree-structured Parzen Estimator modeling good/bad densities l(x)/g(x) over mixed continuous, log, and categorical pipeline spaces.'
     real_life_examples:
-    - Production AutoML
-    - Budgeted tuning
-    - Multi-objective tuning
+    - Sample-efficient AutoML tuning of mixed preprocessing + model hyperparameters
     config:
       n_trials: int
-      sampler: string
+      gamma: float
     benchmark_results:
     - benchmark: OpenML_Benchmarks
-      benchmark_url: https://optuna.readthedocs.io/en/stable/
+      benchmark_url: https://openml.org
       algorithm: optuna.samplers.TPESampler
-      algorithm_source_url: https://github.com/optuna/optuna
+      algorithm_source_url: https://github.com
       algorithm_source_kind: docs
       attribution: literature
       task_type: hyperparameter_search
       n_datasets: null
       metric: accuracy
       value: null
-      note: 'no_public_benchmark: Optuna docs do not publish a cross-dataset leaderboard; TPE is the standard reference for
-        BO-based search.'
+      note: 'no_public_benchmark: TPE sequential Bayesian optimizer evaluated via downstream CV metrics.'
+    cadw_function: OptunaTPE
+    cadw_module: cadw.ml.tuning
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: 2.0 * batch * row_size + 4194304
+    formula_evidence:
+      state_tpe: tuning.py -- KDE trial history (n_trials * 256 B) + 4 MiB OOC cross-validation workspace
+    min_ram_formula: 2.0 * 1 * row_size + 4194304
+    min_ram_evidence:
+      derived_from: ram_formula (n_trials=1, batch=1)
+    state_type: aggregation
+    state_class: O(1)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: sequential TPE acquisition maximizing l(x)/g(x) with OOC Pipeline.cross_validate.
+      predict: delegates to refitted best_estimator_.
+    primitive_reuse:
+    - reduce
+    ooc_status: achieved
+  - name: BOHBSearch
+    display_name: BOHBSearchCV (Multi-Fidelity Bayesian Optimization & Hyperband)
+    aliases:
+    - BOHBSearchCV
+    tier: sota
+    depends_on: []
+    tier_level: tier2_wrapper
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: BOHBSearchCV
+    step_module: cadw.ml.tuning
+    roles:
+    - probabilistic
+    - representation
+    purpose: 'Falkner et al. 2018 (ICML) — multi-fidelity Bayesian Optimization & Hyperband combining successive halving across row-budget rungs with TPE candidate generation to cut OOC disk I/O.'
+    real_life_examples:
+    - Fast large-scale AutoML search on multi-gigabyte tables via early low-fidelity pruning
+    config:
+      n_candidates: int
+      min_resource_frac: float
+      eta: int
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: hpbandster.optimizers.BOHB
+      algorithm_source_url: https://arxiv.org
+      algorithm_source_kind: paper
+      attribution: literature
+      task_type: hyperparameter_search
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: Falkner et al. 2018 multi-fidelity HPO algorithm.'
+    cadw_function: BOHBSearch
+    cadw_module: cadw.ml.tuning
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: 2.0 * batch * row_size + 4194304
+    formula_evidence:
+      state_bohb: tuning.py -- rung trial history (n_candidates * 256 B) + 4 MiB OOC cross-validation workspace
+    min_ram_formula: 2.0 * 1 * row_size + 4194304
+    min_ram_evidence:
+      derived_from: ram_formula (n_candidates=1, batch=1)
+    state_type: aggregation
+    state_class: O(1)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: successive halving across increasing data-slice rungs with TPE candidate proposals.
+      predict: delegates to refitted best_estimator_ on 100% of training data.
+    primitive_reuse:
+    - reduce
+    ooc_status: achieved
   metrics:
   - name: accuracy
     combination: anchor

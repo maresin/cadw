@@ -605,6 +605,14 @@ def cv_score(
 
     fold_scores: list[dict] = []
     for fold_i, train, test in cv.split(df):
+        tr_schema = getattr(getattr(train, "_dataset", None), "schema", None)
+        tr_names = list(tr_schema.names) if tr_schema is not None else []
+        if "__fold" in tr_names:
+            train = train.select([c for c in tr_names if c != "__fold"])
+        te_schema = getattr(getattr(test, "_dataset", None), "schema", None)
+        te_names = list(te_schema.names) if te_schema is not None else []
+        if "__fold" in te_names:
+            test = test.select([c for c in te_names if c != "__fold"])
         model = model_factory()
         model.fit(train, target=y_col)
         preds = model.predict(test)

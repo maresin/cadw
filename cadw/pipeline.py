@@ -595,7 +595,7 @@ class Pipeline:
         # Input schema check: fit input columns must be present
         fit_schema = getattr(self, "_fit_input_schema", None)
         if fit_schema is not None:
-            fit_cols = list(fit_schema.names)
+            fit_cols = [c for c in fit_schema.names if c != "__fold"]
             try:
                 cur_cols = list(df._columns)
             except AttributeError:

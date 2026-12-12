@@ -173,6 +173,10 @@ SCHEME["eda"] = [
     ("cadw.prep.feature_select", "MRMRSelector", "MRMRSelector"),
     ("cadw.prep.resampling", "RandomUnderSampler", "RandomUnderSampler"),
     ("cadw.prep.resampling", "SMOTENC", "SMOTENC"),
+    ("cadw.ml.tuning", "GridSearchCV", "GridSearchCV"),
+    ("cadw.ml.tuning", "RandomizedSearchCV", "RandomizedSearchCV"),
+    ("cadw.ml.tuning", "TPESearchCV", "TPESearchCV"),
+    ("cadw.ml.tuning", "BOHBSearchCV", "BOHBSearchCV"),
 ]
 
 MIRROR = "cadw.ml"
