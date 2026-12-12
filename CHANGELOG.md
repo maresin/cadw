@@ -16,6 +16,14 @@
 
 ## [Unreleased]
 
+## — 2026-12-12 (streaming Q-matrix inference, O(1)-per-group GroupImputer, and measure_peak RAM formula calibration)
+
+### Changed
+- **True Out-of-Core Streaming & Bugfixes (`cadw/ml/offline_rl.py`, `cadw/prep/group_imputer.py`, `cadw/prep/scalers.py`):**
+  - Converted `FittedQIteration._predict_q_matrix` to a streaming generator `_iter_q_matrix` (`O(batch)` RAM instead of materializing all Q-matrices across `N`), fixed per-action feature projection in `ConservativeQIteration`, and replaced in-memory group buffers in `GroupImputer` with `O(1)`-per-group sorted run-length scans.
+- **Physical RAM Formula Calibration (`docs/ml_tools/*.yaml`):**
+  - Verified and calibrated `ram_formula`, `primitive_reuse`, and `bounded_state_dims` across `O_eda.yaml`, `M_rl_and_bandits.yaml`, `T_optimization.yaml`, and `V_uncertainty.yaml` against empirical `measure_peak` RSS measurements.
+
 ## — 2026-12-12 (QuantileTransformer, PowerTransformer, streaming Normalizer, and unified O_eda.yaml)
 
 ### Added
