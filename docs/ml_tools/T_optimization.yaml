@@ -275,3 +275,102 @@ subtypes:
     responsibility: Best objective value at fixed eval budget.
     special: Direction depends on optimization sign.
     not_implemented_in_cadw: true
+- id: T3
+  name: Tabular linear and mixed-integer optimization
+  description: Large-scale LP / MILP / Knapsack resource allocation over CadwDataFrame columns via HiGHS.
+  real_life:
+  - Marketing budget & uplift allocation
+  - Supply chain capacity & assignment optimization
+  benchmarks:
+  - name: cadw_internal
+    url: docs/benches/
+    metrics:
+    - objective_value
+    note: OOC tabular MILP allocation benchmark.
+  models:
+  - name: TableOptimizer
+    display_name: TableOptimizer (LP / MILP / Knapsack via HiGHS)
+    aliases: []
+    tier: baseline
+    tier_level: tier2_wrapper
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: TableOptimizer
+    step_module: cadw.ml.optimization
+    roles:
+    - linear_signal
+    purpose: >
+      Out-of-core tabular linear and mixed-integer programming solver (HiGHS)
+      for budget-constrained allocation, knapsack selection, and group quotas.
+    real_life_examples:
+    - Uplift-driven promo budget allocation
+    - Multi-constraint resource scheduling
+    config:
+      objective_col: str
+      integrality: str
+    cadw_function: TableOptimizer
+    cadw_module: cadw.ml.optimization
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on: []
+    benchmark_results: []
+    ram_formula: "n_rows * (n_constraints + 4) * 8 + 65536"
+    min_ram_formula: "n_rows * 32 + 65536"
+    state_type: aggregation
+    state_class: O(n)
+    bounded_state: false
+    n_scalability: refuse_at_guard
+    streaming_strategy:
+      fit: streaming vector extraction guarded by MemoryGuard.check_state + C++ HiGHS solver.
+      predict: streaming decision column emission via Dataset.from_batches.
+    primitive_reuse: [dataset]
+    ooc_status: achieved
+  - name: BayesianOptimizer
+    display_name: BayesianOptimizer (GP-EI Surrogate Search)
+    aliases: []
+    tier: sota
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: BayesianOptimizer
+    step_module: cadw.ml.optimization
+    roles:
+    - probabilistic
+    purpose: >
+      Sequential Gaussian-Process surrogate optimizer with Expected Improvement
+      acquisition for hyperparameter and black-box optimization.
+    real_life_examples:
+    - Pipeline hyperparameter tuning
+    - Simulation parameter optimization
+    config:
+      n_initial: int
+      n_iter: int
+    cadw_function: BayesianOptimizer
+    cadw_module: cadw.ml.optimization
+    input_api: callable
+    fit_batched: false
+    predict_batched: false
+    depends_on: []
+    benchmark_results: []
+    ram_formula: "(n_initial + n_iter) * 256 + 16384"
+    min_ram_formula: "16384"
+    state_type: iterative
+    state_class: O(1)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: sequential surrogate-guided candidate evaluation.
+      predict: returns optimal parameter configuration.
+    primitive_reuse: []
+    ooc_status: achieved
+  metrics:
+  - name: objective_value
+    combination: anchor
+    direction: higher
+    responsibility: Optimal objective value achieved subject to linear constraints.
+    special: Direction depends on optimization sense (maximize or minimize).
