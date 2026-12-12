@@ -34,3 +34,4 @@ __all__ = [
     "Step", "Transformer", "Model",
     "FrameMethod", "CompositeStep", "ColumnTransformer",
 ]
+from cadw.ml.anomaly_ensemble import AnomalyEnsemble  # noqa: F401

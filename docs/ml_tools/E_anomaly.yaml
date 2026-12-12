@@ -273,6 +273,52 @@ subtypes:
     architecture_pattern: B-stateful
     bounded_state_dims:
       k: 1
+  - name: AnomalyEnsemble
+    display_name: AnomalyEnsemble (Heterogeneous Outlier Ensemble)
+    aliases: [fit_anomaly_ensemble]
+    tier: sota
+    tier_level: tier1_core
+    evaluation_scope: both
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: AnomalyEnsemble
+    step_module: cadw.ml.anomaly_ensemble
+    roles:
+    - nonlinear_interactions
+    - local_structure
+    - probabilistic
+    purpose: >
+      Heterogeneous out-of-core anomaly detection ensemble combining diverse detector
+      families (IsolationForest [trees] + LOF [local density] + GMM [probabilistic])
+      with streaming Welford z-score calibration via ReduceOp.
+    real_life_examples:
+    - Multi-detector fraud & intrusion scoring
+    - High-precision sensor anomaly ensemble
+    config:
+      combination: str
+      contamination: float
+    cadw_function: fit_anomaly_ensemble
+    cadw_module: cadw.ml.anomaly_ensemble
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on:
+    - cadw.ops.reduce.ReduceOp
+    benchmark_results: []
+    ram_formula: "batch * row_size + n_detectors * 512 + 32768"
+    min_ram_formula: "row_size + n_detectors * 512 + 32768"
+    state_type: mixed
+    state_class: O(model)
+    bounded_state_dims: {n_detectors: 1}
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: sequential detector fit + O(1) Welford ReduceOp score calibration + bounded reservoir threshold.
+      predict: per-batch z-score normalization + weighted mean/max aggregation.
+    primitive_reuse: [reduce, dataset]
+    ooc_status: achieved
   metrics:
   - name: roc_auc
     combination: anchor
