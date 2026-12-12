@@ -408,7 +408,13 @@ subtypes:
     fit_batched: true
     predict_batched: true
     ram_formula: d * (d * d * f64 + 128) + 256 + 2.5 * batch * row_size
+    formula_evidence:
+      state_models: iterative_imputer.py -- d per-feature OOC regressors (d^2 * f64 + 128 per model)
+      state_header: iterative_imputer.py -- _HEADER_BYTES = 256
+      batch_term: iterative_imputer.py -- chained batch prediction & replacement with extra_factor=2.5
     min_ram_formula: d * (d * d * f64 + 128) + 256 + 2.5 * 1 * row_size
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
     state_type: iterative
     state_class: O(d^2)
     bounded_state: true
@@ -448,7 +454,13 @@ subtypes:
     fit_batched: true
     predict_batched: true
     ram_formula: n_groups * 64 + 256 + 2.0 * batch * row_size
+    formula_evidence:
+      state_groups: group_imputer.py -- per-group dictionary entries (~64 B/group)
+      state_header: group_imputer.py -- _HEADER_BYTES = 256
+      batch_term: group_imputer.py -- per-batch group lookup fill with extra_factor=2.0
     min_ram_formula: 256 + 2.0 * 1 * row_size
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1, n_groups=0)
     state_type: aggregation
     state_class: O(K)
     bounded_state: true
@@ -489,7 +501,12 @@ subtypes:
     fit_batched: true
     predict_batched: true
     ram_formula: 2.5 * batch * row_size + 256
+    formula_evidence:
+      state_medians: ts_imputer.py -- fallback median dict + _HEADER_BYTES = 256
+      batch_term: ts_imputer.py -- group-bounded 1D spline/seasonal interpolation with extra_factor=2.5
     min_ram_formula: 2.5 * 1 * row_size + 256
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
     state_type: partitioned
     state_class: O(batch)
     bounded_state: true

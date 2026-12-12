@@ -140,6 +140,19 @@ SCHEME["nlp"] = [
     ("cadw.ml.lsa", "LsaModel", "LSA"),
 ]
 
+SCHEME["eda"] = [
+    ("cadw.prep.simple_imputer", "SimpleImputer", "SimpleImputer"),
+    ("cadw.prep.knn_imputer", "KNNImputer", "KNNImputer"),
+    ("cadw.prep.group_imputer", "GroupImputer", "GroupImputer"),
+    ("cadw.prep.iterative_imputer", "IterativeImputer", "IterativeImputer"),
+    ("cadw.prep.ts_imputer", "TimeSeriesImputer", "TimeSeriesImputer"),
+    ("cadw.prep.scalers", "StandardScaler", "StandardScaler"),
+    ("cadw.prep.scalers", "MinMaxScaler", "MinMaxScaler"),
+    ("cadw.prep.scalers", "RobustScaler", "RobustScaler"),
+    ("cadw.prep.scalers", "MaxAbsScaler", "MaxAbsScaler"),
+    ("cadw.prep.one_hot_encoder", "OneHotEncoder", "OneHotEncoder"),
+]
+
 MIRROR = "cadw.ml"
 
 def install():
