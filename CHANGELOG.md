@@ -16,6 +16,14 @@
 
 ## [Unreleased]
 
+## — 2026-12-12 (OOC GroupImputer, IterativeImputer MICE, TimeSeriesImputer, and advanced interpolation)
+
+### Added
+- **Out-of-Core Imputers (`cadw/prep/group_imputer.py`, `cadw/prep/iterative_imputer.py`, `cadw/prep/ts_imputer.py`):**
+  - Added `GroupImputer` (conditional per-category mean/median/mode imputation with global fallback), `IterativeImputer` (MICE chained-equations imputer over OOC `LinearRegressor` / `CADWBoostRegressor`), and `TimeSeriesImputer` (single & panel time-series imputer with max gap `limit`).
+- **Advanced Interpolation & DataFrame API (`cadw/dataframe/_transformers_fill.py`, `docs/ml_tools/O_eda.yaml`):**
+  - Added `time_aware`, `pchip` (monotone cubic Hermite), `cubic`, `nearest`, `seasonal`, `ffill`, and `bfill` interpolation modes plus `df.interpolate(...)`, verified `O2` YAML cards, and exposed preprocessing steps under `cadw.eda`.
+
 ## — 2026-12-12 (canonical cadw.rl package, enriched YAML literature/benchmark cards, and QEnsemblePolicy serialization)
 
 ### Added
