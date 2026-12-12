@@ -5,7 +5,8 @@ import numpy as np
 import pyarrow as pa
 import pytest
 
-from cadw import BayesianOptimizer, CadwDataFrame, TableOptimizer
+from cadw import CadwDataFrame
+from cadw.ml.optimization import BayesianOptimizer, TableOptimizer
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 
 def _collect_table(df: CadwDataFrame) -> pa.Table:

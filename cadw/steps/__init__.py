@@ -39,3 +39,5 @@ from cadw.ml.consensus_clustering import ConsensusClustering  # noqa: F401
 from cadw.ml.rank_ensemble import RankBlendEnsemble  # noqa: F401
 from cadw.ml.survival_ensemble import SurvivalEnsemble  # noqa: F401
 from cadw.ml.uplift_ensemble import UpliftEnsemble  # noqa: F401
+from cadw.ml.offline_rl import ConservativeQIteration, FittedQIteration, QEnsemblePolicy  # noqa: F401
+from cadw.ml.conformal import SplitConformal  # noqa: F401

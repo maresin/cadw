@@ -1,5 +1,5 @@
 section: M
-name: Contextual bandits
+name: Bandits and Offline Reinforcement Learning
 subtypes:
 - id: M1
   name: Contextual bandit (online policy selection)
@@ -419,3 +419,146 @@ subtypes:
     - LinUCB
     max_per_role: 2
     note: LinUCB (linear UCB) and Thompson Sampling (Bayesian posterior sampling) are the two canonical exploration strategies; combine by mixing their action distributions when both verified in cadw.
+- id: M2
+  name: Offline reinforcement learning (Batch RL & OPE)
+  description: Learn multi-step Q(s, a) policies and evaluate target policies from logged transitions without online simulators.
+  real_life:
+  - Sequential retention & lifecycle offer optimization
+  - Dynamic pricing and credit limit policy learning
+  benchmarks:
+  - name: cadw_internal
+    url: docs/benches/
+    metrics:
+    - ips_value
+    note: OOC tabular Fitted Q-Iteration and OPE benchmark.
+  models:
+  - name: FittedQIteration
+    display_name: FittedQIteration (Linear Tabular Offline RL)
+    aliases: []
+    tier: baseline
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: FittedQIteration
+    step_module: cadw.ml.offline_rl
+    roles:
+    - linear_signal
+    purpose: Out-of-core Fitted Q-Iteration (FQI) learning linear per-action Q(s, a) functions from logged transition tables.
+    real_life_examples:
+    - Multi-step customer lifecycle retention policy
+    config:
+      n_actions: int
+      gamma: float
+    cadw_function: FittedQIteration
+    cadw_module: cadw.ml.offline_rl
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on: []
+    benchmark_results: []
+    ram_formula: "n_actions * d * d * 8 + 256 + 2.5 * batch * row_size"
+    min_ram_formula: "n_actions * d * d * 8 + 256 + 2.5 * row_size"
+    state_type: iterative
+    state_class: O(model)
+    bounded_state_dims: {n_actions: 1, d: 2}
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: iterative Bellman target construction via Dataset.from_batches + OOC per-action regressors.
+      predict: per-batch argmax_a Q(s, a) greedy policy inference.
+    primitive_reuse: [dataset]
+    ooc_status: achieved
+  - name: ConservativeQIteration
+    display_name: ConservativeQIteration (CQL-CADWBoost Offline RL)
+    aliases: []
+    tier: sota
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: ConservativeQIteration
+    step_module: cadw.ml.offline_rl
+    roles:
+    - nonlinear_interactions
+    purpose: Gradient-boosted Fitted Q-Iteration with CQL conservatism penalty against out-of-distribution action overestimation.
+    real_life_examples:
+    - Nonlinear sequential promotion & credit limit policies
+    config:
+      n_actions: int
+      cql_penalty: float
+    cadw_function: ConservativeQIteration
+    cadw_module: cadw.ml.offline_rl
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on: []
+    benchmark_results: []
+    ram_formula: "n_actions * 65536 + 256 + 2.5 * batch * row_size"
+    min_ram_formula: "n_actions * 65536 + 256 + 2.5 * row_size"
+    state_type: iterative
+    state_class: O(model)
+    bounded_state_dims: {n_actions: 1}
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: iterative conservative Bellman target generation + OOC CADWBoostRegressor per action.
+      predict: per-batch greedy policy inference.
+    primitive_reuse: [dataset]
+    ooc_status: achieved
+  - name: QEnsemblePolicy
+    display_name: QEnsemblePolicy (Linear FQI + CQL-CADWBoost Ensemble)
+    aliases: []
+    tier: sota
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: QEnsemblePolicy
+    step_module: cadw.ml.offline_rl
+    roles:
+    - linear_signal
+    - nonlinear_interactions
+    purpose: Heterogeneous Offline RL policy ensemble blending linear FQI and gradient-boosted CQL to reduce Q-value overestimation.
+    real_life_examples:
+    - Low-variance offline policy optimization
+    config:
+      n_actions: int
+      gamma: float
+    cadw_function: QEnsemblePolicy
+    cadw_module: cadw.ml.offline_rl
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on: []
+    benchmark_results: []
+    ram_formula: "n_actions * (d * d * 8 + 65536) + 512 + 2.5 * batch * row_size"
+    min_ram_formula: "n_actions * (d * d * 8 + 65536) + 512 + 2.5 * row_size"
+    state_type: iterative
+    state_class: O(model)
+    bounded_state_dims: {n_actions: 1, d: 2}
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: sequential linear FQI + gradient-boosted CQL fit.
+      predict: per-batch averaged Q-value greedy action selection.
+    primitive_reuse: [dataset]
+    ooc_status: achieved
+  metrics:
+  - name: ips_value
+    combination: anchor
+    direction: higher
+    responsibility: Off-policy estimated expected return (IPS / SNIPS).
+    special: Depends on logging policy propensities; report alongside behavior_value.
+  ensemble_recommendation:
+  - roles:
+    - linear_signal
+    - nonlinear_interactions
+    models:
+    - FittedQIteration
+    - ConservativeQIteration
+    max_per_role: 1
+    note: Blend linear FQI and gradient-boosted Conservative Q-Iteration (QEnsemblePolicy) to reduce Q-value overestimation on offline logs.

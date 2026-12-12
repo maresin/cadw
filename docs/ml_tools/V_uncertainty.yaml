@@ -147,12 +147,33 @@ subtypes:
     note: No unified conformal LB; coverage is the canonical metric.
   models:
   - name: SplitConformal
+    display_name: SplitConformal (Distribution-Free Intervals)
+    aliases: []
     tier: baseline
-    depends_on: []
-    tier_level: tier2_wrapper
+    tier_level: tier1_core
     implementation_status:
-      described_only: true
-      not_implemented_in_cadw: true
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: SplitConformal
+    step_module: cadw.ml.conformal
+    cadw_function: SplitConformal
+    cadw_module: cadw.ml.conformal
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on: [cadw.ops.quantile.quantile]
+    ram_formula: "2.0 * batch * row_size + 512"
+    min_ram_formula: "2.0 * row_size + 512"
+    state_type: aggregation
+    state_class: O(1)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: inductive calibration split + streaming quantile of absolute residuals.
+      predict: per-batch [y_pred - q_hat, y_pred + q_hat] interval emission.
+    primitive_reuse: [quantile, dataset]
+    ooc_status: achieved
     roles:
     - calibration
     purpose: 'Papadopoulos 2002 / Vovk 2005: split conformal. Hold-out calibration set; interval = prediction +/- quantile

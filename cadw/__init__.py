@@ -115,6 +115,3 @@ __all__ = [
 
 from cadw._family_imports import install as _install_family_imports
 _install_family_imports()
-from .cv import KFold, GroupKFold, TimeSeriesSplit, cv_score, train_test_split  # noqa: F401
-
-from .ml.optimization import BayesianOptimizer, TableOptimizer  # noqa: F401

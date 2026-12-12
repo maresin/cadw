@@ -4,7 +4,8 @@ from __future__ import annotations
 import numpy as np
 import pyarrow as pa
 
-from cadw import CadwDataFrame, KFold, Pipeline, TimeSeriesSplit, train_test_split
+from cadw import CadwDataFrame, Pipeline
+from cadw.cv import KFold, TimeSeriesSplit, train_test_split
 from cadw.core.memory_guard import MemoryGuard
 from cadw.ml.linear import LinearRegressor
 from cadw.prep.scalers import StandardScaler
