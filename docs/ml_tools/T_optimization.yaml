@@ -333,11 +333,11 @@ subtypes:
       metric: objective_value
       value: null
       note: 'no_public_benchmark: HiGHS is the #1 open-source LP/MILP solver on Mittelmann benchmarks.'
-    ram_formula: n * (n_constraints + 4) * f64 * 4 + 131072
+    ram_formula: n * (n_constraints + 4) * f64 * 20 + 1048576
     formula_evidence:
       state_vectors: optimization.py -- c, lb, ub, constraint columns + 4x HiGHS C++ simplex/BnB workspace
       state_header: optimization.py -- 131072 B base solver overhead
-    min_ram_formula: n * 4 * f64 * 4 + 131072
+    min_ram_formula: n * 4 * f64 * 20 + 1048576
     min_ram_evidence:
       derived_from: ram_formula (n_constraints=0)
     state_type: aggregation

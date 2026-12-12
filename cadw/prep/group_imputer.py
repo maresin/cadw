@@ -72,59 +72,118 @@ class GroupImputer(StatefulTransformer):
         self._global_fill_ = {}
 
         for c in cols:
-            non_null = df[df[c].notnull()]
+            non_null = df.select([*self.group_cols, c])[df[c].notnull()]
             if non_null.count() == 0:
                 self._global_fill_[c] = 0.0 if self.strategy in ("mean", "median") else ""
                 continue
 
             if self.strategy == "mean":
                 self._global_fill_[c] = float(non_null.mean(c))
-                agg_df = non_null.groupby(self.group_cols).agg(c, "mean")
-                tbl = pa.Table.from_batches(list(agg_df._iter_filtered_batches()))
-                g_lists = [tbl.column(gc).to_pylist() for gc in self.group_cols]
-                v_list = tbl.column(tbl.num_columns - 1).to_pylist()
-                for row_vals, fv in zip(zip(*g_lists), v_list):
-                    if fv is not None and not (isinstance(fv, float) and np.isnan(fv)):
-                        self._group_fill_[c][tuple(row_vals)] = float(fv)
-            elif self.strategy == "median":
-                q_glob = non_null.quantile(c, 0.5)
-                self._global_fill_[c] = float(q_glob[0] if isinstance(q_glob, list) else q_glob)
-                # Group median via sorted group scan in bounded group state
-                sorted_df = non_null.sort_values([*self.group_cols, c], ascending=True)
+                sorted_df = non_null.sort_values(self.group_cols, ascending=True)
                 cur_key: Optional[tuple[Any, ...]] = None
-                cur_buf: list[float] = []
+                cur_sum = 0.0
+                cur_cnt = 0
                 for b in sorted_df._iter_filtered_batches():
-                    mg.check_batch(b, name="group_imputer.fit_median", extra_factor=2.0)
+                    mg.check_batch(b, name="group_imputer.fit_mean", extra_factor=1.2)
                     g_cols_b = [b.column(gc).to_pylist() for gc in self.group_cols]
                     vals_b = b.column(c).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
                     for r_key, v in zip(zip(*g_cols_b), vals_b):
+                        if np.isnan(v):
+                            continue
                         k_tup = tuple(r_key)
-                        if cur_key is None:
+                        if k_tup != cur_key:
+                            if cur_key is not None and cur_cnt > 0:
+                                self._group_fill_[c][cur_key] = cur_sum / cur_cnt
                             cur_key = k_tup
-                        elif k_tup != cur_key:
-                            if cur_buf:
-                                self._group_fill_[c][cur_key] = float(np.median(cur_buf))
-                            cur_key = k_tup
-                            cur_buf = []
-                        if not np.isnan(v):
-                            cur_buf.append(float(v))
-                if cur_key is not None and cur_buf:
-                    self._group_fill_[c][cur_key] = float(np.median(cur_buf))
+                            cur_sum = float(v)
+                            cur_cnt = 1
+                        else:
+                            cur_sum += float(v)
+                            cur_cnt += 1
+                if cur_key is not None and cur_cnt > 0:
+                    self._group_fill_[c][cur_key] = cur_sum / cur_cnt
+            elif self.strategy == "median":
+                q_glob = non_null.quantile(c, 0.5)
+                self._global_fill_[c] = float(q_glob[0] if isinstance(q_glob, list) else q_glob)
+                sorted_df = non_null.sort_values([*self.group_cols, c], ascending=True)
+                # Pass 1: streaming group counts over sorted stream (O(n_groups) state)
+                grp_sizes: dict[tuple[Any, ...], int] = {}
+                cur_k: Optional[tuple[Any, ...]] = None
+                cur_n = 0
+                for b in sorted_df._iter_filtered_batches():
+                    mg.check_batch(b, name="group_imputer.fit_median_cnt", extra_factor=1.2)
+                    g_cols_b = [b.column(gc).to_pylist() for gc in self.group_cols]
+                    vals_b = b.column(c).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+                    for r_key, v in zip(zip(*g_cols_b), vals_b):
+                        if np.isnan(v):
+                            continue
+                        k_tup = tuple(r_key)
+                        if k_tup != cur_k:
+                            if cur_k is not None:
+                                grp_sizes[cur_k] = cur_n
+                            cur_k = k_tup
+                            cur_n = 1
+                        else:
+                            cur_n += 1
+                if cur_k is not None:
+                    grp_sizes[cur_k] = cur_n
+
+                # Pass 2: O(1)-per-group streaming extraction of middle order statistics
+                pos_in_grp: dict[tuple[Any, ...], int] = {}
+                lo_val: dict[tuple[Any, ...], float] = {}
+                for b in sorted_df._iter_filtered_batches():
+                    mg.check_batch(b, name="group_imputer.fit_median", extra_factor=1.2)
+                    g_cols_b = [b.column(gc).to_pylist() for gc in self.group_cols]
+                    vals_b = b.column(c).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+                    for r_key, v in zip(zip(*g_cols_b), vals_b):
+                        if np.isnan(v):
+                            continue
+                        k_tup = tuple(r_key)
+                        sz = grp_sizes.get(k_tup, 0)
+                        if sz <= 0:
+                            continue
+                        idx = pos_in_grp.get(k_tup, 0)
+                        pos_in_grp[k_tup] = idx + 1
+                        if idx == (sz - 1) // 2:
+                            lo_val[k_tup] = float(v)
+                        if idx == sz // 2:
+                            self._group_fill_[c][k_tup] = 0.5 * (lo_val.get(k_tup, float(v)) + float(v))
             else:
                 vc = non_null.value_counts(c)
                 self._global_fill_[c] = vc.column(0).to_pylist()[0]
-                counts_by_grp: dict[tuple[Any, ...], dict[Any, int]] = {}
-                for b in non_null._iter_filtered_batches():
-                    mg.check_batch(b, name="group_imputer.fit_mode", extra_factor=2.0)
+                # O(1)-per-group streaming run-length mode over external-sorted (group_cols, c)
+                sorted_df = non_null.sort_values([*self.group_cols, c], ascending=True)
+                cur_key: Optional[tuple[Any, ...]] = None
+                cur_val: Any = None
+                cur_run = 0
+                best_val: Any = None
+                best_run = 0
+                for b in sorted_df._iter_filtered_batches():
+                    mg.check_batch(b, name="group_imputer.fit_mode", extra_factor=1.2)
                     g_cols_b = [b.column(gc).to_pylist() for gc in self.group_cols]
                     vals_b = b.column(c).to_pylist()
                     for r_key, v in zip(zip(*g_cols_b), vals_b):
                         if v is None:
                             continue
-                        d_cnt = counts_by_grp.setdefault(tuple(r_key), {})
-                        d_cnt[v] = d_cnt.get(v, 0) + 1
-                for k_tup, d_cnt in counts_by_grp.items():
-                    self._group_fill_[c][k_tup] = max(d_cnt.items(), key=lambda kv: kv[1])[0]
+                        k_tup = tuple(r_key)
+                        if k_tup != cur_key:
+                            if cur_key is not None and best_run > 0:
+                                self._group_fill_[c][cur_key] = best_val
+                            cur_key = k_tup
+                            cur_val = v
+                            cur_run = 1
+                            best_val = v
+                            best_run = 1
+                        elif v == cur_val:
+                            cur_run += 1
+                            if cur_run > best_run:
+                                best_run = cur_run
+                                best_val = v
+                        else:
+                            cur_val = v
+                            cur_run = 1
+                if cur_key is not None and best_run > 0:
+                    self._group_fill_[c][cur_key] = best_val
 
         mg.check_state(self.estimate_state_bytes(), name="group_imputer.state")
         self._fitted_ = True
@@ -175,7 +234,7 @@ class GroupImputer(StatefulTransformer):
 
         def _iter_full():
             for b in df._iter_filtered_batches():
-                mg.check_batch(b, name="group_imputer.transform", extra_factor=2.0)
+                mg.check_batch(b, name="group_imputer.transform", extra_factor=1.2)
                 mod_arrs, ind_arrs = _impute_batch(b)
                 mod_by_name = dict(zip(cols, mod_arrs))
                 arrays = [mod_by_name[c] if c in target_set else b.column(c) for c in df._columns]

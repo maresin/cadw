@@ -158,10 +158,13 @@ class FittedQIteration(Model):
             )
         return LinearRegressor(self._state_cols, y_col="__q_target", alpha=self._alpha)
 
-    def _predict_q_matrix(self, df, cols: list[str]) -> list[np.ndarray]:
+    def _iter_q_matrix(self, df, cols: list[str]):
         n_a = self._n_actions
         if not self._q_models:
-            return [np.zeros((b.num_rows, n_a), dtype=np.float64) for b in df._iter_filtered_batches() if b.num_rows > 0]
+            for b in df._iter_filtered_batches():
+                if b.num_rows > 0:
+                    yield np.zeros((b.num_rows, n_a), dtype=np.float64)
+            return
 
         per_action_iters = []
         for a_idx in range(n_a):
@@ -172,7 +175,6 @@ class FittedQIteration(Model):
                 sub = df.select(cols).rename(dict(zip(cols, self._state_cols))) if cols != self._state_cols else df
                 per_action_iters.append(m.predict(sub)._iter_filtered_batches())
 
-        out_batches: list[np.ndarray] = []
         for b in df._iter_filtered_batches():
             if b.num_rows == 0:
                 continue
@@ -181,8 +183,7 @@ class FittedQIteration(Model):
                 if it is not None:
                     pb = next(it)
                     q_mat[:, a_idx] = pb.column(pb.num_columns - 1).to_numpy(zero_copy_only=False)
-            out_batches.append(q_mat)
-        return out_batches
+            yield q_mat
 
     def fit(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
         from cadw import CadwDataFrame
@@ -193,7 +194,6 @@ class FittedQIteration(Model):
         self._q_models = []
 
         for _it in range(self._n_iter):
-            next_q_batches = self._predict_q_matrix(df, self._next_state_cols)
             target_schema = pa.schema([
                 *[df._dataset.schema.field(c) for c in self._state_cols],
                 df._dataset.schema.field(self._action_col),
@@ -201,7 +201,7 @@ class FittedQIteration(Model):
             ])
 
             def _iter_bellman():
-                b_idx = 0
+                nq_iter = self._iter_q_matrix(df, self._next_state_cols)
                 for b in df._iter_filtered_batches():
                     nb = b.num_rows
                     if nb == 0:
@@ -214,8 +214,7 @@ class FittedQIteration(Model):
                         if (self._done_col is not None and self._done_col in b.schema.names)
                         else np.zeros(nb, dtype=np.float64)
                     )
-                    nq = next_q_batches[b_idx]
-                    b_idx += 1
+                    nq = next(nq_iter)
                     y_bellman = r + self._gamma * (1.0 - done) * np.max(nq, axis=1)
                     if self._cql_penalty > 0.0 and self._q_models:
                         lse = np.log(np.sum(np.exp(np.clip(nq, -50.0, 50.0)), axis=1))
@@ -229,7 +228,7 @@ class FittedQIteration(Model):
 
             new_models: list[Any] = []
             for a_idx in range(n_a):
-                sub_a = bellman_df[bellman_df[self._action_col] == a_idx]
+                sub_a = bellman_df[bellman_df[self._action_col] == a_idx].select([*self._state_cols, '__q_target'])
                 if sub_a.count() < 2:
                     new_models.append(None)
                     continue
@@ -250,17 +249,15 @@ class FittedQIteration(Model):
         from cadw import CadwDataFrame
 
         mg = getattr(df, "_memory_guard", None) or MemoryGuard(max_memory_mb=64)
-        q_batches = self._predict_q_matrix(df, self._state_cols)
         out_schema = pa.schema([*list(df._dataset.schema), pa.field(self._output_col, pa.int64()), pa.field(self._q_col, pa.float64())])
 
         def _iter_out():
-            b_idx = 0
+            q_iter = self._iter_q_matrix(df, self._state_cols)
             for b in df._iter_filtered_batches():
                 if b.num_rows == 0:
                     continue
                 mg.check_batch(b, name="fqi.predict", extra_factor=2.0)
-                qm = q_batches[b_idx]
-                b_idx += 1
+                qm = next(q_iter)
                 arrays = [b.column(c) for c in df._columns] + [
                     pa.array(np.argmax(qm, axis=1).astype(np.int64), type=pa.int64()),
                     pa.array(np.max(qm, axis=1).astype(np.float64), type=pa.float64()),
@@ -349,18 +346,16 @@ class QEnsemblePolicy(Model):
             raise RuntimeError("QEnsemblePolicy: call fit() before predict()")
         from cadw import CadwDataFrame
         mg = getattr(df, "_memory_guard", None) or MemoryGuard(max_memory_mb=64)
-        q_lin = self._linear_fqi._predict_q_matrix(df, self._linear_fqi._state_cols)
-        q_cql = self._cql_fqi._predict_q_matrix(df, self._cql_fqi._state_cols)
         out_schema = pa.schema([*list(df._dataset.schema), pa.field(self._output_col, pa.int64()), pa.field(self._q_col, pa.float64())])
 
         def _iter_out():
-            b_idx = 0
+            q_lin_it = self._linear_fqi._iter_q_matrix(df, self._linear_fqi._state_cols)
+            q_cql_it = self._cql_fqi._iter_q_matrix(df, self._cql_fqi._state_cols)
             for b in df._iter_filtered_batches():
                 if b.num_rows == 0:
                     continue
                 mg.check_batch(b, name="q_ensemble.predict", extra_factor=2.0)
-                qm = 0.5 * (q_lin[b_idx] + q_cql[b_idx])
-                b_idx += 1
+                qm = 0.5 * (next(q_lin_it) + next(q_cql_it))
                 arrays = [b.column(c) for c in df._columns] + [
                     pa.array(np.argmax(qm, axis=1).astype(np.int64), type=pa.int64()),
                     pa.array(np.max(qm, axis=1).astype(np.float64), type=pa.float64()),

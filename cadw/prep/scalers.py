@@ -552,7 +552,7 @@ class QuantileTransformer(StatefulTransformer):
         *,
         n_quantiles: int = 1000,
         output_distribution: str = "uniform",
-        subsample: int = 100_000,
+        subsample: int = 2000,
         random_state: int = 42,
     ) -> None:
         if output_distribution not in ("uniform", "normal"):
@@ -670,7 +670,7 @@ class PowerTransformer(StatefulTransformer):
         *,
         method: str = "yeo-johnson",
         standardize: bool = True,
-        subsample: int = 100_000,
+        subsample: int = 2000,
         random_state: int = 42,
     ) -> None:
         if method not in ("yeo-johnson", "box-cox"):

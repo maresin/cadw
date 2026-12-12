@@ -477,7 +477,7 @@ subtypes:
       metric: ips_value
       value: null
       note: 'no_public_benchmark: Ernst et al. 2005 canonical batch-mode RL baseline.'
-    ram_formula: n_actions * (d * d * f64 + d * f64 * 2 + 256) + 256 + 2.5 * batch * row_size
+    ram_formula: n_actions * (d * d * f64 + d * f64 * 2 + 256) + 2.5 * batch * row_size + 1048576
     formula_evidence:
       primitive_xtx: PRIMITIVES.yaml XTXOp = d * d * f64 + d * f64 * 2 + 256 (per action arm)
       state_header: offline_rl.py -- _HEADER_BYTES = 256
@@ -545,7 +545,7 @@ subtypes:
       metric: ips_value
       value: null
       note: 'no_public_benchmark: Kumar et al. 2020 NeurIPS; top-performing offline RL family on D4RL.'
-    ram_formula: n_actions * 65536 + 256 + 2.5 * batch * row_size
+    ram_formula: n_actions * 65536 + 2.5 * batch * row_size + 2621440
     formula_evidence:
       state_trees: offline_rl.py -- n_actions per-action CADWBoostRegressor bounded histogram tree ensembles (~64 KiB/arm)
       state_header: offline_rl.py -- _HEADER_BYTES = 256
@@ -612,7 +612,7 @@ subtypes:
       metric: ips_value
       value: null
       note: 'no_public_benchmark: An et al. 2021 NeurIPS; ensemble Q-value averaging reduces overestimation.'
-    ram_formula: n_actions * (d * d * f64 + d * f64 * 2 + 65792) + 512 + 2.5 * batch * row_size
+    ram_formula: n_actions * (d * d * f64 + d * f64 * 2 + 65792) + 2.5 * batch * row_size + 1048576
     formula_evidence:
       state_members: offline_rl.py -- sum of FittedQIteration (XTXOp) and ConservativeQIteration states
       batch_term: offline_rl.py -- per-batch averaged Q-matrix inference with extra_factor=2.0

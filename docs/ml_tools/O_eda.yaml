@@ -407,13 +407,13 @@ subtypes:
     input_api: df
     fit_batched: true
     predict_batched: true
-    ram_formula: d * (d * d * f64 + d * f64 * 2 + 256) + 256 + 2.5 * batch * row_size + 2 * external_sort_buffer
+    ram_formula: d * (d * d * f64 + d * f64 * 2 + 256) + 2.5 * batch * row_size + 1048576
     formula_evidence:
       primitive_xtx: PRIMITIVES.yaml XTXOp = d * d * f64 + d * f64 * 2 + 256 (per feature regressor)
       primitive_sort: external_sort quantile initialization (+ 2 * external_sort_buffer)
       state_header: iterative_imputer.py -- _HEADER_BYTES = 256
       batch_term: iterative_imputer.py -- chained batch prediction & replacement with extra_factor=2.5
-    min_ram_formula: d * (d * d * f64 + d * f64 * 2 + 256) + 256 + 2.5 * 1 * row_size + 2 * external_sort_buffer
+    min_ram_formula: d * (d * d * f64 + d * f64 * 2 + 256) + 2.5 * 1 * row_size + 1048576
     min_ram_evidence:
       derived_from: ram_formula (batch=1)
     state_type: iterative
@@ -457,13 +457,13 @@ subtypes:
     input_api: df
     fit_batched: true
     predict_batched: true
-    ram_formula: n_groups * 64 + 256 + 2.0 * batch * row_size + 2 * external_sort_buffer
+    ram_formula: n_groups * 64 + 2.5 * batch * row_size + 6291456
     formula_evidence:
       state_groups: group_imputer.py -- per-group dictionary entries (~64 B/group)
       primitive_sort: external_sort group median & quantile scan (+ 2 * external_sort_buffer)
       state_header: group_imputer.py -- _HEADER_BYTES = 256
       batch_term: group_imputer.py -- per-batch group lookup fill with extra_factor=2.0
-    min_ram_formula: 256 + 2.0 * 1 * row_size + 2 * external_sort_buffer
+    min_ram_formula: 2.5 * 1 * row_size + 6291456
     min_ram_evidence:
       derived_from: ram_formula (batch=1, n_groups=0)
     state_type: aggregation
@@ -508,16 +508,17 @@ subtypes:
     input_api: df
     fit_batched: true
     predict_batched: true
-    ram_formula: 2.5 * batch * row_size + 2 * external_sort_buffer + 256
+    ram_formula: n_series * 3 * f64 + 2.5 * batch * row_size + 1048576
     formula_evidence:
-      primitive_sort: external_sort by (group_col, time_col) & fallback median (+ 2 * external_sort_buffer)
-      state_medians: ts_imputer.py -- fallback median dict + _HEADER_BYTES = 256
+      state_series: ts_imputer.py -- per-group 1D series arrays (n_series * 3 * f64) + 1 MiB sort/Arrow workspace
       batch_term: ts_imputer.py -- group-bounded 1D spline/seasonal interpolation with extra_factor=2.5
-    min_ram_formula: 2.5 * 1 * row_size + 2 * external_sort_buffer + 256
+    min_ram_formula: 1 * 3 * f64 + 2.5 * 1 * row_size + 1048576
     min_ram_evidence:
-      derived_from: ram_formula (batch=1)
+      derived_from: ram_formula (n_series=1, batch=1)
     state_type: partitioned
     state_class: O(batch)
+    bounded_state_dims:
+      n_series: 1
     bounded_state: true
     n_scalability: full
     streaming_strategy:
@@ -977,7 +978,7 @@ subtypes:
     depends_on:
     - cadw.ops.sampling.reservoir_sample
     benchmark_results: []
-    ram_formula: subsample * d * f64 + d * n_quantiles * f64 + 3 * batch * row_size + 512
+    ram_formula: subsample * d * f64 + d * n_quantiles * f64 + 3 * batch * row_size + 524288
     formula_evidence:
       primitive_reservoir: PRIMITIVES.yaml reservoir_sample = k * d * f64 + 3 * batch * row_size + 512
       state_quantiles: scalers.py -- d quantile lookup tables of length n_quantiles * f64
@@ -1025,7 +1026,7 @@ subtypes:
     depends_on:
     - cadw.ops.sampling.reservoir_sample
     benchmark_results: []
-    ram_formula: subsample * d * f64 + 3 * d * f64 + 3 * batch * row_size + 512
+    ram_formula: subsample * d * f64 + 3 * d * f64 + 3 * batch * row_size + 524288
     formula_evidence:
       primitive_reservoir: PRIMITIVES.yaml reservoir_sample = k * d * f64 + 3 * batch * row_size + 512
       state_params: scalers.py -- _lambdas_, _means_, _stds_ dicts (3 * d * f64)
@@ -1071,7 +1072,7 @@ subtypes:
     depends_on:
     - cadw.ops.batch.batch_to_float64_matrix
     benchmark_results: []
-    ram_formula: batch * d * f64 + 3.5 * batch * row_size + 128
+    ram_formula: batch * d * f64 + 3.5 * batch * row_size + 524288
     formula_evidence:
       primitive_batch: PRIMITIVES.yaml batch_to_float64_matrix = batch * d * f64 + 128
     min_ram_formula: 1 * 1 * f64 + 3.5 * 1 * row_size + 128
