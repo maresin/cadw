@@ -583,6 +583,8 @@ subtypes:
         bound 24)'
       index_dict: lda.py -- _index = dict[str, int], V entries = d*dict_entry_bytes
       header: lda.py -- params_ dict + fitted_ + Python object header = 512
+      native_digamma: lda.py -- native asymptotic recurrence _digamma + sparse CSR
+        E-step per batch (zero scipy.special)
     min_ram_formula: k * d * f64 + d * list_ptr_bytes + d * py_str_overhead_bytes
       + d * avg_word_len + d * dict_entry_bytes + 512
     min_ram_evidence:

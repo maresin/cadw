@@ -517,3 +517,192 @@ def minimize_lbfgs(
         x, f, g = x_new, f_new, g_new
 
     return x, f, int(max_iter), False
+
+def minimize_slbfgs(
+    batch_iter_fn,
+    x0: np.ndarray,
+    *,
+    epochs: int = 4,
+    lr: float = 0.08,
+    m_history: int = 10,
+    hessian_period: int = 5,
+    damping: float = 0.2,
+    tol: float = 1e-6,
+) -> tuple[np.ndarray, float, int, bool]:
+    """Stochastic L-BFGS (oLBFGS / SQN) with Powell damping over streaming mini-batches."""
+    x = np.asarray(x0, dtype=np.float64).copy()
+    s_hist: list[np.ndarray] = []
+    y_hist: list[np.ndarray] = []
+    rho_hist: list[float] = []
+    step_t = 0
+    last_loss = float("inf")
+    prev_x_anchor = x.copy()
+    prev_g_anchor: Optional[np.ndarray] = None
+
+    for ep in range(int(epochs)):
+        ep_loss = 0.0
+        ep_batches = 0
+        lr_ep = float(lr) / (1.0 + 0.15 * ep)
+        for batch_fg in batch_iter_fn():
+            step_t += 1
+            loss_b, g_b = batch_fg(x)
+            loss_b = float(loss_b)
+            g_b = np.asarray(g_b, dtype=np.float64)
+            ep_loss += loss_b
+            ep_batches += 1
+
+            g_norm = float(np.max(np.abs(g_b)))
+            if not np.isfinite(g_norm) or g_norm <= tol:
+                return x, loss_b, step_t, True
+
+            # Two-loop L-BFGS curvature scaling
+            q = g_b.copy()
+            k_len = len(s_hist)
+            alphas = [0.0] * k_len
+            for i in range(k_len - 1, -1, -1):
+                a_i = rho_hist[i] * float(np.dot(s_hist[i], q))
+                alphas[i] = a_i
+                q = q - a_i * y_hist[i]
+
+            if k_len > 0:
+                gamma = float(np.dot(s_hist[-1], y_hist[-1])) / max(float(np.dot(y_hist[-1], y_hist[-1])), 1e-18)
+            else:
+                gamma = 1.0 / max(g_norm, 1.0)
+            r = gamma * q
+            for i in range(k_len):
+                beta_i = rho_hist[i] * float(np.dot(y_hist[i], r))
+                r = r + s_hist[i] * (alphas[i] - beta_i)
+
+            # Update curvature pair every hessian_period steps on the same batch
+            if step_t % max(1, int(hessian_period)) == 0:
+                if prev_g_anchor is not None:
+                    s_k = x - prev_x_anchor
+                    y_k = g_b - prev_g_anchor
+                    ss = float(np.dot(s_k, s_k))
+                    sy = float(np.dot(s_k, y_k))
+                    if ss > 1e-18:
+                        # Powell damping ensures positive definiteness under stochastic noise
+                        if sy < damping * ss:
+                            theta = (1.0 - damping) * ss / max(ss - sy, 1e-18)
+                            y_k = theta * y_k + (1.0 - theta) * s_k
+                            sy = float(np.dot(s_k, y_k))
+                        if sy > 1e-14:
+                            if len(s_hist) >= m_history:
+                                s_hist.pop(0); y_hist.pop(0); rho_hist.pop(0)
+                            s_hist.append(s_k)
+                            y_hist.append(y_k)
+                            rho_hist.append(1.0 / sy)
+                prev_x_anchor = x.copy()
+                prev_g_anchor = g_b.copy()
+
+            step_vec = lr_ep * r
+            step_norm = float(np.linalg.norm(step_vec))
+            if step_norm > 2.0:
+                step_vec *= 2.0 / step_norm
+            x = x - step_vec
+
+        if ep_batches > 0:
+            last_loss = ep_loss / float(ep_batches)
+
+    return x, last_loss, step_t, True
+
+class FTRLOptimizer:
+    """Follow-The-Regularized-Leader (McMahan et al. 2013) streaming O(d) sparse/online solver."""
+
+    def __init__(self, dim: int, *, alpha: float = 0.1, beta: float = 1.0, l1: float = 1e-3, l2: float = 1e-3) -> None:
+        self.dim = int(dim)
+        self.alpha = float(alpha)
+        self.beta = float(beta)
+        self.l1 = float(l1)
+        self.l2 = float(l2)
+        self.z = np.zeros(self.dim, dtype=np.float64)
+        self.n = np.zeros(self.dim, dtype=np.float64)
+        self.w = np.zeros(self.dim, dtype=np.float64)
+
+    def weights(self) -> np.ndarray:
+        abs_z = np.abs(self.z)
+        active = abs_z > self.l1
+        w = np.zeros(self.dim, dtype=np.float64)
+        if np.any(active):
+            denom = (self.beta + np.sqrt(self.n[active])) / self.alpha + self.l2
+            w[active] = -(self.z[active] - np.sign(self.z[active]) * self.l1) / denom
+        self.w = w
+        return w
+
+    def step(self, grad: np.ndarray) -> np.ndarray:
+        w = self.weights()
+        g = np.asarray(grad, dtype=np.float64)
+        sigma = (np.sqrt(self.n + g * g) - np.sqrt(self.n)) / self.alpha
+        self.z += g - sigma * w
+        self.n += g * g
+        return self.weights()
+
+def minimize_frank_wolfe(
+    fun_and_grad,
+    dim: int,
+    *,
+    max_iter: int = 200,
+    tol: float = 1e-6,
+    scale: float = 1.0,
+) -> tuple[np.ndarray, float, int]:
+    """Conditional Gradient (Frank-Wolfe) over the probability simplex {w >= 0, sum(w) == scale}."""
+    d = int(dim)
+    x = np.full(d, float(scale) / max(1, d), dtype=np.float64)
+    f_val = float("inf")
+    for it in range(1, int(max_iter) + 1):
+        f_val, g = fun_and_grad(x)
+        f_val = float(f_val)
+        g = np.asarray(g, dtype=np.float64)
+        j_min = int(np.argmin(g))
+        s = np.zeros(d, dtype=np.float64)
+        s[j_min] = float(scale)
+        gap = float(np.dot(g, x - s))
+        if gap <= tol:
+            return x, f_val, it
+        gamma = 2.0 / (it + 2.0)
+        x = (1.0 - gamma) * x + gamma * s
+    return x, f_val, int(max_iter)
+
+def minimize_nelder_mead(
+    fun,
+    x0: np.ndarray,
+    *,
+    max_iter: int = 300,
+    tol: float = 1e-6,
+    step: float = 0.1,
+) -> tuple[np.ndarray, float, int]:
+    """Derivative-free Nelder-Mead simplex optimizer in pure NumPy (for non-smooth thresholds/objectives)."""
+    x_init = np.asarray(x0, dtype=np.float64).copy()
+    d = x_init.size
+    simplex = np.vstack([x_init] + [x_init + np.eye(d)[i] * (step if abs(x_init[i]) < 1e-8 else step * abs(x_init[i])) for i in range(d)])
+    f_vals = np.array([float(fun(v)) for v in simplex], dtype=np.float64)
+
+    for it in range(1, int(max_iter) + 1):
+        order = np.argsort(f_vals)
+        simplex = simplex[order]
+        f_vals = f_vals[order]
+        if float(np.max(np.abs(f_vals[1:] - f_vals[0]))) <= tol and float(np.max(np.abs(simplex[1:] - simplex[0]))) <= tol:
+            return simplex[0], float(f_vals[0]), it
+        centroid = np.mean(simplex[:-1], axis=0)
+        x_r = centroid + (centroid - simplex[-1])
+        f_r = float(fun(x_r))
+        if f_vals[0] <= f_r < f_vals[-2]:
+            simplex[-1], f_vals[-1] = x_r, f_r
+        elif f_r < f_vals[0]:
+            x_e = centroid + 2.0 * (x_r - centroid)
+            f_e = float(fun(x_e))
+            if f_e < f_r:
+                simplex[-1], f_vals[-1] = x_e, f_e
+            else:
+                simplex[-1], f_vals[-1] = x_r, f_r
+        else:
+            x_c = centroid + 0.5 * (simplex[-1] - centroid)
+            f_c = float(fun(x_c))
+            if f_c < f_vals[-1]:
+                simplex[-1], f_vals[-1] = x_c, f_c
+            else:
+                for i in range(1, d + 1):
+                    simplex[i] = simplex[0] + 0.5 * (simplex[i] - simplex[0])
+                    f_vals[i] = float(fun(simplex[i]))
+    order = np.argsort(f_vals)
+    return simplex[order[0]], float(f_vals[order[0]]), int(max_iter)

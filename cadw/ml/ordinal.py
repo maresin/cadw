@@ -239,6 +239,7 @@ def fit_ordinal_logit(
     max_samples: Optional[int] = None,
     memory_guard: Optional[MemoryGuard] = None,
     batch_size=None,
+    solver: str = "auto",
 ):
     """Fit a proportional-odds ordinal logit via streaming L-BFGS-B (OOC)."""
     cols = [X_cols] if isinstance(X_cols, str) else list(X_cols)
@@ -262,7 +263,26 @@ def fit_ordinal_logit(
     d = len(cols)
     cap = int(max_samples) if max_samples is not None else None
 
+    from cadw.ops.optim import minimize_lbfgs
+
+    theta0 = np.linspace(-1.0, 1.0, K - 1) if K > 2 else np.array([0.0])
+    params0 = _pack(np.zeros(d), theta0)
+
+    # Fast single-batch cache when the entire dataset fits within one guarded batch
+    single_batch_cache: Optional[tuple[np.ndarray, np.ndarray]] = None
+    first_iter = df._iter_filtered_batches(batch_size=batch_size)
+    b0 = next(first_iter, None)
+    b1 = next(first_iter, None)
+    if b0 is not None and b1 is None and (cap is None or b0.num_rows <= cap):
+        mg.check_batch(b0, name="ordinal.step", extra_factor=4.0)
+        X0 = _stack_numeric(b0, cols)
+        y0 = b0.column(y_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+        single_batch_cache = (X0, np.searchsorted(classes, y0))
+
     def _loss_and_grad(params):
+        if single_batch_cache is not None:
+            Xc, yc = single_batch_cache
+            return _nll_and_grad_batch(params, Xc, yc, d, K)
         tot_nll = 0.0
         tot_grad = np.zeros_like(params, dtype=np.float64)
         seen = 0
@@ -281,10 +301,12 @@ def fit_ordinal_logit(
             seen += int(b.num_rows)
         return tot_nll, tot_grad
 
-    theta0 = np.linspace(-1.0, 1.0, K - 1) if K > 2 else np.array([0.0])
-    params0 = _pack(np.zeros(d), theta0)
-    from cadw.ops.optim import minimize_lbfgs
-    x_opt, f_opt, n_iter, ok = minimize_lbfgs(_loss_and_grad, params0, max_iter=int(max_iter), tol=float(tol))
+    x_opt, f_opt, n_iter, ok = minimize_lbfgs(
+        _loss_and_grad,
+        params0,
+        max_iter=int(max_iter),
+        tol=float(tol),
+    )
     beta, theta = _unpack(x_opt, d, K)
     model = OrdinalLogitModel(
         beta,

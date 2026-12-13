@@ -1,6 +1,3 @@
-# B - Clustering
-# v0.9.123 (DEC-048/049). 2 draft (KMeans, MiniBatchKMeans) + 8 described_only.
-
 section: B
 name: Clustering
 subtypes:
@@ -32,7 +29,8 @@ subtypes:
     step_module: cadw.ml.kmeans
     roles:
     - local_structure
-    purpose: Lloyd k-means with k-means++ init. Spherical equal-variance clusters; centroid objective. Canonical baseline.
+    purpose: Lloyd k-means with k-means++ init. Spherical equal-variance clusters;
+      centroid objective. Canonical baseline.
     real_life_examples:
     - Customer segmentation (k known)
     - Vector quantization
@@ -60,7 +58,8 @@ subtypes:
       n_datasets: null
       metric: inertia
       value: null
-      note: 'no_public_benchmark: KMeans on AMLB is pre-processing; no unified clustering LB. Measure v0.9.124.'
+      note: 'no_public_benchmark: KMeans on AMLB is pre-processing; no unified clustering
+        LB. Measure v0.9.124.'
     state_class: O(model)
     bounded_state_dims:
       k: 1
@@ -70,7 +69,8 @@ subtypes:
     n_scalability: constant
     ram_formula: 2 * k * batch * row_size + k * d * f64 + k * f64 + f64 + 256
     formula_evidence:
-      batch_transient: kmeans.py:54-64 -- KMeansStepOp.batch_memory_factor() = 2.0 * k (diff + diff*diff)
+      batch_transient: kmeans.py:54-64 -- KMeansStepOp.batch_memory_factor() = 2.0
+        * k (diff + diff*diff)
       state_sums: kmeans.py:60 -- np.zeros((k, d)) sums; k*d*f64
       state_counts: kmeans.py:61 -- np.zeros(k) counts; k*f64
       state_inertia: kmeans.py:62 -- inertia float; f64
@@ -87,7 +87,8 @@ subtypes:
     primitive_reuse:
     - reduce
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module: cadw.ml.kmeans.'
+    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module:
+      cadw.ml.kmeans.'
   - name: MiniBatchKMeans
     tier: baseline
     tier_level: tier1_core
@@ -100,7 +101,8 @@ subtypes:
     step_module: cadw.ml.minibatch
     roles:
     - local_structure
-    purpose: 'Sculley 2010 streaming k-means: per-centroid updates with eta = 1/count. Reservoir init + streaming sweeps.'
+    purpose: 'Sculley 2010 streaming k-means: per-centroid updates with eta = 1/count.
+      Reservoir init + streaming sweeps.'
     real_life_examples:
     - Large-scale segmentation (n > 10^6)
     - Online clustering with drift
@@ -135,14 +137,17 @@ subtypes:
     state_type: iterative
     bounded_state: true
     n_scalability: constant
-    ram_formula: 3 * batch * row_size + 10 * batch * (d * f64 + f64) + k * d * f64 + k * f64 + 256
+    ram_formula: 3 * batch * row_size + 10 * batch * (d * f64 + f64) + k * d * f64
+      + k * f64 + 256
     formula_evidence:
-      batch_transient: minibatch.py:131 -- check_batch(extra_factor=3.0); _stack_numeric + per-row iteration
+      batch_transient: minibatch.py:131 -- check_batch(extra_factor=3.0); _stack_numeric
+        + per-row iteration
       reservoir_state: minibatch.py:128-145 -- cap=10*batch; per-row (d*f64 + f64)
       model_centers: minibatch.py:73 -- centers_ (k,d); k*d*f64
       model_counts: minibatch.py:74 -- counts_ (k,); k*f64
       header: minibatch.py -- MiniBatchKMeansModel header; 256
-    min_ram_formula: 3 * 1 * row_size + 10 * 1 * (d * f64 + f64) + k * d * f64 + k * f64 + 256
+    min_ram_formula: 3 * 1 * row_size + 10 * 1 * (d * f64 + f64) + k * d * f64 + k
+      * f64 + 256
     min_ram_evidence:
       derived_from: ram_formula (batch=1, auto-migrate v0.9.177)
     measurement:
@@ -154,7 +159,8 @@ subtypes:
     primitive_reuse:
     - reduce
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module: cadw.ml.minibatch.'
+    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module:
+      cadw.ml.minibatch.'
   - name: BisectingKMeans
     tier: sota
     depends_on: []
@@ -164,7 +170,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - local_structure
-    purpose: 'Top-down hierarchical k-means: recursively bisect each cluster via 2-means. Better for non-convex shapes than Lloyd.'
+    purpose: 'Top-down hierarchical k-means: recursively bisect each cluster via 2-means.
+      Better for non-convex shapes than Lloyd.'
     real_life_examples:
     - Taxonomy induction
     - Document clustering
@@ -193,7 +200,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - probabilistic
-    purpose: Soft-assignment clustering via Gaussian mixture; probabilistic alternative to hard centroid.
+    purpose: Soft-assignment clustering via Gaussian mixture; probabilistic alternative
+      to hard centroid.
     real_life_examples:
     - Soft customer segmentation
     - Model-based clustering
@@ -228,7 +236,8 @@ subtypes:
     step_module: cadw.ml.spectral_clustering
     roles:
     - representation
-    purpose: Graph-Laplacian spectral clustering (Ng 2002); captures non-convex cluster shape via eigenvectors.
+    purpose: Graph-Laplacian spectral clustering (Ng 2002); captures non-convex cluster
+      shape via eigenvectors.
     real_life_examples:
     - Non-convex cluster discovery
     - Manifold-based grouping
@@ -255,7 +264,9 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: 'Embedding (n, n_clusters) + affinity nnz O(n*n_neighbors) + kmeans state; sklearn ARPACK eigsh path. At n=1e6, n_neighbors=10: embedding 16 MB + affinity 240 MB. For larger n: reduce n_neighbors, or Nystroem+PCA chain.'
+      reason: 'Embedding (n, n_clusters) + affinity nnz O(n*n_neighbors) + kmeans
+        state; sklearn ARPACK eigsh path. At n=1e6, n_neighbors=10: embedding 16 MB
+        + affinity 240 MB. For larger n: reduce n_neighbors, or Nystroem+PCA chain.'
     bounded_state_dims:
       n: 1
       n_clusters: 1
@@ -265,13 +276,16 @@ subtypes:
     ram_formula: n * n_neighbors * f64 * 3 + n * n_clusters * f64 + n * f64 + 256
     min_ram_formula: n_neighbors * f64 * 3 + n_clusters * f64 + f64 + 256
     formula_evidence:
-      affinity: spectral_clustering.py -- W csr nnz~n*n_neighbors; data+indices+indptr ~= n*n_neighbors*f64*3 (upper)
+      affinity: spectral_clustering.py -- W csr nnz~n*n_neighbors; data+indices+indptr
+        ~= n*n_neighbors*f64*3 (upper)
       embedding: 'spectral_clustering.py -- embedding (n, n_clusters): n*n_clusters*f64'
       labels: 'spectral_clustering.py -- labels (n,) int -> f64: n*f64'
       header: spectral_clustering.py -- +256 in state_nbytes()
     measurement:
       verification_mode: component-wise (DEC-033)
-      sklearn_parity: 'test_sklearn_ari_parity_blobs/moons/rbf: ARI 1.0000 vs sklearn 1.0000 (3 datasets x 2 affinities); test_spectral_embedding_parity_dense/sparse: max embed diff < 1e-4 after sign align'
+      sklearn_parity: 'test_sklearn_ari_parity_blobs/moons/rbf: ARI 1.0000 vs sklearn
+        1.0000 (3 datasets x 2 affinities); test_spectral_embedding_parity_dense/sparse:
+        max embed diff < 1e-4 after sign align'
       state_check: 'test_state_nbytes_reasonable: < 500 KB for n=100'
       intrinsic_bound: 'test_n_above_bound_raises: n=1e6+1 -> MemoryLimitExceeded'
       release: test_release_idempotent
@@ -280,7 +294,8 @@ subtypes:
       cells_passed: 8/8
       runtime_sec: ~2
     streaming_strategy:
-      fit: kNN affinity (sparse) -> csgraph_laplacian sym -> eigsh(-1e-5) -> sign flip -> sklearn KMeans. Affinity O(n*n_neighbors); embedding O(n*n_clusters).
+      fit: kNN affinity (sparse) -> csgraph_laplacian sym -> eigsh(-1e-5) -> sign
+        flip -> sklearn KMeans. Affinity O(n*n_neighbors); embedding O(n*n_clusters).
       predict: NOT IMPLEMENTED v0.9.203 (deferred v0.9.204+)
     primitive_reuse:
     - knn_query_stream
@@ -288,10 +303,19 @@ subtypes:
     - eigsh_topk
     - spill_dir
     migration_target: null
-    notes: 'v0.9.203: fit verified (component-wise DEC-033, sklearn SpectralClustering parity: ARI 1.0000). Pipeline: kNN affinity -> graph_laplacian_sparse sym -> eigsh(sigma=-1e-5) -> sign flip -> sklearn KMeans. Embedding diff < 1e-4. Large n: Nystroem+PCA chain. predict() v0.9.204+.'
+    notes: 'v0.9.203: fit verified (component-wise DEC-033, sklearn SpectralClustering
+      parity: ARI 1.0000). Pipeline: kNN affinity -> graph_laplacian_sparse sym ->
+      eigsh(sigma=-1e-5) -> sign flip -> sklearn KMeans. Embedding diff < 1e-4. Large
+      n: Nystroem+PCA chain. predict() v0.9.204+.'
     ooc_status: debt
-    ooc_strategy: 'Permanent debt: X streamed (v0.9.210-a), but W (n*k_nnz) + embedding (n*k) + ARPACK matvec are intrinsic O(n). For n>1e6: subsample (disclosed) or Nystroem-chain. Guard refuses above bound.'
-    ooc_alternative: 'Subsample approximation: (a) landmark n_b<=5000 + out-of-sample transform via kNN for new points; (b) Nystroem kernel approx + PCA chain (precedent v0.9.202 for KernelPCA); (c) MiniBatchKMeans on raw features for approximate clustering. Exact O(n*k) embedding + ARPACK Lanczos matvec are intrinsic — cannot be streamed.'
+    ooc_strategy: 'Permanent debt: X streamed (v0.9.210-a), but W (n*k_nnz) + embedding
+      (n*k) + ARPACK matvec are intrinsic O(n). For n>1e6: subsample (disclosed) or
+      Nystroem-chain. Guard refuses above bound.'
+    ooc_alternative: 'Subsample approximation: (a) landmark n_b<=5000 + out-of-sample
+      transform via kNN for new points; (b) Nystroem kernel approx + PCA chain (precedent
+      v0.9.202 for KernelPCA); (c) MiniBatchKMeans on raw features for approximate
+      clustering. Exact O(n*k) embedding + ARPACK Lanczos matvec are intrinsic — cannot
+      be streamed.'
   metrics:
   - name: silhouette
     combination: anchor
@@ -305,7 +329,8 @@ subtypes:
     special: Decreases with k; only comparable at same k.
 - id: B2
   name: Density-based clustering
-  description: Arbitrary-shaped clusters as dense regions; noise points labelled -1; k not needed.
+  description: Arbitrary-shaped clusters as dense regions; noise points labelled -1;
+    k not needed.
   real_life:
   - Unknown-k segmentation
   - Anomaly via noise label
@@ -332,7 +357,8 @@ subtypes:
     step_module: cadw.ml.dbscan
     roles:
     - local_structure
-    purpose: 'Ester et al. 1996: clusters as dense regions via eps-neighborhood + min_pts. Flat; single global eps struggles with varying density.'
+    purpose: 'Ester et al. 1996: clusters as dense regions via eps-neighborhood +
+      min_pts. Flat; single global eps struggles with varying density.'
     real_life_examples:
     - Spatial clustering
     - Anomaly (noise points)
@@ -354,7 +380,8 @@ subtypes:
       value: null
       note: 'no_public_benchmark: no unified clustering LB.'
     ooc_status: debt
-    ooc_strategy: 'Debt (permanent; UF O(n) intrinsic). Labels/core via SpillArray. bounded_by_domain {n: 1e6}. SlowOperationWarning O(n^2).'
+    ooc_strategy: 'Debt (permanent; UF O(n) intrinsic). Labels/core via SpillArray.
+      bounded_by_domain {n: 1e6}. SlowOperationWarning O(n^2).'
     cadw_function: fit_dbscan
     cadw_module: cadw.ml.dbscan
     input_api: df
@@ -363,13 +390,15 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: UF parent/rank O(n) intrinsic (random access for union-find). Labels/core via SpillArray, disk O(n). 8 MB at n=1e6.
+      reason: UF parent/rank O(n) intrinsic (random access for union-find). Labels/core
+        via SpillArray, disk O(n). 8 MB at n=1e6.
     bounded_state_dims:
       n: 1
     ram_formula: n * i32 * 2 + n * bool + batch * batch * f64 + 256
     min_ram_formula: 1 * i32 * 2 + 1 * bool + 1 * 1 * f64 + 256
     formula_evidence:
-      uf_state: 'dbscan.py -- UF parent(n i32) + rank(n i8): n*(4+1) (i8 rounded to i32 in formula)'
+      uf_state: 'dbscan.py -- UF parent(n i32) + rank(n i8): n*(4+1) (i8 rounded to
+        i32 in formula)'
       core_mask: 'dbscan.py -- core (n bool): n*1'
       sq_dists_chunk: 'dbscan.py -- sq_dists(Q_batch, X_batch): batch^2*f64'
       header: dbscan.py -- 256 byte header
@@ -379,10 +408,13 @@ subtypes:
     - sq_dists
     - spill_array
     streaming_strategy:
-      fit: Chunked sq_dists for core detection + union-find edges. UF parent/rank O(n) intrinsic. Labels in SpillArray (disk O(n)).
+      fit: Chunked sq_dists for core detection + union-find edges. UF parent/rank
+        O(n) intrinsic. Labels in SpillArray (disk O(n)).
       predict: n/a (fit-only; new points assign via neighbor core).
     ooc_target_version: null
-    ooc_alternative: 'Permanent. UF parent/rank O(n) intrinsic (needs random access for path compression). Approximations: (a) MiniBatchKMeans (dense, k known); (b) HDBSCAN subsample + assign (loses density hierarchy).'
+    ooc_alternative: 'Permanent. UF parent/rank O(n) intrinsic (needs random access
+      for path compression). Approximations: (a) MiniBatchKMeans (dense, k known);
+      (b) HDBSCAN subsample + assign (loses density hierarchy).'
     migration_target: null
   - name: HDBSCAN
     cross_ref: N_density.HDBSCAN
@@ -398,7 +430,8 @@ subtypes:
       reference_impl_ready: true
     roles:
     - local_structure
-    purpose: 'Campello et al. 2013: hierarchical DBSCAN. Mutual-reachability MST + condensed cluster tree. No global eps; handles varying density.'
+    purpose: 'Campello et al. 2013: hierarchical DBSCAN. Mutual-reachability MST +
+      condensed cluster tree. No global eps; handles varying density.'
     real_life_examples:
     - Unknown-k segmentation
     - Anomaly via noise label
@@ -418,7 +451,8 @@ subtypes:
       n_datasets: null
       metric: adjusted_rand_score
       value: null
-      note: 'no_public_benchmark: Campello 2013 per-dataset numbers. Reference impl in docs/impl/N/HDBSCAN.txt.'
+      note: 'no_public_benchmark: Campello 2013 per-dataset numbers. Reference impl
+        in docs/impl/N/HDBSCAN.txt.'
   - name: GaussianMixtureClustering
     tier: sota
     depends_on: []
@@ -463,7 +497,8 @@ subtypes:
     step_module: cadw.ml.spectral_clustering
     roles:
     - representation
-    purpose: 'Graph-based density clustering: mode-seeking via spectral eigenvectors of similarity graph.'
+    purpose: 'Graph-based density clustering: mode-seeking via spectral eigenvectors
+      of similarity graph.'
     real_life_examples:
     - Arbitrary-shape density cluster
     - Manifold density
@@ -490,7 +525,9 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: 'Embedding (n, n_clusters) + affinity nnz O(n*n_neighbors) + kmeans state; sklearn ARPACK eigsh path. At n=1e6, n_neighbors=10: embedding 16 MB + affinity 240 MB. For larger n: reduce n_neighbors, or Nystroem+PCA chain.'
+      reason: 'Embedding (n, n_clusters) + affinity nnz O(n*n_neighbors) + kmeans
+        state; sklearn ARPACK eigsh path. At n=1e6, n_neighbors=10: embedding 16 MB
+        + affinity 240 MB. For larger n: reduce n_neighbors, or Nystroem+PCA chain.'
     bounded_state_dims:
       n: 1
       n_clusters: 1
@@ -500,13 +537,16 @@ subtypes:
     ram_formula: n * n_neighbors * f64 * 3 + n * n_clusters * f64 + n * f64 + 256
     min_ram_formula: n_neighbors * f64 * 3 + n_clusters * f64 + f64 + 256
     formula_evidence:
-      affinity: spectral_clustering.py -- W csr nnz~n*n_neighbors; data+indices+indptr ~= n*n_neighbors*f64*3 (upper)
+      affinity: spectral_clustering.py -- W csr nnz~n*n_neighbors; data+indices+indptr
+        ~= n*n_neighbors*f64*3 (upper)
       embedding: 'spectral_clustering.py -- embedding (n, n_clusters): n*n_clusters*f64'
       labels: 'spectral_clustering.py -- labels (n,) int -> f64: n*f64'
       header: spectral_clustering.py -- +256 in state_nbytes()
     measurement:
       verification_mode: component-wise (DEC-033)
-      sklearn_parity: 'test_sklearn_ari_parity_blobs/moons/rbf: ARI 1.0000 vs sklearn 1.0000 (3 datasets x 2 affinities); test_spectral_embedding_parity_dense/sparse: max embed diff < 1e-4 after sign align'
+      sklearn_parity: 'test_sklearn_ari_parity_blobs/moons/rbf: ARI 1.0000 vs sklearn
+        1.0000 (3 datasets x 2 affinities); test_spectral_embedding_parity_dense/sparse:
+        max embed diff < 1e-4 after sign align'
       state_check: 'test_state_nbytes_reasonable: < 500 KB for n=100'
       intrinsic_bound: 'test_n_above_bound_raises: n=1e6+1 -> MemoryLimitExceeded'
       release: test_release_idempotent
@@ -515,7 +555,8 @@ subtypes:
       cells_passed: 8/8
       runtime_sec: ~2
     streaming_strategy:
-      fit: kNN affinity (sparse) -> csgraph_laplacian sym -> eigsh(-1e-5) -> sign flip -> sklearn KMeans. Affinity O(n*n_neighbors); embedding O(n*n_clusters).
+      fit: kNN affinity (sparse) -> csgraph_laplacian sym -> eigsh(-1e-5) -> sign
+        flip -> sklearn KMeans. Affinity O(n*n_neighbors); embedding O(n*n_clusters).
       predict: NOT IMPLEMENTED v0.9.203 (deferred v0.9.204+)
     primitive_reuse:
     - knn_query_stream
@@ -523,10 +564,19 @@ subtypes:
     - eigsh_topk
     - spill_dir
     migration_target: null
-    notes: 'v0.9.203: fit verified (component-wise DEC-033, sklearn SpectralClustering parity: ARI 1.0000). Pipeline: kNN affinity -> graph_laplacian_sparse sym -> eigsh(sigma=-1e-5) -> sign flip -> sklearn KMeans. Embedding diff < 1e-4. Large n: Nystroem+PCA chain. predict() v0.9.204+.'
+    notes: 'v0.9.203: fit verified (component-wise DEC-033, sklearn SpectralClustering
+      parity: ARI 1.0000). Pipeline: kNN affinity -> graph_laplacian_sparse sym ->
+      eigsh(sigma=-1e-5) -> sign flip -> sklearn KMeans. Embedding diff < 1e-4. Large
+      n: Nystroem+PCA chain. predict() v0.9.204+.'
     ooc_status: debt
-    ooc_strategy: 'Permanent debt: X streamed (v0.9.210-a), but W (n*k_nnz) + embedding (n*k) + ARPACK matvec are intrinsic O(n). For n>1e6: subsample (disclosed) or Nystroem-chain. Guard refuses above bound.'
-    ooc_alternative: 'Subsample approximation: (a) landmark n_b<=5000 + out-of-sample transform via kNN for new points; (b) Nystroem kernel approx + PCA chain (precedent v0.9.202 for KernelPCA); (c) MiniBatchKMeans on raw features for approximate clustering. Exact O(n*k) embedding + ARPACK Lanczos matvec are intrinsic — cannot be streamed.'
+    ooc_strategy: 'Permanent debt: X streamed (v0.9.210-a), but W (n*k_nnz) + embedding
+      (n*k) + ARPACK matvec are intrinsic O(n). For n>1e6: subsample (disclosed) or
+      Nystroem-chain. Guard refuses above bound.'
+    ooc_alternative: 'Subsample approximation: (a) landmark n_b<=5000 + out-of-sample
+      transform via kNN for new points; (b) Nystroem kernel approx + PCA chain (precedent
+      v0.9.202 for KernelPCA); (c) MiniBatchKMeans on raw features for approximate
+      clustering. Exact O(n*k) embedding + ARPACK Lanczos matvec are intrinsic — cannot
+      be streamed.'
   metrics:
   - name: adjusted_rand_score
     combination: anchor
@@ -565,7 +615,8 @@ subtypes:
     step_module: cadw.ml.agglomerative
     roles:
     - local_structure
-    purpose: 'Bottom-up hierarchical: merge closest pairs by linkage (ward/complete/average/single). O(n^2) memory naive.'
+    purpose: 'Bottom-up hierarchical: merge closest pairs by linkage (ward/complete/average/single).
+      O(n^2) memory naive.'
     real_life_examples:
     - Dendrogram (cluster hierarchy)
     - Taxonomy discovery
@@ -587,7 +638,8 @@ subtypes:
       value: null
       note: 'no_public_benchmark: no unified clustering LB.'
     ooc_status: debt
-    ooc_strategy: 'Debt (permanent; all linkages dense scipy O(n^2) intrinsic). refuse_at_guard {n: 5000}.'
+    ooc_strategy: 'Debt (permanent; all linkages dense scipy O(n^2) intrinsic). refuse_at_guard
+      {n: 5000}.'
     cadw_function: fit_agglomerative
     cadw_module: cadw.ml.agglomerative
     input_api: df
@@ -597,7 +649,9 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 5000
-      reason: 'All four linkages (ward/complete/average/single) require dense scipy linkage O(n^2) intrinsic. refuse_at_guard {n: 5000}. Approximate single-linkage via k-NN graph + MST deferred v0.9.216+ (opt-in mode=''approx'').'
+      reason: 'All four linkages (ward/complete/average/single) require dense scipy
+        linkage O(n^2) intrinsic. refuse_at_guard {n: 5000}. Approximate single-linkage
+        via k-NN graph + MST deferred v0.9.216+ (opt-in mode=''approx'').'
     bounded_state_dims:
       n: 1
       d: 1
@@ -611,10 +665,13 @@ subtypes:
     predict_batched: null
     primitive_reuse: []
     streaming_strategy:
-      fit: 'Materialize X (n*d) + scipy dense linkage O(n^2). refuse_at_guard {n: 5000}.'
+      fit: 'Materialize X (n*d) + scipy dense linkage O(n^2). refuse_at_guard {n:
+        5000}.'
       predict: n/a (fit-only; new points assign via nearest leaf).
     ooc_target_version: null
-    ooc_alternative: Permanent (dense O(n^2) intrinsic). Approximate single-linkage via k-NN graph + MST v0.9.216+ (opt-in mode='approx'; HDBSCAN-style, loses exact sklearn parity at high k_neighbors).
+    ooc_alternative: Permanent (dense O(n^2) intrinsic). Approximate single-linkage
+      via k-NN graph + MST v0.9.216+ (opt-in mode='approx'; HDBSCAN-style, loses exact
+      sklearn parity at high k_neighbors).
     migration_target: null
   - name: BIRCH
     cross_ref: N_density.BIRCH
@@ -627,7 +684,8 @@ subtypes:
       reference_impl_ready: true
     roles:
     - local_structure
-    purpose: 'Zhang et al. 1996: Clustering Feature (CF) tree. Bounded memory; O(n) single-pass. Leaf CFs = microclusters. Scalable streaming hierarchical.'
+    purpose: 'Zhang et al. 1996: Clustering Feature (CF) tree. Bounded memory; O(n)
+      single-pass. Leaf CFs = microclusters. Scalable streaming hierarchical.'
     real_life_examples:
     - Streaming clustering
     - Large n bounded memory
@@ -647,7 +705,8 @@ subtypes:
       n_datasets: null
       metric: cophenetic_correlation
       value: null
-      note: 'no_public_benchmark: CADW-native measurement in docs/benches/birch.json (fit_time_s).'
+      note: 'no_public_benchmark: CADW-native measurement in docs/benches/birch.json
+        (fit_time_s).'
   - name: BisectingKMeans
     tier: sota
     depends_on: []
@@ -657,7 +716,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - local_structure
-    purpose: Top-down recursive bisection with 2-means; centroid-based hierarchical alternative to bottom-up.
+    purpose: Top-down recursive bisection with 2-means; centroid-based hierarchical
+      alternative to bottom-up.
     real_life_examples:
     - Taxonomy induction via bisection
     - Document hierarchy
@@ -694,7 +754,8 @@ subtypes:
     step_module: cadw.ml.spectral_clustering
     roles:
     - representation
-    purpose: Graph-spectral hierarchical clustering; reveals manifold structure lost by bottom-up linkage.
+    purpose: Graph-spectral hierarchical clustering; reveals manifold structure lost
+      by bottom-up linkage.
     real_life_examples:
     - Non-convex hierarchical cluster
     - Graph community hierarchy
@@ -721,7 +782,9 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 1000000
-      reason: 'Embedding (n, n_clusters) + affinity nnz O(n*n_neighbors) + kmeans state; sklearn ARPACK eigsh path. At n=1e6, n_neighbors=10: embedding 16 MB + affinity 240 MB. For larger n: reduce n_neighbors, or Nystroem+PCA chain.'
+      reason: 'Embedding (n, n_clusters) + affinity nnz O(n*n_neighbors) + kmeans
+        state; sklearn ARPACK eigsh path. At n=1e6, n_neighbors=10: embedding 16 MB
+        + affinity 240 MB. For larger n: reduce n_neighbors, or Nystroem+PCA chain.'
     bounded_state_dims:
       n: 1
       n_clusters: 1
@@ -731,13 +794,16 @@ subtypes:
     ram_formula: n * n_neighbors * f64 * 3 + n * n_clusters * f64 + n * f64 + 256
     min_ram_formula: n_neighbors * f64 * 3 + n_clusters * f64 + f64 + 256
     formula_evidence:
-      affinity: spectral_clustering.py -- W csr nnz~n*n_neighbors; data+indices+indptr ~= n*n_neighbors*f64*3 (upper)
+      affinity: spectral_clustering.py -- W csr nnz~n*n_neighbors; data+indices+indptr
+        ~= n*n_neighbors*f64*3 (upper)
       embedding: 'spectral_clustering.py -- embedding (n, n_clusters): n*n_clusters*f64'
       labels: 'spectral_clustering.py -- labels (n,) int -> f64: n*f64'
       header: spectral_clustering.py -- +256 in state_nbytes()
     measurement:
       verification_mode: component-wise (DEC-033)
-      sklearn_parity: 'test_sklearn_ari_parity_blobs/moons/rbf: ARI 1.0000 vs sklearn 1.0000 (3 datasets x 2 affinities); test_spectral_embedding_parity_dense/sparse: max embed diff < 1e-4 after sign align'
+      sklearn_parity: 'test_sklearn_ari_parity_blobs/moons/rbf: ARI 1.0000 vs sklearn
+        1.0000 (3 datasets x 2 affinities); test_spectral_embedding_parity_dense/sparse:
+        max embed diff < 1e-4 after sign align'
       state_check: 'test_state_nbytes_reasonable: < 500 KB for n=100'
       intrinsic_bound: 'test_n_above_bound_raises: n=1e6+1 -> MemoryLimitExceeded'
       release: test_release_idempotent
@@ -746,7 +812,8 @@ subtypes:
       cells_passed: 8/8
       runtime_sec: ~2
     streaming_strategy:
-      fit: kNN affinity (sparse) -> csgraph_laplacian sym -> eigsh(-1e-5) -> sign flip -> sklearn KMeans. Affinity O(n*n_neighbors); embedding O(n*n_clusters).
+      fit: kNN affinity (sparse) -> csgraph_laplacian sym -> eigsh(-1e-5) -> sign
+        flip -> sklearn KMeans. Affinity O(n*n_neighbors); embedding O(n*n_clusters).
       predict: NOT IMPLEMENTED v0.9.203 (deferred v0.9.204+)
     primitive_reuse:
     - knn_query_stream
@@ -754,10 +821,19 @@ subtypes:
     - eigsh_topk
     - spill_dir
     migration_target: null
-    notes: 'v0.9.203: fit verified (component-wise DEC-033, sklearn SpectralClustering parity: ARI 1.0000). Pipeline: kNN affinity -> graph_laplacian_sparse sym -> eigsh(sigma=-1e-5) -> sign flip -> sklearn KMeans. Embedding diff < 1e-4. Large n: Nystroem+PCA chain. predict() v0.9.204+.'
+    notes: 'v0.9.203: fit verified (component-wise DEC-033, sklearn SpectralClustering
+      parity: ARI 1.0000). Pipeline: kNN affinity -> graph_laplacian_sparse sym ->
+      eigsh(sigma=-1e-5) -> sign flip -> sklearn KMeans. Embedding diff < 1e-4. Large
+      n: Nystroem+PCA chain. predict() v0.9.204+.'
     ooc_status: debt
-    ooc_strategy: 'Permanent debt: X streamed (v0.9.210-a), but W (n*k_nnz) + embedding (n*k) + ARPACK matvec are intrinsic O(n). For n>1e6: subsample (disclosed) or Nystroem-chain. Guard refuses above bound.'
-    ooc_alternative: 'Subsample approximation: (a) landmark n_b<=5000 + out-of-sample transform via kNN for new points; (b) Nystroem kernel approx + PCA chain (precedent v0.9.202 for KernelPCA); (c) MiniBatchKMeans on raw features for approximate clustering. Exact O(n*k) embedding + ARPACK Lanczos matvec are intrinsic — cannot be streamed.'
+    ooc_strategy: 'Permanent debt: X streamed (v0.9.210-a), but W (n*k_nnz) + embedding
+      (n*k) + ARPACK matvec are intrinsic O(n). For n>1e6: subsample (disclosed) or
+      Nystroem-chain. Guard refuses above bound.'
+    ooc_alternative: 'Subsample approximation: (a) landmark n_b<=5000 + out-of-sample
+      transform via kNN for new points; (b) Nystroem kernel approx + PCA chain (precedent
+      v0.9.202 for KernelPCA); (c) MiniBatchKMeans on raw features for approximate
+      clustering. Exact O(n*k) embedding + ARPACK Lanczos matvec are intrinsic — cannot
+      be streamed.'
   metrics:
   - name: cophenetic_correlation
     combination: anchor
@@ -798,7 +874,8 @@ subtypes:
     roles:
     - local_structure
     - temporal_dynamics
-    purpose: K-means on z-normalized series with Euclidean distance. Shape-aware baseline; ignores temporal shifts (unlike KShape).
+    purpose: K-means on z-normalized series with Euclidean distance. Shape-aware baseline;
+      ignores temporal shifts (unlike KShape).
     real_life_examples:
     - TS clustering (baseline)
     - Shape-aware segmentation
@@ -816,9 +893,11 @@ subtypes:
       n_datasets: null
       metric: adjusted_rand_score
       value: null
-      note: Baseline referenced in Paparrizos & Gravano 2015; naive Euclidean k-means on z-normalized series.
+      note: Baseline referenced in Paparrizos & Gravano 2015; naive Euclidean k-means
+        on z-normalized series.
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer (fit_kmeans) + SpillDir memmap for X_zn. state O(k*d + n).'
+    ooc_strategy: 'Pattern #1 batch-layer (fit_kmeans) + SpillDir memmap for X_zn.
+      state O(k*d + n).'
     cadw_function: fit_euclidean_kmeans_z
     cadw_module: cadw.ts.euclidean_kmeans_z
     input_api: df
@@ -831,13 +910,15 @@ subtypes:
     bounded_by_domain:
       axis: n
       bound: 10000000
-      reason: labels_ (n i64) returned in memory; X_zn spilled to disk memmap via SpillDir (80 MB at n=1e7).
+      reason: labels_ (n i64) returned in memory; X_zn spilled to disk memmap via
+        SpillDir (80 MB at n=1e7).
     ram_formula: k * d * f64 + n * i64 + batch * d * f64 * 5 + batch * k * f64 + 4096
     min_ram_formula: 1 * 1 * f64 + 1 * i64 + 1 * 1 * f64 + 256
     formula_evidence:
       kmeans_state: 'kmeans.py -- cluster_centers (k, d): k*d*f64'
       labels_state: 'euclidean_kmeans_z.py -- labels_ (n,): n*i64'
-      batch_transient: 'euclidean_kmeans_z.py -- z-normalize per batch (spilled to memmap): batch*d*f64'
+      batch_transient: 'euclidean_kmeans_z.py -- z-normalize per batch (spilled to
+        memmap): batch*d*f64'
       header: euclidean_kmeans_z.py -- 256 byte header
     fit_batched: true
     predict_batched: true
@@ -846,7 +927,8 @@ subtypes:
     - znormalize_rows
     - SpillDir
     streaming_strategy:
-      fit: Per-batch z-normalize -> materialize X_zn for fit_kmeans df API. state O(k*d).
+      fit: Per-batch z-normalize -> materialize X_zn for fit_kmeans df API. state
+        O(k*d).
       predict: km.predict per batch.
     ooc_target_version: null
     ooc_alternative: null
@@ -861,7 +943,8 @@ subtypes:
     roles:
     - local_structure
     - temporal_dynamics
-    purpose: 'Paparrizos & Gravano 2015: k-shape. Shape-based distance via cross-correlation; centroids as shape-averaged series. Invariant to amplitude and offset.'
+    purpose: 'Paparrizos & Gravano 2015: k-shape. Shape-based distance via cross-correlation;
+      centroids as shape-averaged series. Invariant to amplitude and offset.'
     real_life_examples:
     - TS motif clustering
     - Equipment mode discovery
@@ -881,7 +964,8 @@ subtypes:
       n_datasets: null
       metric: adjusted_rand_score
       value: null
-      note: Paper reports ARI per UCR dataset; no unified LB. CADW TS-anomaly implementation in D_time_series (fit_kshape); clustering-task view here.
+      note: Paper reports ARI per UCR dataset; no unified LB. CADW TS-anomaly implementation
+        in D_time_series (fit_kshape); clustering-task view here.
   - name: ShapeGMM
     tier: sota
     depends_on: []
@@ -954,17 +1038,23 @@ subtypes:
       window_param: gram_dim = min(r, c)
       bound: 10000
       auto_from_guard: true
-      truncation_loss: none (chunked Reduce; state c^2 Gram bounded by c, not r; no semantic truncation)
-      reason: 'Gram is c^2*f64 = 800 MB at c=1e4. c = len(X_cols) is typically vocab/items after prune (<=10^4 in 95%+ tabular cases). r (rows/users/documents) is unbounded: state independent of r via chunked Reduce.'
+      truncation_loss: none (chunked Reduce; state c^2 Gram bounded by c, not r; no
+        semantic truncation)
+      reason: 'Gram is c^2*f64 = 800 MB at c=1e4. c = len(X_cols) is typically vocab/items
+        after prune (<=10^4 in 95%+ tabular cases). r (rows/users/documents) is unbounded:
+        state independent of r via chunked Reduce.'
     bounded_state_dims:
       c: 1
       k_sv: 1
-    ram_formula: c*c*f64 + c*k_sv*f64 + k_sv*f64 + batch*(c+k_sv)*f64*2 + c*f64*2 + 256
-    min_ram_formula: c*c*f64 + c*k_sv*f64 + k_sv*f64 + (c+k_sv)*f64*2 + c*f64*2 + 256
+    ram_formula: c*c*f64 + c*k_sv*f64 + k_sv*f64 + batch*(c+k_sv)*f64*2 + c*f64*2
+      + 256
+    min_ram_formula: c*c*f64 + c*k_sv*f64 + k_sv*f64 + (c+k_sv)*f64*2 + c*f64*2 +
+      256
     formula_evidence:
       gram: 'spectral_coclustering.py -- G = zeros((c, c)): c*c*f64'
       eigh_V: 'spectral_coclustering.py -- eigh_topk(G, k_sv): c*k_sv*f64 + k_sv*f64'
-      batch_transients: 'spectral_coclustering.py -- A_norm_b (batch, c): batch*(c+k_sv)*f64*2 (bsz auto from guard)'
+      batch_transients: 'spectral_coclustering.py -- A_norm_b (batch, c): batch*(c+k_sv)*f64*2
+        (bsz auto from guard)'
       state_cols: 'spectral_coclustering.py -- col_labels + col_diag: c*f64*2 + 256'
     fit_batched: true
     predict_batched: null
@@ -975,10 +1065,12 @@ subtypes:
     - spill_array
     - fit_kmeans
     streaming_strategy:
-      fit: chunked Reduce (col_sum, Gram, U, Z); eigh_topk on c*c Gram; fit_kmeans on streamed Z df; row_labels SpillArray int64
+      fit: chunked Reduce (col_sum, Gram, U, Z); eigh_topk on c*c Gram; fit_kmeans
+        on streamed Z df; row_labels SpillArray int64
     roles:
     - local_structure
-    purpose: 'Dhillon 2001: spectral co-clustering on checkerboard patterns. SVD on normalized matrix; rows and cols cluster together.'
+    purpose: 'Dhillon 2001: spectral co-clustering on checkerboard patterns. SVD on
+      normalized matrix; rows and cols cluster together.'
     real_life_examples:
     - Gene expression submatrices
     - Users × items co-clusters
@@ -998,7 +1090,9 @@ subtypes:
       value: null
       note: 'no_public_benchmark: no unified biclustering LB.'
     ooc_status: achieved
-    ooc_strategy: 'Pattern #2 window. W_eff=gram_dim = min(r, c) from guard (axis=gram_dim); truncation loss: none (chunked Reduce; state c^2 Gram bounded by c, not r; no semantic truncation.'
+    ooc_strategy: 'Pattern #2 window. W_eff=gram_dim = min(r, c) from guard (axis=gram_dim);
+      truncation loss: none (chunked Reduce; state c^2 Gram bounded by c, not r; no
+      semantic truncation.'
   - name: SpectralBiclustering
     tier: sota
     depends_on:
@@ -1013,7 +1107,8 @@ subtypes:
     step_module: cadw.ml.spectral_biclustering
     roles:
     - local_structure
-    purpose: 'Kluger 2003: generalized spectral biclustering. Handles checkerboard + non-checkerboard patterns; rows and cols cluster independently after SVD.'
+    purpose: 'Kluger 2003: generalized spectral biclustering. Handles checkerboard
+      + non-checkerboard patterns; rows and cols cluster independently after SVD.'
     real_life_examples:
     - Gene expression submatrices
     - General biclustering
@@ -1043,25 +1138,33 @@ subtypes:
       window_param: gram_dim = min(r, c)
       bound: 10000
       auto_from_guard: true
-      truncation_loss: none (chunked Gram via svd_topk; state c^2 Gram bounded by min(r,c), not total n)
-      reason: 'svd_topk Pattern #1 (chunked Gram, state O(min(r,c)^2)); 800 MB Gram at min(r,c)=1e4 (realistic vocab/items). A (r*c) materialized — sklearn _project_and_cluster intrinsic O(r*c).'
+      truncation_loss: none (chunked Gram via svd_topk; state c^2 Gram bounded by
+        min(r,c), not total n)
+      reason: 'svd_topk Pattern #1 (chunked Gram, state O(min(r,c)^2)); 800 MB Gram
+        at min(r,c)=1e4 (realistic vocab/items). A (r*c) materialized — sklearn _project_and_cluster
+        intrinsic O(r*c).'
     bounded_by_domain:
       axis: r*c
       bound: 1000000000
-      reason: A (r*c f64) + A_norm (r*c f64) materialized for sklearn _project_and_cluster (A @ best_vt.T, A.T @ best_ut.T). Streaming plan v0.9.213+ (chunked A@V + incremental kmeans).
+      reason: A (r*c f64) + A_norm (r*c f64) materialized for sklearn _project_and_cluster
+        (A @ best_vt.T, A.T @ best_ut.T). Streaming plan v0.9.213+ (chunked A@V +
+        incremental kmeans).
     bounded_state_dims:
       r: 1
       c: 1
       n_best: 1
       n_row_clusters: 1
       n_col_clusters: 1
-    ram_formula: 2 * r * c * f64 + c * c * f64 * 2 + n_best * c * f64 + n_row_clusters * n_col_clusters * (r + c) * 1 + 256
-    min_ram_formula: 2 * 2 * 2 * f64 + 2 * 2 * f64 * 2 + 1 * 2 * f64 + 2 * 2 * (2 + 2) * 1 + 256
+    ram_formula: 2 * r * c * f64 + c * c * f64 * 2 + n_best * c * f64 + n_row_clusters
+      * n_col_clusters * (r + c) * 1 + 256
+    min_ram_formula: 2 * 2 * 2 * f64 + 2 * 2 * f64 * 2 + 1 * 2 * f64 + 2 * 2 * (2
+      + 2) * 1 + 256
     formula_evidence:
       A_materialize: 'spectral_biclustering.py -- A (r,c) + A_norm (r,c): 2*r*c*f64'
       gram_svd: 'svd_topk -- G (c,c) + eigh copy: c*c*f64*2'
       best_vectors: 'spectral_biclustering.py -- best_ut/best_vt: n_best*c*f64'
-      indicators: 'spectral_biclustering.py -- rows_/columns_: n_row*n_col*(r+c)*1 (bool)'
+      indicators: 'spectral_biclustering.py -- rows_/columns_: n_row*n_col*(r+c)*1
+        (bool)'
       header: spectral_biclustering.py -- 256 byte header
     fit_batched: false
     predict_batched: null
@@ -1070,11 +1173,17 @@ subtypes:
     - svd_topk
     - fit_kmeans
     streaming_strategy:
-      fit: 'Normalize A -> svd_topk (Pattern #1 chunked Gram) -> _fit_best_piecewise -> _project_and_cluster. A materialized (sklearn parity); streaming plan v0.9.213+.'
+      fit: 'Normalize A -> svd_topk (Pattern #1 chunked Gram) -> _fit_best_piecewise
+        -> _project_and_cluster. A materialized (sklearn parity); streaming plan v0.9.213+.'
     ooc_status: achievable
-    ooc_strategy: 'svd_topk Pattern #1 (chunked Gram, bounded_by_window gram_dim<=1e4). A materialized O(r*c) — sklearn _project_and_cluster intrinsic. Current bound: r*c*8 <= 1e9 (A + A_norm f64). Target v0.9.213+ (streaming A@V + incremental kmeans).'
+    ooc_strategy: 'svd_topk Pattern #1 (chunked Gram, bounded_by_window gram_dim<=1e4).
+      A materialized O(r*c) — sklearn _project_and_cluster intrinsic. Current bound:
+      r*c*8 <= 1e9 (A + A_norm f64). Target v0.9.213+ (streaming A@V + incremental
+      kmeans).'
     ooc_target_version: v0.9.213+
-    ooc_alternative: 'Streaming A@V + incremental kmeans removes A from RAM. Precedent: Coclustering v0.9.207 Pattern #1 chunked Reduce. For _project_and_cluster: use SpillArray + fit_kmeans on streamed projected df (r, n_best).'
+    ooc_alternative: 'Streaming A@V + incremental kmeans removes A from RAM. Precedent:
+      Coclustering v0.9.207 Pattern #1 chunked Reduce. For _project_and_cluster: use
+      SpillArray + fit_kmeans on streamed projected df (r, n_best).'
   - name: PlaidModel
     tier: sota
     depends_on: []
@@ -1087,7 +1196,8 @@ subtypes:
     step_module: cadw.ml.plaid_model
     roles:
     - probabilistic
-    purpose: 'Plaid biclustering (Lazzeroni & Owen 2002): probabilistic submatrix model with layer decomposition.'
+    purpose: 'Plaid biclustering (Lazzeroni & Owen 2002): probabilistic submatrix
+      model with layer decomposition.'
     real_life_examples:
     - Gene expression layers
     - Recommender co-cluster
@@ -1115,7 +1225,9 @@ subtypes:
     bounded_by_domain:
       axis: min(r,c)
       bound: 500
-      reason: 'Per-layer ALS O(max_layer_size * iters); dense submatrix intrinsic. min(r,c) > 500 would take hours per layer (Lazzeroni & Owen 2002 §3: iterative dense ALS not streamable).'
+      reason: 'Per-layer ALS O(max_layer_size * iters); dense submatrix intrinsic.
+        min(r,c) > 500 would take hours per layer (Lazzeroni & Owen 2002 §3: iterative
+        dense ALS not streamable).'
     bounded_state_dims:
       r: 1
       c: 1
@@ -1131,12 +1243,19 @@ subtypes:
     predict_batched: null
     primitive_reuse: []
     streaming_strategy:
-      fit: Materialize A + residual (r*c f64 each). Iterative ALS per layer (dense submatrix). refuse_at_guard {min(r,c) <= 500}. Deterministic ALS variant (not Bayesian MCMC).
+      fit: Materialize A + residual (r*c f64 each). Iterative ALS per layer (dense
+        submatrix). refuse_at_guard {min(r,c) <= 500}. Deterministic ALS variant (not
+        Bayesian MCMC).
       predict: n/a (fit-only; layers_ member assignment).
     ooc_status: debt
     ooc_target_version: null
-    ooc_alternative: 'Permanent. Iterative dense ALS intrinsic (per-layer submatrix + max_als_iters). Approximations: (a) sample rows/cols (lose exact recovery); (b) Sparse-Plaid formulation (shrink per-layer submatrix to sparse observed entries). Neither preserves exact Lazzeroni-Owen MAP.'
-    ooc_strategy: 'Permanent debt (iterative dense ALS intrinsic). refuse_at_guard {min(r,c) <= 500}; bounded_by_domain {r*c: 1e8} (A + residual = 1.6 GB at 1e8). max_layers=10, max_als_iters=10 hard caps.'
+    ooc_alternative: 'Permanent. Iterative dense ALS intrinsic (per-layer submatrix
+      + max_als_iters). Approximations: (a) sample rows/cols (lose exact recovery);
+      (b) Sparse-Plaid formulation (shrink per-layer submatrix to sparse observed
+      entries). Neither preserves exact Lazzeroni-Owen MAP.'
+    ooc_strategy: 'Permanent debt (iterative dense ALS intrinsic). refuse_at_guard
+      {min(r,c) <= 500}; bounded_by_domain {r*c: 1e8} (A + residual = 1.6 GB at 1e8).
+      max_layers=10, max_als_iters=10 hard caps.'
     migration_target: null
   - name: Bimax
     tier: baseline
@@ -1170,14 +1289,19 @@ subtypes:
       value: null
       note: 'no_public_benchmark: Bimax per-dataset'
     ooc_status: debt
-    ooc_strategy: Permanent debt (O(r*c*beta^min(r,c)) exponential intrinsic). refuse_at_guard {min(r,c) <= 25}. max_iterations=100_000 cap; max_biclusters=1000.
-    ooc_alternative: 'Permanent. Exponential in min(r,c). Approx: MAX-PLAID formulation (relax all-1 to >=alpha coverage) or biclique enumeration with size cap. Neither preserves exact Bimax inclusion-maximal property.'
+    ooc_strategy: Permanent debt (O(r*c*beta^min(r,c)) exponential intrinsic). refuse_at_guard
+      {min(r,c) <= 25}. max_iterations=100_000 cap; max_biclusters=1000.
+    ooc_alternative: 'Permanent. Exponential in min(r,c). Approx: MAX-PLAID formulation
+      (relax all-1 to >=alpha coverage) or biclique enumeration with size cap. Neither
+      preserves exact Bimax inclusion-maximal property.'
     bounded_state: false
     n_scalability: refuse_at_guard
     bounded_by_domain:
       axis: min(r,c)
       bound: 25
-      reason: 'Bimax is O(r*c*beta^min(r,c)) — exponential in min(r,c). Prelic 2006 §2: intrinsic algorithmic limit; cannot stream without losing inclusion-maximal property. Refuse at min(r,c) > 25 (2^25 ~ 33M paths).'
+      reason: 'Bimax is O(r*c*beta^min(r,c)) — exponential in min(r,c). Prelic 2006
+        §2: intrinsic algorithmic limit; cannot stream without losing inclusion-maximal
+        property. Refuse at min(r,c) > 25 (2^25 ~ 33M paths).'
     cadw_function: fit_bimax
     cadw_module: cadw.ml.bimax
     input_api: df
@@ -1187,7 +1311,8 @@ subtypes:
       c: 1
       n_biclusters: 1
     ram_formula: r * c * i8 + n_biclusters * (r + c) * i64 + 256
-    min_ram_formula: min_rows * min_cols * i8 + 1 * (min_rows + min_cols) * i64 + 256
+    min_ram_formula: min_rows * min_cols * i8 + 1 * (min_rows + min_cols) * i64 +
+      256
     formula_evidence:
       A_state: 'bimax.py -- A (r, c) int8 binary: r*c*i8'
       bicluster_store: 'bimax.py -- each bicluster (R, C): (r+c)*i64'
@@ -1196,7 +1321,8 @@ subtypes:
     predict_batched: null
     primitive_reuse: []
     streaming_strategy:
-      fit: Recursive divide-and-conquer on binary A (in RAM). Exponential in min(r,c); refuse_at_guard 25. max_iterations=100_000 cap.
+      fit: Recursive divide-and-conquer on binary A (in RAM). Exponential in min(r,c);
+        refuse_at_guard 25. max_iterations=100_000 cap.
       predict: n/a (fit-only; labels via biclusters_ memberships).
     ooc_target_version: null
     migration_target: null
@@ -1238,7 +1364,8 @@ subtypes:
     step_module: cadw.ml.kmeans_only
     roles:
     - local_structure
-    purpose: 'Single-run KMeans baseline: what consensus must beat. No cross-algorithm agreement.'
+    purpose: 'Single-run KMeans baseline: what consensus must beat. No cross-algorithm
+      agreement.'
     real_life_examples:
     - Simple segmentation baseline
     config:
@@ -1256,7 +1383,8 @@ subtypes:
       value: null
       note: baseline for consensus comparison.
     ooc_status: achieved
-    ooc_strategy: 'Pattern #1 batch-layer. state O(k*d); independent of n. Thin wrapper over verified fit_kmeans.'
+    ooc_strategy: 'Pattern #1 batch-layer. state O(k*d); independent of n. Thin wrapper
+      over verified fit_kmeans.'
     cadw_function: fit_kmeans_only
     cadw_module: cadw.ml.kmeans_only
     input_api: df
@@ -1269,7 +1397,8 @@ subtypes:
     ram_formula: k * d * f64 + batch * d * f64 * 4 + batch * k * f64 + 1024
     min_ram_formula: 1 * 1 * f64 + 256
     formula_evidence:
-      kmeans_state: 'kmeans.py -- cluster_centers (k, d): k*d*f64 + 256 header (delegated to fit_kmeans)'
+      kmeans_state: 'kmeans.py -- cluster_centers (k, d): k*d*f64 + 256 header (delegated
+        to fit_kmeans)'
     fit_batched: true
     predict_batched: true
     primitive_reuse:
@@ -1282,7 +1411,8 @@ subtypes:
     migration_target: null
   - name: ConsensusClustering
     display_name: ConsensusClustering (Heterogeneous Cluster Ensemble)
-    aliases: [fit_consensus_clustering]
+    aliases:
+    - fit_consensus_clustering
     tier: sota
     tier_level: tier1_core
     implementation_status:
@@ -1294,10 +1424,11 @@ subtypes:
     roles:
     - local_structure
     - probabilistic
-    purpose: >
-      Heterogeneous out-of-core consensus clustering combining diverse algorithms
-      (KMeans [centroid] + BIRCH [hierarchical CF-tree] + GMM [probabilistic])
-      via streaming O(K^2) Hungarian label alignment and majority voting.
+    purpose: 'Heterogeneous out-of-core consensus clustering combining diverse algorithms
+      (KMeans [centroid] + BIRCH [hierarchical CF-tree] + GMM [probabilistic]) via
+      streaming O(K^2) Hungarian label alignment and majority voting.
+
+      '
     real_life_examples:
     - Robust multi-algorithm customer segmentation
     - Ambiguous cluster boundary detection via consensus confidence
@@ -1311,17 +1442,21 @@ subtypes:
     depends_on:
     - cadw.ops.reduce.ReduceOp
     benchmark_results: []
-    ram_formula: "batch * row_size + n_clusters * n_clusters * 8 + 2048"
-    min_ram_formula: "row_size + n_clusters * n_clusters * 8 + 2048"
+    ram_formula: batch * row_size + n_clusters * n_clusters * 8 + 2048
+    min_ram_formula: row_size + n_clusters * n_clusters * 8 + 2048
     state_type: mixed
     state_class: O(model)
-    bounded_state_dims: {n_clusters: 2}
+    bounded_state_dims:
+      n_clusters: 2
     bounded_state: true
     n_scalability: full
     streaming_strategy:
-      fit: sequential member fit + O(K^2) ReduceOp contingency matrix + Hungarian label alignment.
+      fit: sequential member fit + O(K^2) ReduceOp contingency matrix + Hungarian
+        label alignment.
       predict: per-batch aligned label voting + consensus confidence score.
-    primitive_reuse: [reduce, dataset]
+    primitive_reuse:
+    - reduce
+    - dataset
     ooc_status: achieved
   - name: KMeansHDBSCAN_consensus
     tier: sota
@@ -1335,7 +1470,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - local_structure
-    purpose: Consensus of centroid (KMeans) and density (HDBSCAN) partitions. Different biases -> robust agreement core; disagreement signals ambiguous points.
+    purpose: Consensus of centroid (KMeans) and density (HDBSCAN) partitions. Different
+      biases -> robust agreement core; disagreement signals ambiguous points.
     real_life_examples:
     - Robust segmentation
     - Flag ambiguous points
@@ -1354,7 +1490,8 @@ subtypes:
       n_datasets: null
       metric: adjusted_rand_score
       value: null
-      note: 'no_public_benchmark: custom ensemble; ARI vs each base partition. Strehl & Ghosh 2002 consensus-clustering framework.'
+      note: 'no_public_benchmark: custom ensemble; ARI vs each base partition. Strehl
+        & Ghosh 2002 consensus-clustering framework.'
   - name: EvidenceAccumulation
     tier: sota
     depends_on:
@@ -1367,7 +1504,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - probabilistic
-    purpose: Evidence-accumulation consensus (Fred & Jain 2005); probabilistic co-association fusion.
+    purpose: Evidence-accumulation consensus (Fred & Jain 2005); probabilistic co-association
+      fusion.
     real_life_examples:
     - Consensus from multiple runs
     - Probabilistic clustering combination
@@ -1398,7 +1536,8 @@ subtypes:
       not_implemented_in_cadw: true
     roles:
     - representation
-    purpose: Cluster-similarity partitioning algorithm (Strehl & Ghosh 2002); meta-graph fusion.
+    purpose: Cluster-similarity partitioning algorithm (Strehl & Ghosh 2002); meta-graph
+      fusion.
     real_life_examples:
     - Similarity-graph consensus
     - Cluster-space representation
