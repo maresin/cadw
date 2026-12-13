@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Chained target_transform Pipelines in TabularForecasterBase)
+
+### Added
+- **Chained Target Transforms (`cadw/ts/forecaster_base.py`):**
+  - Enabled passing a sequence of target transformers (e.g., `[STLTransformer(period=12), Differencer(lags=1)]`) to `TabularForecasterBase(target_transform=...)` with sequential forward transforms and reversed inverse transforms.
+
 ## — 2026-12-13 (Exog/Calendar Feature Preservation in TransformedTargetForecaster & Pre-Detrend Ordering)
 
 ### Added
