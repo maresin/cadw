@@ -143,3 +143,12 @@ class _MiscMixin(_DataFrameMixinBase):
         """Single-pass streaming dataset profile report (HTML/SVG in Jupyter + JSON)."""
         from cadw.ops.profiler import profile_dataset
         return profile_dataset(self._as_df(), title=title, bins=bins, top_k=top_k)
+
+
+    def validate_schema(self, rules=None, *, strict: bool = False, raise_on_error: bool = True, run_name: str = "cadw_schema_check"):
+        """Validate this DataFrame against a SchemaValidator or ExpectationSuite contract."""
+        from cadw.ops.schema_validator import SchemaValidator
+        if isinstance(rules, SchemaValidator):
+            return rules.validate(self._as_df(), raise_on_error=raise_on_error)
+        val = SchemaValidator(rules=rules, strict=strict, raise_on_error=raise_on_error, run_name=run_name)
+        return val.validate(self._as_df())

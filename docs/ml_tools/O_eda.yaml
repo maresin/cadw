@@ -2522,9 +2522,10 @@ subtypes:
   - name: PanderaSchema
     tier: baseline
     depends_on: []
-    tier_level: tier2_wrapper
+    tier_level: tier1_core
     implementation_status:
-      described_only: true
+      verified_in_cadw: true
+      status: verified
     roles:
     - calibration
     purpose: 'Declarative dataframe schema (dtypes, ranges, unique, custom checks).
@@ -2548,17 +2549,37 @@ subtypes:
       value: null
       note: 'no_public_benchmark: schema validators have no accuracy benchmark; correctness
         is binary by construction.'
-    ooc_status: achievable
+    ooc_status: achieved
     ooc_strategy: 'Not implemented. Planned approach: Declarative dataframe schema
       (dtypes, ranges, unique, custom checks). Inductive bias: a fixed contra... Pattern
       chosen on implementation (ROADMAP §OOC by primitive).'
+    architecture_pattern: B-stateful
+    cadw_function: SchemaValidator
+    cadw_module: cadw.ops.schema_validator
+    input_api: df
+    fit_batched: true
+    predict_batched: false
+    ram_formula: max_tracked_unique * 48 + 2.0 * batch * row_size + 2048
+    formula_evidence:
+      state: schema_validator.py -- bounded uniqueness set + per-column violation
+        counters + 2048 B
+    min_ram_formula: 128 * 48 + 2.0 * 1 * row_size + 2048
+    min_ram_evidence:
+      derived_from: ram_formula (max_tracked_unique=128, batch=1)
+    state_type: aggregation
+    state_class: O(1)
+    bounded_state_dims:
+      max_tracked_unique: 1
+    bounded_state: true
+    n_scalability: full
+    primitive_reuse: []
   - name: GreatExpectationsSuite
     tier: sota
     depends_on: []
-    tier_level: tier3_export
+    tier_level: tier1_core
     implementation_status:
-      described_only: true
-      not_implemented_in_cadw: true
+      verified_in_cadw: true
+      status: verified
     roles:
     - calibration
     purpose: 'Suite of declarative expectations over data (types, ranges, distributions)
@@ -2582,6 +2603,27 @@ subtypes:
       value: null
       note: 'no_public_benchmark: validator libraries publish no benchmark ranking;
         value is correctness of the contract.'
+    architecture_pattern: B-stateful
+    cadw_function: ExpectationSuite
+    cadw_module: cadw.ops.schema_validator
+    input_api: df
+    fit_batched: true
+    predict_batched: false
+    ram_formula: max_tracked_unique * 48 + 2.0 * batch * row_size + 2048
+    formula_evidence:
+      state: schema_validator.py -- bounded uniqueness set + per-column violation
+        counters + 2048 B
+    min_ram_formula: 128 * 48 + 2.0 * 1 * row_size + 2048
+    min_ram_evidence:
+      derived_from: ram_formula (max_tracked_unique=128, batch=1)
+    state_type: aggregation
+    state_class: O(1)
+    bounded_state_dims:
+      max_tracked_unique: 1
+    bounded_state: true
+    n_scalability: full
+    primitive_reuse: []
+    ooc_status: achieved
   metrics:
   - name: validation_rate
     combination: anchor
