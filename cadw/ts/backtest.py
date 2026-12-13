@@ -59,14 +59,21 @@ from cadw.ops.metrics import (
 
 def _predict_interval(model, steps, level=0.95):
     """Return (lo, hi) arrays of length `steps` or (None, None)."""
-    if not hasattr(model, "prediction_interval"):
-        return None, None
-    try:
-        lo, hi = model.prediction_interval(steps, level=level)
-        return (np.asarray(lo, dtype=np.float64)[:steps],
-                np.asarray(hi, dtype=np.float64)[:steps])
-    except Exception:
-        return None, None
+    if hasattr(model, "prediction_interval"):
+        try:
+            lo, hi = model.prediction_interval(steps, level=level)
+            return (np.asarray(lo, dtype=np.float64)[:steps],
+                    np.asarray(hi, dtype=np.float64)[:steps])
+        except Exception:
+            pass
+    if hasattr(model, "predict_interval"):
+        try:
+            _, lo, hi = model.predict_interval(steps, alpha=1.0 - float(level))
+            return (np.asarray(lo, dtype=np.float64)[:steps],
+                    np.asarray(hi, dtype=np.float64)[:steps])
+        except Exception:
+            pass
+    return None, None
 
 
 def _folds_expanding(n, horizon, n_folds, initial_train, step):
@@ -123,6 +130,7 @@ def backtest_forecaster(
     quantiles=None,
     seasonal_period=1,
     msis_alpha=0.05,
+    conformal_alpha=None,
 ):
     """Backtest a CADW forecaster on a CadwDataFrame.
 
@@ -196,14 +204,25 @@ def backtest_forecaster(
     # the MemoryGuard in _extract_series via the forecaster's fit).
     from .forecaster_base import _extract_series
 
+    mg = getattr(df, "_memory_guard", None)
+    inner_list = getattr(forecaster, "members", [forecaster])
+    for m_item in inner_list:
+        inner_fc = getattr(getattr(m_item, "_pipeline", m_item), "forecaster", m_item)
+        if hasattr(inner_fc, "_prepare_features") and getattr(inner_fc, "feature_steps", None):
+            df = inner_fc._prepare_features(df, fit=True, target=target_col, phase="pre_detrend")
+
     group_values = [None]
     if group_col is not None:
         seen = []
+        seen_set = set()
         for batch in df._iter_arrow_batches(batch_size=10_000):
             vals = batch.column(group_col).to_pylist()
             for v in vals:
-                if v not in seen:
+                if v not in seen_set:
+                    seen_set.add(v)
                     seen.append(v)
+                    if mg is not None and len(seen) % 1024 == 0:
+                        mg.check_state(len(seen) * 64, name="backtest.groups")
         group_values = seen
 
     folds_rows = []
@@ -253,34 +272,55 @@ def backtest_forecaster(
             )
             continue
 
+        ex_cols: list[str] = []
+        ex_mat: np.ndarray | None = None
+        for m_item in inner_list:
+            inner_fc = getattr(getattr(m_item, "_pipeline", m_item), "forecaster", m_item)
+            if hasattr(inner_fc, "_collect_exog_cols") and hasattr(inner_fc, "_extract_exog_matrix"):
+                sub_df = df if gv is None else df.filter(df[group_col] == gv)
+                cand_cols = inner_fc._collect_exog_cols(sub_df, target_col, time_col=time_col, group_col=group_col)
+                if cand_cols:
+                    ex_cols = cand_cols
+                    ex_mat = inner_fc._extract_exog_matrix(sub_df, ex_cols, time_col=time_col, group_col=group_col)
+                    if ex_mat is not None and ex_mat.shape[0] >= n:
+                        ex_mat = ex_mat[-n:]
+                    break
+
         per_metric = {m: [] for m in metrics}
+        abs_errs: list[np.ndarray] = []
         pinball_supported = True
         msis_skip = False
         if quantiles is not None:
             per_metric_q = {q: [] for q in quantiles}
         for fi, (te, test_end) in enumerate(folds):
-            if strategy == "expanding":
-                y_train = y[:te]
-            else:
-                y_train = y[te - train_size:te]
+            start_idx = 0 if strategy == "expanding" else (te - train_size)
+            y_train = y[start_idx:te]
             y_test = y[te:test_end]
             n_train = len(y_train)
             n_test = len(y_test)
 
-            # Clone + fit fresh per fold.
             model = _clone_forecaster(forecaster)
-            # Fit expects a CadwDataFrame; build a tiny table per fold.
             import pyarrow as pa
             from cadw import CadwDataFrame
-            train_df = CadwDataFrame.from_table(
-                pa.table({
-                    "__y__": pa.array(y_train, type=pa.float64()),
-                })
-            )
+            tr_dict = {"__y__": pa.array(y_train, type=pa.float64())}
+            fut_dict = {}
+            if ex_mat is not None and ex_cols:
+                for j, cname in enumerate(ex_cols):
+                    tr_dict[cname] = pa.array(ex_mat[start_idx:te, j], type=pa.float64())
+                    fut_dict[cname] = pa.array(ex_mat[te:test_end, j], type=pa.float64())
+            train_df = CadwDataFrame.from_table(pa.table(tr_dict), memory_guard=mg)
             model.fit(train_df, "__y__")
-            fc = np.asarray(model.predict(horizon), dtype=np.float64)
+            if fut_dict:
+                fut_df = CadwDataFrame.from_table(pa.table(fut_dict), memory_guard=mg)
+                try:
+                    fc = np.asarray(model.predict(horizon, future_df=fut_df), dtype=np.float64)
+                except TypeError:
+                    fc = np.asarray(model.predict(horizon), dtype=np.float64)
+            else:
+                fc = np.asarray(model.predict(horizon), dtype=np.float64)
             if len(fc) != horizon:
                 fc = fc[:horizon]
+            abs_errs.append(np.abs(y_test - fc))
 
             for m in metrics:
                 if m == "mae":
@@ -383,6 +423,19 @@ def backtest_forecaster(
                     "mean": float(valid.mean()) if len(valid) else float("nan"),
                     "std": float(valid.std(ddof=1)) if len(valid) > 1 else 0.0,
                     "n_folds": len(vals),
+                })
+        if conformal_alpha is not None and abs_errs:
+            err_mat = np.vstack(abs_errs)
+            m_f = err_mat.shape[0]
+            q_level = min(1.0, np.ceil((m_f + 1) * (1.0 - float(conformal_alpha))) / m_f)
+            radii = np.quantile(err_mat, q_level, axis=0)
+            for h_i, rad in enumerate(radii):
+                summary_rows.append({
+                    "group": gv,
+                    "metric": f"conformal_radius_h{h_i + 1}",
+                    "mean": float(rad),
+                    "std": 0.0,
+                    "n_folds": m_f,
                 })
 
     return summary_rows, folds_rows

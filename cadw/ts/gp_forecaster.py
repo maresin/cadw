@@ -155,6 +155,44 @@ class GaussianProcessForecaster(ForecasterBase):
             return 0
         return int(self.L_.nbytes + self.t_train_.nbytes + (self.alpha_.nbytes if self.alpha_ is not None else 0) + 256)
 
+
+    def prediction_interval(
+        self, steps: int, *, level: float = 0.95, future_times: Optional[np.ndarray] = None
+    ) -> tuple[np.ndarray, np.ndarray]:
+        _, lo, hi = self.predict_interval(steps, alpha=1.0 - float(level), future_times=future_times)
+        return lo, hi
+
+    def _get_state(self) -> dict:
+        state = super()._get_state()
+        if not state:
+            return state
+        state.update({
+            "t_train_": self.t_train_.tolist() if self.t_train_ is not None else None,
+            "y_mean_": float(self.y_mean_),
+            "y_std_": float(self.y_std_),
+            "dt_default_": float(self.dt_default_),
+            "L_": self.L_.tolist() if self.L_ is not None else None,
+            "alpha_": self.alpha_.tolist() if self.alpha_ is not None else None,
+            "y_": self.y_.tolist() if self.y_ is not None else None,
+        })
+        return state
+
+    def _set_state(self, state: dict) -> None:
+        super()._set_state(state)
+        if not state:
+            return
+        tt = state.get("t_train_")
+        self.t_train_ = np.asarray(tt, dtype=np.float64) if tt is not None else None
+        self.y_mean_ = float(state.get("y_mean_", 0.0))
+        self.y_std_ = float(state.get("y_std_", 1.0))
+        self.dt_default_ = float(state.get("dt_default_", 1.0))
+        l_mat = state.get("L_")
+        self.L_ = np.asarray(l_mat, dtype=np.float64) if l_mat is not None else None
+        a_vec = state.get("alpha_")
+        self.alpha_ = np.asarray(a_vec, dtype=np.float64) if a_vec is not None else None
+        yl = state.get("y_")
+        self.y_ = np.asarray(yl, dtype=np.float64) if yl is not None else None
+
 def _register_gp() -> None:
     try:
         from cadw.pipeline import register_step_type

@@ -250,3 +250,41 @@ def test_croston_and_gp_forecasters():
     assert len(mu) == 3 and np.all(lo < mu) and np.all(mu < hi)
     assert gp.state_nbytes() > 256
 
+
+def test_backtest_with_tabular_features_and_gp_msis():
+    from cadw.prep import CalendarFeatures, CyclicalFeatures
+    from cadw.ts import CrostonForecaster, GaussianProcessForecaster, backtest_forecaster
+
+    n = 60
+    t_s = np.arange(1_700_000_000, 1_700_000_000 + n * 3600, 3600, dtype=np.int64)
+    hours = np.arange(n) % 24
+    y = 25.0 + 6.0 * np.sin(2.0 * np.pi * hours / 24.0)
+    df_bt = CadwDataFrame.from_table(
+        pa.table({"ts": pa.array(t_s, type=pa.timestamp("s")), "y": pa.array(y, type=pa.float64())}),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+
+    steps = [CalendarFeatures("ts", features=("hour",)), CyclicalFeatures("ts", features=("hour",))]
+    gbdt = GBDTForecaster(mode="recursive", lags=(1, 2), n_estimators=25, max_depth=3, feature_steps=steps)
+    summ, _ = backtest_forecaster(
+        df_bt, gbdt, target_col="y", time_col="ts",
+        horizon=4, n_folds=3, metrics=("mae", "rmse"), conformal_alpha=0.1,
+    )
+    m_map = {r["metric"]: r["mean"] for r in summ}
+    assert m_map["rmse"] < 3.5
+    assert "conformal_radius_h1" in m_map and m_map["conformal_radius_h1"] >= 0.0
+
+    gp = GaussianProcessForecaster(kernel="rbf+periodic", period=24.0, length_scale=12.0, noise_level=1e-2)
+    summ_gp, _ = backtest_forecaster(
+        df_bt, gp, target_col="y", time_col="ts",
+        horizon=3, n_folds=2, metrics=("mae", "msis"),
+    )
+    gp_map = {r["metric"]: r["mean"] for r in summ_gp}
+    assert "msis" in gp_map and np.isfinite(gp_map["msis"])
+
+    cf = CrostonForecaster(variant="sba").fit(np.array([0.0, 0.0, 5.0, 0.0, 0.0, 4.0, 0.0, 6.0]))
+    cf2 = CrostonForecaster.from_dict(cf.to_dict())
+    np.testing.assert_allclose(cf.predict(3), cf2.predict(3))
+    gp.fit(df_bt, target_col="y", time_col="ts")
+    gp2 = GaussianProcessForecaster.from_dict(gp.to_dict())
+    np.testing.assert_allclose(gp.predict(3), gp2.predict(3))

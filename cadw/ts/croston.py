@@ -107,6 +107,29 @@ class CrostonForecaster(ForecasterBase):
     def state_nbytes(self) -> int:
         return 256 if getattr(self, "_is_fitted", False) else 0
 
+
+    def _get_state(self) -> dict:
+        state = super()._get_state()
+        if not state:
+            return state
+        state.update({
+            "z_": float(self.z_),
+            "p_": float(self.p_),
+            "rate_": float(self.rate_),
+            "y_": self.y_.tolist() if self.y_ is not None else None,
+        })
+        return state
+
+    def _set_state(self, state: dict) -> None:
+        super()._set_state(state)
+        if not state:
+            return
+        self.z_ = float(state.get("z_", 0.0))
+        self.p_ = float(state.get("p_", 1.0))
+        self.rate_ = float(state.get("rate_", 0.0))
+        yl = state.get("y_")
+        self.y_ = np.asarray(yl, dtype=np.float64) if yl is not None else None
+
 def _register_croston() -> None:
     try:
         from cadw.pipeline import register_step_type
