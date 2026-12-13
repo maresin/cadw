@@ -84,7 +84,6 @@ class SMOTE(StatefulTransformer):
     def fit_resample(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
         """Stream majority + original minority batches, then stream synthesized minority batches to disk."""
         from cadw import CadwDataFrame
-        from scipy.spatial.distance import cdist
 
         mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None) or MemoryGuard(max_memory_mb=64)
         self.fit(df, target=target, memory_guard=mg)
@@ -140,7 +139,7 @@ class SMOTE(StatefulTransformer):
                     cur = min(rem, batch_cap)
                     rem -= cur
                     base_i = rng.integers(0, p_n, size=cur)
-                    dists = cdist(X_pool[base_i], X_pool, metric="euclidean")
+                    _A = X_pool[base_i]; dists = np.sqrt(np.maximum(0.0, np.sum(_A * _A, axis=1, keepdims=True) + np.sum(X_pool * X_pool, axis=1)[None, :] - 2.0 * (_A @ X_pool.T)))
                     dists[np.arange(cur), base_i] = np.inf
                     nn_idx = np.argpartition(dists, kth=k_eff - 1, axis=1)[:, :k_eff]
                     nbr_i = nn_idx[np.arange(cur), rng.integers(0, k_eff, size=cur)]
@@ -423,7 +422,6 @@ class SMOTENC(StatefulTransformer):
 
     def fit_resample(self, df, target=None, *, memory_guard: Optional[MemoryGuard] = None):
         from cadw import CadwDataFrame
-        from scipy.spatial.distance import cdist
 
         mg = memory_guard if memory_guard is not None else getattr(df, "_memory_guard", None) or MemoryGuard(max_memory_mb=64)
         self.fit(df, target=target, memory_guard=mg)
@@ -481,7 +479,7 @@ class SMOTENC(StatefulTransformer):
                     rem -= cur
                     base_i = rng.integers(0, p_n, size=cur)
                     if d_num > 0:
-                        dists = cdist(X_scaled[base_i], X_scaled, metric="euclidean")
+                        _A = X_scaled[base_i]; dists = np.sqrt(np.maximum(0.0, np.sum(_A * _A, axis=1, keepdims=True) + np.sum(X_scaled * X_scaled, axis=1)[None, :] - 2.0 * (_A @ X_scaled.T)))
                     else:
                         dists = np.zeros((cur, p_n), dtype=np.float64)
                     for c in self.cat_cols:

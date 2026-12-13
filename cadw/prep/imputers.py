@@ -1583,7 +1583,6 @@ class TimeSeriesImputer(StatefulTransformer):
         return self
 
     def _fill_1d_series(self, arr: np.ndarray, fallback: float, t_axis: Optional[np.ndarray] = None) -> np.ndarray:
-        from scipy.interpolate import CubicSpline, PchipInterpolator, interp1d
 
         n = len(arr)
         out = arr.astype(np.float64, copy=True)
@@ -1627,11 +1626,19 @@ class TimeSeriesImputer(StatefulTransformer):
                 xq = x_all if self.method == "time_aware" else np.arange(n, dtype=np.float64)
                 interp_vals = np.interp(xq, xs, y_val)
             elif self.method == "pchip":
+                from scipy.interpolate import PchipInterpolator
                 interp_vals = PchipInterpolator(x_val, y_val, extrapolate=False)(x_all)
             elif self.method == "cubic" and len(valid_idx) >= 4:
+                from scipy.interpolate import CubicSpline
                 interp_vals = CubicSpline(x_val, y_val, extrapolate=False)(x_all)
             else:
-                interp_vals = interp1d(x_val, y_val, kind="nearest", bounds_error=False)(x_all)
+                pos = np.searchsorted(x_val, x_all, side="left")
+                pos_hi = np.clip(pos, 0, len(x_val) - 1)
+                pos_lo = np.clip(pos - 1, 0, len(x_val) - 1)
+                use_lo = np.abs(x_all - x_val[pos_lo]) <= np.abs(x_val[pos_hi] - x_all)
+                nearest_idx = np.where(use_lo, pos_lo, pos_hi)
+                interp_vals = y_val[nearest_idx].astype(np.float64, copy=True)
+                interp_vals[(x_all < x_val[0]) | (x_all > x_val[-1])] = np.nan
 
             if self.limit is None:
                 out[isna] = interp_vals[isna]

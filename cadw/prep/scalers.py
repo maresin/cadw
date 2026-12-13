@@ -594,7 +594,7 @@ class QuantileTransformer(StatefulTransformer):
     def transform_batches(self, batches, schema: pa.Schema):
         if not getattr(self, "_fitted_", False):
             raise RuntimeError("QuantileTransformer: call fit() before transform()")
-        from scipy.special import ndtri
+        from cadw.ops.stats import norm_ppf
 
         refs = np.asarray(self._references_, dtype=np.float64)
         cols = self._columns or []
@@ -611,7 +611,8 @@ class QuantileTransformer(StatefulTransformer):
                     qv = np.asarray(self._quantiles_[name], dtype=np.float64)
                     u = 0.5 * (np.interp(x, qv, refs) + (1.0 - np.interp(-x, -qv[::-1], 1.0 - refs[::-1])))
                     if self.output_distribution == "normal":
-                        u = ndtri(np.clip(u, 1e-7, 1.0 - 1e-7))
+                        u_clip = np.clip(u, 1e-7, 1.0 - 1e-7)
+                        u = np.array([norm_ppf(float(p)) for p in u_clip], dtype=np.float64)
                     out_arrays.append(pa.array(u, type=pa.float64()))
                 else:
                     out_arrays.append(b.column(name))
@@ -686,11 +687,54 @@ class PowerTransformer(StatefulTransformer):
 
     @staticmethod
     def _apply_power(x: np.ndarray, lmbda: float, method: str) -> np.ndarray:
-        from scipy.special import boxcox
+        xf = np.asarray(x, dtype=np.float64)
         if method == "box-cox":
-            if np.any(x <= 0.0):
+            if np.any(xf <= 0.0):
                 raise ValueError("PowerTransformer(method='box-cox'): input values must be strictly positive")
-            return boxcox(x, lmbda)
+            return np.asarray(np.log(xf) if abs(lmbda) < 1e-12 else (np.power(xf, lmbda) - 1.0) / lmbda, dtype=np.float64)
+        out = np.empty_like(xf, dtype=np.float64)
+        pos = xf >= 0.0
+        if np.any(pos):
+            xp = xf[pos]
+            out[pos] = np.log1p(xp) if abs(lmbda) < 1e-12 else (np.power(xp + 1.0, lmbda) - 1.0) / lmbda
+        if np.any(~pos):
+            xn = -xf[~pos]
+            out[~pos] = -np.log1p(xn) if abs(lmbda - 2.0) < 1e-12 else -(np.power(xn + 1.0, 2.0 - lmbda) - 1.0) / (2.0 - lmbda)
+        return out
+
+    @staticmethod
+    def _opt_power_lambda(sample: np.ndarray, method: str) -> float:
+        """Maximize Gaussian log-likelihood over [-3, 3] via golden-section search (zero scipy)."""
+        x = np.asarray(sample, dtype=np.float64)
+        n = float(x.size)
+        if method == "box-cox":
+            log_jac = float(np.sum(np.log(x)))
+        else:
+            sgn = np.where(x >= 0.0, 1.0, -1.0)
+            log_jac = float(np.sum(sgn * np.log1p(np.abs(x))))
+
+        def _neg_ll(lmb: float) -> float:
+            tx = PowerTransformer._apply_power(x, lmb, method)
+            var = float(np.var(tx))
+            if not np.isfinite(var) or var <= 1e-18:
+                return float("inf")
+            return 0.5 * n * float(np.log(var)) - (lmb - 1.0) * log_jac
+
+        a, b = -3.0, 3.0
+        gr = (np.sqrt(5.0) + 1.0) / 2.0
+        c = b - (b - a) / gr
+        d = a + (b - a) / gr
+        fc, fd = _neg_ll(c), _neg_ll(d)
+        for _ in range(45):
+            if fc < fd:
+                b, d, fd = d, c, fc
+                c = b - (b - a) / gr
+                fc = _neg_ll(c)
+            else:
+                a, c, fc = c, d, fd
+                d = a + (b - a) / gr
+                fd = _neg_ll(d)
+        return float(0.5 * (a + b))
         out = np.empty_like(x, dtype=np.float64)
         pos = x >= 0.0
         if np.any(pos):
@@ -702,7 +746,6 @@ class PowerTransformer(StatefulTransformer):
         return out
 
     def fit(self, df, target=None, *, memory_guard=None):
-        from scipy.stats import boxcox_normmax, yeojohnson_normmax
         from cadw.ops.sampling import reservoir_sample
 
         cols = _resolve_columns(self._columns, df)
@@ -721,10 +764,10 @@ class PowerTransformer(StatefulTransformer):
                 elif self.method == "box-cox":
                     if np.any(sample <= 0.0):
                         raise ValueError(f"PowerTransformer(method='box-cox'): column {c!r} has non-positive values")
-                    lmb_bc: float = float(boxcox_normmax(sample))  # type: ignore[arg-type]
+                    lmb_bc: float = self._opt_power_lambda(sample, 'box-cox')
                     lmb = lmb_bc
                 else:
-                    lmb_yj: float = float(yeojohnson_normmax(sample))  # type: ignore[arg-type]
+                    lmb_yj: float = self._opt_power_lambda(sample, 'yeo-johnson')
                     lmb = lmb_yj
                 self._lambdas_[c] = lmb
                 if len(sample) > 0:
