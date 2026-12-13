@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Multivariate Forecaster Backtesting via target_cols)
+
+### Added
+- **Multivariate Time-Series Backtesting (`cadw/ts/backtest.py`, `cadw/accessors/_ts.py`):**
+  - Added `target_cols` (and list-valued `target_col`) support to `backtest_forecaster` and `df.ts.backtest(...)` for vector forecasters (`VAR`, `BVAR`, `VECM`, `GBDT_multiseries`), emitting per-variable (`metric[col]`), macro-averaged (`metric`), and multi-target conformal interval metrics.
+
 ## — 2026-12-13 (Streaming O(1) CrostonForecaster & 100% D_time_series RAM Metadata Coverage)
 
 ### Changed
