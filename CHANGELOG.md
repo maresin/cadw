@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Single-Pass DatasetProfiler, Jupyter HTML Report & Losses/Optimizers/Metrics Backlog)
+
+### Added
+- **Single-Pass Streaming Dataset Profiler (`cadw/ops/profiler.py`, `cadw/dataframe/_misc.py`, `docs/ml_tools/O_eda.yaml` `O1`):**
+  - Added `DatasetProfiler`, `ProfileReport`, `profile_dataset`, and `df.profile()` built on `DescribeOp` and `ReduceOp` primitives, emitting exact Welford moments, reservoir quantiles, inline SVG histograms, data-quality alerts, and JSON/HTML (`_repr_html_`) exports, marking `YDataProfiling` as verified in `docs/ml_tools/O_eda.yaml`.
+- **Algorithm Backlog (`docs/ALGORITHM_BACKLOG.md`):**
+  - Documented deferred losses (`AsymmetricMSE`/`LinexLoss`, `CauchyLoss`/`CharbonnierLoss`), optimizers (`L-BFGS`, `AdamW`/`Lion`), and metrics (`MCC`, `BrierScore`/`ECE`, `Gini`/`KS`).
+
 ## — 2026-12-13 (Zero-Shot Foundation Forecasters: Chronos-Bolt-Tiny, Chronos-Bolt-Mini & Chronos-2-small)
 
 ### Added
