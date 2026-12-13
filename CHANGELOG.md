@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+## — 2026-12-13 (OOC Outliers, OpenFE/DFS & Catch22 Feature Synthesis, and TabularForecasterBase)
+
+### Added
+- **Outlier Capping (`cadw/prep/outliers.py`, `docs/ml_tools/O_eda.yaml` `O3`):**
+  - Added out-of-core `Winsorizer` and `IQRClipper` with optional binary outlier indicators.
+- **High-Signal Tabular & Time-Series Feature Synthesis (`cadw/prep/feature_gen.py`, `cadw/prep/ts_features.py`):**
+  - Added Deep Feature Synthesis / OpenFE `GroupAggFeatures` (group mean, diff, within-group z-score) and two-stage `AutoInteractionSelector` (`+`, `-`, `*`, `/`).
+  - Added `catch22` / `tsfresh` time-series summarizer `Catch22Features` (`cid_ce`, `longest_strike_above_mean`, `number_crossing_mean`, `autocorr_lag1`, `permutation_entropy`) and idempotent `Pipeline`-ready TS feature transformers (`LagFeatures`, `RollingDiffFeatures`, `CalendarFeatures`, `CyclicalFeatures`, `FourierFeatures`, `HolidayFeatures`).
+- **Tabular Forecaster Architecture (`cadw/ts/forecaster_base.py`, `gbdt_forecaster.py`, `cadwboost_forecaster.py`, `ensemble.py`):**
+  - Added `TabularForecasterBase(ForecasterBase)` supporting built-in target detrending/deseasonalization (`target_transform`) and idempotent `feature_steps` deduplicated across `EnsembleForecaster` members.
+
 ## — 2026-12-13 (OOC GridSearchCV, RandomizedSearchCV, TPESearchCV, and multi-fidelity BOHBSearchCV)
 
 ### Added
