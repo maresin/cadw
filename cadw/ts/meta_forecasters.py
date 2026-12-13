@@ -1,6 +1,8 @@
 """Composite meta-forecasters wrapping target transformers and auto pipelines."""
 from __future__ import annotations
 
+from typing import Any, Optional
+
 from typing import Any
 import numpy as np
 from cadw.prep.ts_features import _check
@@ -98,8 +100,22 @@ class TransformedTargetForecaster(ForecasterBase):
         self._is_fitted = True
         return self
 
+    def predict(self, steps: Any = None, *, horizon: Optional[int] = None, future_df: Any = None):
+        self._active_future_df = future_df
+        try:
+            return super().predict(int(steps)) if isinstance(steps, int) else super().predict(steps, horizon=horizon)
+        finally:
+            self._active_future_df = None
+
     def _predict(self, steps: int) -> np.ndarray:
-        out = self.forecaster.predict(steps)
+        fut = getattr(self, '_active_future_df', None)
+        if fut is not None and hasattr(self.forecaster, 'predict'):
+            try:
+                out = self.forecaster.predict(steps, future_df=fut)
+            except TypeError:
+                out = self.forecaster.predict(steps)
+        else:
+            out = self.forecaster.predict(steps)
         for t in reversed(self.transformers):
             out = t.inverse_transform(out, steps)
         return out

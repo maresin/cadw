@@ -424,12 +424,12 @@ class ForecasterBase(Model, ApproximationMixin):
         raise NotImplementedError
 
     @overload
-    def predict(self, steps: int, *, horizon: None = None) -> np.ndarray: ...
+    def predict(self, steps: int, *, horizon: None = None, future_df: Any = None) -> np.ndarray: ...
     @overload
-    def predict(self, steps: CadwDataFrame, *, horizon: int | None = None) -> CadwDataFrame: ...
+    def predict(self, steps: CadwDataFrame, *, horizon: int | None = None, future_df: Any = None) -> CadwDataFrame: ...
     @overload
-    def predict(self, steps: None = None, *, horizon: int) -> np.ndarray: ...
-    def predict(self, steps=None, *, horizon=None):
+    def predict(self, steps: None = None, *, horizon: int, future_df: Any = None) -> np.ndarray: ...
+    def predict(self, steps=None, *, horizon=None, future_df=None):
         if not self._fitted_:
             raise RuntimeError(f"{type(self).__name__}.predict called before fit")
         if steps is None and horizon is not None:
@@ -636,6 +636,28 @@ class TabularForecasterBase(ForecasterBase):
             if off >= n_total:
                 break
         return mat[:off]
+
+    def _prepare_future_exog(
+        self,
+        future_df: Any,
+        steps: int,
+        exog_cols: list[str],
+        *,
+        time_col: Optional[str] = None,
+        group_col: Optional[str] = None,
+    ) -> Optional[np.ndarray]:
+        if future_df is None or not exog_cols:
+            return None
+        cur = future_df
+        if hasattr(cur, "_iter_filtered_batches") and self.feature_steps:
+            cur = self._prepare_features(cur, fit=False, phase="pre_detrend")
+        mat = self._extract_exog_matrix(cur, exog_cols, time_col=time_col, group_col=group_col)
+        if mat is None or mat.shape[0] == 0:
+            return None
+        if mat.shape[0] >= steps:
+            return mat[:steps]
+        pad = np.repeat(mat[-1:], steps - mat.shape[0], axis=0)
+        return np.vstack([mat, pad])
 
     def feature_steps_bytes(self, dc=None) -> int:
         total = 0

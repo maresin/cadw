@@ -80,6 +80,7 @@ class CADWBoostForecaster(TabularForecasterBase):
         self.model_: Optional[CADWBoost] = None
         self.models_: Optional[list[CADWBoost]] = None
         self.max_horizon_: int = 0
+        self._active_future_exog: Optional[np.ndarray] = None
         self._exog_cols: list[str] = []
         self._last_exog: Optional[np.ndarray] = None
         self._fit_exog_mat: Optional[np.ndarray] = None
@@ -180,22 +181,28 @@ class CADWBoostForecaster(TabularForecasterBase):
         assert self.model_ is not None
         series = list(self.series_)
         preds = []
-        for _ in range(steps):
-            n_ex = len(self._last_exog) if (self._exog_cols and self._last_exog is not None) else 0
+        for h in range(steps):
+            ex_vec = self._active_future_exog[h] if self._active_future_exog is not None else self._last_exog
+            n_ex = len(ex_vec) if (self._exog_cols and ex_vec is not None) else 0
             X = np.empty((1, len(self.lags) + n_ex))
             for j, lag in enumerate(self.lags):
                 X[0, j] = series[-lag]
-            if n_ex > 0 and self._last_exog is not None:
-                X[0, len(self.lags) :] = self._last_exog
+            if n_ex > 0 and ex_vec is not None:
+                X[0, len(self.lags) :] = ex_vec
             p = float(np.asarray(self.model_.predict(X))[0])
             preds.append(p)
             series.append(p)
         return np.array(preds, dtype=np.float64)
 
-    def predict(self, steps=1, *, horizon=None):
+    def predict(self, steps=1, *, horizon=None, future_df=None):
         if steps is None and horizon is not None:
             steps = horizon
-        return super().predict(steps, horizon=horizon)
+        n_s = int(horizon) if horizon is not None else (int(steps) if isinstance(steps, int) else int(steps.count()))
+        self._active_future_exog = self._prepare_future_exog(future_df, n_s, self._exog_cols)
+        try:
+            return super().predict(steps, horizon=horizon)
+        finally:
+            self._active_future_exog = None
 
     def state_nbytes(self) -> int:
         s_bytes = int(self.series_.nbytes) if self.series_ is not None else 0

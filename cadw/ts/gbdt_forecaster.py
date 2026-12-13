@@ -394,7 +394,26 @@ class GBDTForecaster(TabularForecasterBase):
             arr[len(self._all_lags) + 1 :] = ex
         return arr
 
-    def predict(self, steps=None, *, horizon=None):
+    def predict(self, steps=None, *, horizon=None, future_df=None):
+        if future_df is not None:
+            self._active_future_df = future_df
+            try:
+                return self.predict(steps, horizon=horizon)
+            finally:
+                self._active_future_df = None
+        if steps is not None and not isinstance(steps, (int, bool)) and (hasattr(steps, "_dataset") or hasattr(steps, "_columns")):
+            n_s = int(horizon) if horizon is not None else int(steps.count())
+            self._active_future_df = steps
+            try:
+                preds = self._predict(n_s)
+            finally:
+                self._active_future_df = None
+            from cadw.dataframe import CadwDataFrame
+            from cadw.dataset import Dataset
+            import tempfile
+            out_tbl = pa.table({self.output_col: pa.array(preds, type=pa.float64())})
+            ds = Dataset.from_batches(out_tbl.schema, out_tbl.to_batches(), tempfile.mkdtemp(prefix="cadw_fc_"))
+            return CadwDataFrame(ds, memory_guard=getattr(steps, "_memory_guard", None))
         if steps is not None and not isinstance(steps, (int, bool)):
             if horizon is not None:
                 return super().predict(steps, horizon=horizon)
@@ -498,11 +517,13 @@ class GBDTForecaster(TabularForecasterBase):
         if self.mode == "recursive":
             if self._n_horizons < 1:
                 self._train_n_horizons(1)
+            fut_exog = self._prepare_future_exog(getattr(self, '_active_future_df', None), steps, self._exog_cols)
             y_hist: list[float] = self._y.tolist()
             out = np.empty(steps, dtype=np.float64)
             model = self._models[0]
             for h in range(steps):
-                x = self._build_features_for_step(y_hist).reshape(1, -1)
+                ex_row = fut_exog[h] if fut_exog is not None else None
+                x = self._build_features_for_step(y_hist, exog_row=ex_row).reshape(1, -1)
                 p = float(np.asarray(model.predict(x))[0])
                 out[h] = p
                 y_hist.append(p)
@@ -512,8 +533,12 @@ class GBDTForecaster(TabularForecasterBase):
         assert self._tail_features is not None
         out = np.empty(steps, dtype=np.float64)
         tail = self._tail_features.reshape(1, -1)
+        fut_exog = self._prepare_future_exog(getattr(self, '_active_future_df', None), steps, self._exog_cols)
         for h in range(steps):
-            out[h] = float(np.asarray(self._models[h].predict(tail))[0])
+            row_in = tail.copy()
+            if fut_exog is not None and len(self._exog_cols) > 0:
+                row_in[0, -len(self._exog_cols) :] = fut_exog[h]
+            out[h] = float(np.asarray(self._models[h].predict(row_in))[0])
         return self._inverse_target_forecast(out, steps)
 
     def _predict_in_sample(self):

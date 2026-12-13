@@ -140,3 +140,48 @@ def test_tabular_forecaster_chained_target_transform():
     rmse = float(np.sqrt(np.mean((y_all[n_train:] - preds) ** 2)))
     assert rmse < 1.5
 
+def test_tabular_forecasters_long_horizon_with_future_df():
+    from cadw.prep import CalendarFeatures, CyclicalFeatures
+    from cadw.ts.cadwboost_forecaster import CADWBoostForecaster
+    from cadw.ts.ensemble import EnsembleForecaster
+    from cadw.ts.naive import NaiveForecaster
+
+    n_train, horizon = 48, 24
+    n_total = n_train + horizon
+    t_all = np.arange(1_700_000_000, 1_700_000_000 + n_total * 3600, 3600, dtype=np.int64)
+    hours = np.arange(n_total) % 24
+    y_all = 30.0 + 8.0 * np.sin(2.0 * np.pi * hours / 24.0)
+
+    df_tr = CadwDataFrame.from_table(
+        pa.table({
+            "ts": pa.array(t_all[:n_train], type=pa.timestamp("s")),
+            "y": pa.array(y_all[:n_train], type=pa.float64()),
+        }),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+    df_fut = CadwDataFrame.from_table(
+        pa.table({"ts": pa.array(t_all[n_train:], type=pa.timestamp("s"))}),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+
+    steps = [CalendarFeatures("ts", features=("hour",)), CyclicalFeatures("ts", features=("hour",))]
+    gbdt = GBDTForecaster(mode="recursive", lags=(1, 2), n_estimators=40, max_depth=3, feature_steps=steps)
+    gbdt.fit(df_tr, target_col="y")
+    p_with_fut = gbdt.predict(horizon, future_df=df_fut)
+    rmse_fut = float(np.sqrt(np.mean((y_all[n_train:] - p_with_fut) ** 2)))
+    p_no_fut = gbdt.predict(horizon)
+    rmse_no_fut = float(np.sqrt(np.mean((y_all[n_train:] - p_no_fut) ** 2)))
+    assert rmse_fut < 3.0 and rmse_fut < rmse_no_fut
+
+    ens = EnsembleForecaster(
+        [
+            GBDTForecaster(mode="recursive", lags=(1, 2), n_estimators=30, feature_steps=steps),
+            CADWBoostForecaster(lags=(1, 2), n_estimators=30, feature_steps=steps),
+            NaiveForecaster(),
+        ],
+        weights="equal",
+    )
+    ens.fit(df_tr, target_col="y")
+    p_ens = ens.predict(horizon, future_df=df_fut)
+    assert len(p_ens) == horizon and np.all(np.isfinite(p_ens))
+

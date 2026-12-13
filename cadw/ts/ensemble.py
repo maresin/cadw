@@ -48,6 +48,8 @@ Pure numpy; no sklearn/statsmodels/scipy/torch.
 """
 from __future__ import annotations
 
+from typing import Any, Optional
+
 from cadw.ts.forecaster_base import _bind_memory_guard
 
 import math
@@ -286,8 +288,21 @@ class EnsembleForecaster(ForecasterBase):
 
     # ── Predict ───────────────────────────────────────────────
 
+    def predict(self, steps: Any = None, *, horizon: Optional[int] = None, future_df: Any = None):
+        if future_df is not None and hasattr(future_df, '_iter_filtered_batches'):
+            for m in self.members:
+                inner = getattr(getattr(m, '_pipeline', m), 'forecaster', m)
+                if hasattr(inner, '_prepare_features') and getattr(inner, 'feature_steps', None):
+                    future_df = inner._prepare_features(future_df, fit=False, phase='pre_detrend')
+        self._active_future_df = future_df
+        try:
+            return super().predict(int(steps)) if isinstance(steps, int) else super().predict(steps, horizon=horizon)
+        finally:
+            self._active_future_df = None
+
     def _predict(self, steps: int) -> np.ndarray:
-        preds = np.stack([p.predict(steps)
+        fut = getattr(self, '_active_future_df', None)
+        preds = np.stack([(p.predict(steps, future_df=fut) if fut is not None else p.predict(steps))
                           for p in self._pipelines], axis=0)  # (m, h)
         if self._resolve_weights_spec(len(self._pipelines)) == "median":
             return np.median(preds, axis=0)
