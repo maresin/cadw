@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Post-Detrend Rolling Windows, In-Sample Alignment, and TabularForecasterBase Serialization)
+
+### Added
+- **Post-Detrend Rolling Statistics & Full State Serialization (`cadw/ts/forecaster_base.py`, `gbdt_forecaster.py`, `cadwboost_forecaster.py`):**
+  - Added `rolling_windows` computed strictly after `target_transform` and dynamically updated across recursive forecast steps, aligned `predict_in_sample()` with exogenous/rolling feature matrices, added redundant-period warnings between `STLTransformer` and `FourierFeatures`, and serialized `_tabular` state in `to_dict`/`from_dict`.
+
+### Fixed
+- **Type Narrowing (`cadw/ts/meta_forecasters.py`):**
+  - Narrowed return type of `AutoForecastPipeline._predict` to `np.ndarray` (`pyright` 0 errors).
+
 ## — 2026-12-13 (Future Exogenous & Calendar Feature Updates via future_df in Tabular Forecasters)
 
 ### Added
