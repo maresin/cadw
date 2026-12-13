@@ -327,7 +327,7 @@ class ForecasterBase(Model, ApproximationMixin):
     def _encode_param(v):
         from cadw.steps.base import Step
         if isinstance(v, Step):
-            return {"__cadw_step__": v.to_dict()}
+            return {"__cadw_step__": {"type": type(v).__name__, **v.to_dict()}}
         if hasattr(v, "inverse_transform") and hasattr(v, "get_params"):
             return {"__cadw_tt__": type(v).__name__, "params": v.get_params()}
         if isinstance(v, list):
@@ -508,18 +508,23 @@ from .sarima import (  # noqa: E402, F401
 )
 
 class TabularForecasterBase(ForecasterBase):
-    """Base class for tabular/tree forecasters supporting idempotent feature_steps and target_transform."""
+    """Base class for tabular/tree forecasters supporting idempotent feature_steps, rolling_windows, and target_transform."""
 
     def __init__(
         self,
         *,
         feature_steps: Optional[list] = None,
         target_transform: Optional[Any] = None,
+        rolling_windows: Optional[tuple[int, ...] | list[int]] = None,
         output_col: str = "forecast",
     ) -> None:
         super().__init__(output_col=output_col)
         self.feature_steps: list = list(feature_steps) if feature_steps is not None else []
         self.target_transform = target_transform
+        self.rolling_windows: tuple[int, ...] = tuple(int(w) for w in rolling_windows) if rolling_windows else ()
+        for w in self.rolling_windows:
+            if w < 2:
+                raise ValueError(f"TabularForecasterBase: rolling_windows entries must be >= 2; got {w}")
         self._fitted_target_transform_: Optional[Any] = None
 
     def _resolve_target_transformers(self) -> list[Any]:
@@ -564,8 +569,25 @@ class TabularForecasterBase(ForecasterBase):
                 cur_cols = set(cur.columns)
         return cur
 
+    def _warn_redundant_seasonality(self, trs: list[Any]) -> None:
+        stl_periods = {int(getattr(t, "period", 0)) for t in trs if getattr(t, "period", None)}
+        if not stl_periods:
+            return
+        for step in self.feature_steps:
+            if getattr(step, "cadw_function", "") == "FourierFeatures":
+                fp = int(round(float(getattr(step, "period", 0.0))))
+                if fp in stl_periods:
+                    import warnings
+                    warnings.warn(
+                        f"{type(self).__name__}: both STLTransformer(period={fp}) and FourierFeatures(period={fp}) "
+                        f"target the same seasonal period; STL already removes the mean seasonal cycle.",
+                        UserWarning,
+                        stacklevel=3,
+                    )
+
     def _fit_target_series(self, y: np.ndarray) -> np.ndarray:
         trs = self._resolve_target_transformers()
+        self._warn_redundant_seasonality(trs)
         if not trs:
             self._fitted_target_transform_ = []
             return y
@@ -577,6 +599,90 @@ class TabularForecasterBase(ForecasterBase):
             fitted.append(tr)
         self._fitted_target_transform_ = fitted
         return cur
+
+    def _rolling_feature_names(self) -> list[str]:
+        names: list[str] = []
+        for w in self.rolling_windows:
+            names.extend([f"y_roll_mean_{w}", f"y_roll_std_{w}"])
+        return names
+
+    def _compute_rolling_matrix(self, y: np.ndarray, idx: np.ndarray) -> Optional[np.ndarray]:
+        if not self.rolling_windows:
+            return None
+        n_rows = len(idx)
+        mat = np.empty((n_rows, 2 * len(self.rolling_windows)), dtype=np.float64)
+        for r_i, t in enumerate(idx):
+            for w_i, w in enumerate(self.rolling_windows):
+                start = max(0, int(t) - w + 1)
+                win = y[start : int(t) + 1]
+                mat[r_i, 2 * w_i] = float(np.mean(win)) if len(win) > 0 else np.nan
+                mat[r_i, 2 * w_i + 1] = float(np.std(win)) if len(win) > 1 else 0.0
+        return mat
+
+    def _compute_rolling_step(self, y_hist: list[float] | np.ndarray) -> Optional[np.ndarray]:
+        if not self.rolling_windows:
+            return None
+        out = np.empty(2 * len(self.rolling_windows), dtype=np.float64)
+        n_h = len(y_hist)
+        for w_i, w in enumerate(self.rolling_windows):
+            win = y_hist[max(0, n_h - w) : n_h]
+            out[2 * w_i] = float(np.mean(win)) if len(win) > 0 else 0.0
+            out[2 * w_i + 1] = float(np.std(win)) if len(win) > 1 else 0.0
+        return out
+
+    def _tabular_state_to_dict(self) -> dict[str, Any]:
+        trs = self._fitted_target_transform_ or []
+        if not isinstance(trs, list):
+            trs = [trs]
+        tr_states: list[dict[str, Any]] = []
+        for tr in trs:
+            td: dict[str, Any] = {"__cls__": type(tr).__name__}
+            for k, v in tr.__dict__.items():
+                if isinstance(v, np.ndarray):
+                    td[k] = {"__ndarray__": v.tolist()}
+                elif isinstance(v, list) and v and isinstance(v[0], np.ndarray):
+                    td[k] = {"__ndarray_list__": [arr.tolist() for arr in v]}
+                else:
+                    td[k] = v
+            tr_states.append(td)
+        last_ex = getattr(self, "_last_exog", None)
+        return {
+            "rolling_windows": list(self.rolling_windows),
+            "exog_cols": list(getattr(self, "_exog_cols", [])),
+            "last_exog": last_ex.tolist() if isinstance(last_ex, np.ndarray) else None,
+            "target_transforms": tr_states,
+        }
+
+    def _tabular_state_from_dict(self, state: dict[str, Any]) -> None:
+        self.rolling_windows = tuple(int(w) for w in state.get("rolling_windows", ()))
+        self._exog_cols = list(state.get("exog_cols", []))
+        le = state.get("last_exog")
+        self._last_exog = np.asarray(le, dtype=np.float64) if le is not None else None
+        from cadw.ts import target_transforms as _tt
+        cls_map = {
+            "Differencer": _tt.Differencer,
+            "STLTransformer": _tt.STLTransformer,
+            "MSTLTransformer": _tt.MSTLTransformer,
+            "AutoStationarizer": _tt.AutoStationarizer,
+        }
+        restored: list[Any] = []
+        for td in state.get("target_transforms", []):
+            cname = td.get("__cls__", "")
+            cls = cls_map.get(cname)
+            if cls is None:
+                continue
+            obj = cls.__new__(cls)
+            for k, v in td.items():
+                if k == "__cls__":
+                    continue
+                if isinstance(v, dict) and "__ndarray__" in v:
+                    setattr(obj, k, np.asarray(v["__ndarray__"], dtype=np.float64))
+                elif isinstance(v, dict) and "__ndarray_list__" in v:
+                    setattr(obj, k, [np.asarray(a, dtype=np.float64) for a in v["__ndarray_list__"]])
+                else:
+                    setattr(obj, k, v)
+            restored.append(obj)
+        self._fitted_target_transform_ = restored
 
     def _inverse_target_forecast(self, y_pred: np.ndarray, steps: int) -> np.ndarray:
         trs = self._fitted_target_transform_

@@ -62,11 +62,12 @@ class CADWBoostForecaster(TabularForecasterBase):
         random_state: int = 0,
         feature_steps=None,
         target_transform=None,
+        rolling_windows=None,
         *,
         output_col: str = "forecast",
         **boost_kwargs,
     ):
-        super().__init__(feature_steps=feature_steps, target_transform=target_transform, output_col=output_col)
+        super().__init__(feature_steps=feature_steps, target_transform=target_transform, rolling_windows=rolling_windows, output_col=output_col)
         if mode not in ("recursive", "direct"):
             raise ValueError(f"mode must be 'recursive'|'direct'; got {mode!r}")
         self.lags = tuple(int(l) for l in lags)
@@ -122,6 +123,10 @@ class CADWBoostForecaster(TabularForecasterBase):
 
         if self.mode == "recursive":
             X = _make_lag_features(series, self.lags)
+            idx_arr = np.arange(max(self.lags), len(series))
+            roll_mat = self._compute_rolling_matrix(series, idx_arr)
+            if roll_mat is not None:
+                X = np.column_stack([X, roll_mat])
             if self._exog_cols and self._fit_exog_mat is not None:
                 X = np.column_stack([X, self._fit_exog_mat[-X.shape[0]:]])
             y = series[max(self.lags) :]
@@ -182,13 +187,18 @@ class CADWBoostForecaster(TabularForecasterBase):
         series = list(self.series_)
         preds = []
         for h in range(steps):
+            roll_step = self._compute_rolling_step(series)
+            n_roll = len(roll_step) if roll_step is not None else 0
             ex_vec = self._active_future_exog[h] if self._active_future_exog is not None else self._last_exog
             n_ex = len(ex_vec) if (self._exog_cols and ex_vec is not None) else 0
-            X = np.empty((1, len(self.lags) + n_ex))
+            n_lags = len(self.lags)
+            X = np.empty((1, n_lags + n_roll + n_ex))
             for j, lag in enumerate(self.lags):
                 X[0, j] = series[-lag]
+            if roll_step is not None and n_roll > 0:
+                X[0, n_lags : n_lags + n_roll] = roll_step
             if n_ex > 0 and ex_vec is not None:
-                X[0, len(self.lags) :] = ex_vec
+                X[0, n_lags + n_roll :] = ex_vec
             p = float(np.asarray(self.model_.predict(X))[0])
             preds.append(p)
             series.append(p)
@@ -222,6 +232,7 @@ class CADWBoostForecaster(TabularForecasterBase):
             "max_horizon_": int(self.max_horizon_),
             "model_": model_to_dict(self.model_) if self.model_ is not None else None,
             "models_": [model_to_dict(m) for m in self.models_] if self.models_ is not None else None,
+            "_tabular": self._tabular_state_to_dict(),
         }
 
     def _set_state(self, state: dict) -> None:
@@ -236,6 +247,8 @@ class CADWBoostForecaster(TabularForecasterBase):
         self.model_ = dict_to_model(m_dict, CADWBoost) if m_dict is not None else None
         ms_list = state.get("models_")
         self.models_ = [dict_to_model(d, CADWBoost) for d in ms_list] if ms_list is not None else None
+        if "_tabular" in state:
+            self._tabular_state_from_dict(state["_tabular"])
         self._fitted_ = bool(state.get("_fitted_", True))
 
 

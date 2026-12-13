@@ -185,3 +185,43 @@ def test_tabular_forecasters_long_horizon_with_future_df():
     p_ens = ens.predict(horizon, future_df=df_fut)
     assert len(p_ens) == horizon and np.all(np.isfinite(p_ens))
 
+
+def test_tabular_forecaster_rolling_in_sample_and_roundtrip():
+    from cadw.prep import CalendarFeatures
+    from cadw.ts.target_transforms import Differencer, STLTransformer
+
+    n_train, horizon, period = 48, 6, 12
+    t_all = np.arange(1_700_000_000, 1_700_000_000 + (n_train + horizon) * 3600, 3600, dtype=np.int64)
+    idx = np.arange(n_train + horizon, dtype=np.float64)
+    y_all = 15.0 + 0.6 * idx + 4.0 * np.sin(2.0 * np.pi * idx / period)
+
+    df_tr = CadwDataFrame.from_table(
+        pa.table({"ts": pa.array(t_all[:n_train], type=pa.timestamp("s")), "y": pa.array(y_all[:n_train], type=pa.float64())}),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+    df_fut = CadwDataFrame.from_table(
+        pa.table({"ts": pa.array(t_all[n_train:], type=pa.timestamp("s"))}),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+
+    m = GBDTForecaster(
+        mode="recursive",
+        lags=(1, 2),
+        rolling_windows=(3, 6),
+        n_estimators=30,
+        max_depth=3,
+        feature_steps=[CalendarFeatures("ts", features=("hour",))],
+        target_transform=[STLTransformer(period=period), Differencer(lags=1)],
+    )
+    m.fit(df_tr, target_col="y")
+    assert m._feature_names is not None
+    assert "y_roll_mean_3" in m._feature_names and "y_roll_std_6" in m._feature_names and "ts_hour" in m._feature_names
+
+    ins = m.predict_in_sample()
+    assert len(ins) == len(m._y) and np.isfinite(ins[-1])
+
+    p_orig = m.predict(horizon, future_df=df_fut)
+    d = m.to_dict()
+    m_restored = GBDTForecaster.from_dict(d)
+    p_rest = m_restored.predict(horizon, future_df=df_fut)
+    np.testing.assert_allclose(p_orig, p_rest, rtol=1e-10, atol=1e-10)

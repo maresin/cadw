@@ -173,9 +173,9 @@ class GBDTForecaster(TabularForecasterBase):
         n_estimators=50, max_depth=3, learning_rate=0.1,
         differencing="none", decompose="none",
         decompose_periods=None, feature_steps=None,
-        target_transform=None, *, output_col: str = "forecast",
+        target_transform=None, rolling_windows=None, *, output_col: str = "forecast",
     ):
-        super().__init__(feature_steps=feature_steps, target_transform=target_transform, output_col=output_col)
+        super().__init__(feature_steps=feature_steps, target_transform=target_transform, rolling_windows=rolling_windows, output_col=output_col)
         if isinstance(lags, list):
             lags = tuple(lags)
         if isinstance(seasonal_periods, list):
@@ -319,6 +319,9 @@ class GBDTForecaster(TabularForecasterBase):
             y, self.lags, self.seasonal_periods,
             memory_guard=df._memory_guard,
         )
+        roll_mat = self._compute_rolling_matrix(y, idx)
+        if roll_mat is not None:
+            X = np.column_stack([X, roll_mat])
         if exog_mat is not None and exog_mat.shape[0] >= len(y):
             ex_aligned = exog_mat[-len(y):][idx]
             X = np.column_stack([X, ex_aligned])
@@ -327,7 +330,7 @@ class GBDTForecaster(TabularForecasterBase):
         else:
             self._exog_cols = []
             self._last_exog = None
-        self._feature_names = [f"y_lag{k}" for k in all_lags] + ["trend"] + list(self._exog_cols)
+        self._feature_names = [f"y_lag{k}" for k in all_lags] + ["trend"] + self._rolling_feature_names() + list(self._exog_cols)
         self._all_lags = all_lags
         self._X = X
         self._idx = idx
@@ -384,14 +387,19 @@ class GBDTForecaster(TabularForecasterBase):
 
     def _build_features_for_step(self, y_hist, exog_row: Optional[np.ndarray] = None):
         assert self._all_lags is not None
+        roll_step = self._compute_rolling_step(y_hist)
+        n_roll = len(roll_step) if roll_step is not None else 0
         ex = exog_row if exog_row is not None else self._last_exog
         n_ex = len(ex) if ex is not None else 0
-        arr = np.empty(len(self._all_lags) + 1 + n_ex, dtype=np.float64)
+        n_lags = len(self._all_lags)
+        arr = np.empty(n_lags + 1 + n_roll + n_ex, dtype=np.float64)
         for i, k in enumerate(self._all_lags):
             arr[i] = y_hist[-k]
-        arr[len(self._all_lags)] = float(len(y_hist))
+        arr[n_lags] = float(len(y_hist))
+        if roll_step is not None and n_roll > 0:
+            arr[n_lags + 1 : n_lags + 1 + n_roll] = roll_step
         if ex is not None and n_ex > 0:
-            arr[len(self._all_lags) + 1 :] = ex
+            arr[n_lags + 1 + n_roll :] = ex
         return arr
 
     def predict(self, steps=None, *, horizon=None, future_df=None):
@@ -435,6 +443,8 @@ class GBDTForecaster(TabularForecasterBase):
 
     def _get_state(self) -> dict:
         state = super()._get_state()
+        if state:
+            state['_tabular'] = self._tabular_state_to_dict()
         if not state:
             return state
         for arr_attr in ("_y", "_X", "_idx", "_tail_features"):
@@ -456,6 +466,8 @@ class GBDTForecaster(TabularForecasterBase):
             return
         models_l = state.pop("_models", None)
         super()._set_state(state)
+        if isinstance(state, dict) and '_tabular' in state:
+            self._tabular_state_from_dict(state['_tabular'])
         lags_val = getattr(self, "_all_lags", None)
         if isinstance(lags_val, list):
             self._all_lags = tuple(lags_val)
@@ -551,6 +563,10 @@ class GBDTForecaster(TabularForecasterBase):
             return out
         if self._n_horizons < 1:
             self._train_n_horizons(1)
+        if self._X is not None and self._idx is not None:
+            preds = self._models[0].predict(self._X)
+            out[self._idx] = np.asarray(preds)
+            return out
         X, idx, _ = _build_lag_matrix(y, self.lags, self.seasonal_periods)
         preds = self._models[0].predict(X)
         out[idx] = np.asarray(preds)
