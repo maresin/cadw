@@ -135,9 +135,9 @@ class GaussianProcessForecaster(ForecasterBase):
         return mu, std
 
     def predict_interval(self, steps: int, *, alpha: float = 0.1, future_times: Optional[np.ndarray] = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        from scipy.stats import norm
+        from cadw.ops.stats import norm_ppf
         mu, std = self.predict_mean_std(steps, future_times=future_times)
-        z = float(norm.ppf(1.0 - alpha / 2.0))
+        z = float(norm_ppf(1.0 - alpha / 2.0))
         return mu, mu - z * std, mu + z * std
 
     def _predict(self, steps: int) -> np.ndarray:

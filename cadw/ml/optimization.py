@@ -253,8 +253,7 @@ class BayesianOptimizer:
 
     def optimize(self, objective_fn: Callable[[dict[str, Any]], float]) -> dict[str, Any]:
         """Run sequential surrogate-guided optimization and return best parameters."""
-        from scipy.special import ndtr
-        from scipy.spatial.distance import cdist
+        from cadw.ops.stats import norm_cdf
 
         rng = np.random.default_rng(self.random_state)
         X_obs: list[np.ndarray] = []
@@ -274,12 +273,12 @@ class BayesianOptimizer:
                 y_norm = (y_arr - y_mu) / (y_sd if y_sd > 1e-12 else 1.0)
 
                 # Fit RBF Gaussian-Process surrogate with ridge regularization
-                K = np.exp(-0.5 * cdist(X_mat, X_mat, "sqeuclidean") / 0.25) + 1e-4 * np.eye(len(X_mat))
+                K = np.exp(-0.5 * np.maximum(0.0, np.sum(X_mat * X_mat, axis=1, keepdims=True) + np.sum(X_mat * X_mat, axis=1)[None, :] - 2.0 * (X_mat @ X_mat.T)) / 0.25) + 1e-4 * np.eye(len(X_mat))
                 alpha_w = np.linalg.solve(K, y_norm)
 
                 pool = [self._sample_random(rng) for _ in range(128)]
                 X_pool = np.vstack([self._encode(p) for p in pool])
-                K_star = np.exp(-0.5 * cdist(X_pool, X_mat, "sqeuclidean") / 0.25)
+                K_star = np.exp(-0.5 * np.maximum(0.0, np.sum(X_pool * X_pool, axis=1, keepdims=True) + np.sum(X_mat * X_mat, axis=1)[None, :] - 2.0 * (X_pool @ X_mat.T)) / 0.25)
                 mu_pred = K_star @ alpha_w
                 v = np.linalg.solve(K, K_star.T)
                 var_pred = np.maximum(1e-6, 1.0 - np.sum(K_star * v.T, axis=1))
@@ -289,7 +288,8 @@ class BayesianOptimizer:
                 imp = mu_pred - best_y - 0.01
                 z = imp / sd_pred
                 pdf = np.exp(-0.5 * z * z) / np.sqrt(2.0 * np.pi)
-                ei = imp * ndtr(z) + sd_pred * pdf
+                cdf_z = np.array([norm_cdf(float(zi)) for zi in z], dtype=np.float64)
+                ei = imp * cdf_z + sd_pred * pdf
                 cand = pool[int(np.argmax(ei))]
 
             score = float(objective_fn(cand))

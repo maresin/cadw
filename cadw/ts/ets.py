@@ -560,8 +560,8 @@ class ETSForecaster(ForecasterBase):
 
     def prediction_interval(self, steps, level=0.95):
         """Gaussian 95% interval around the point forecasts."""
-        from scipy.stats import norm
-        z = float(norm.ppf(0.5 + level / 2.0))
+        from cadw.ops.stats import norm_ppf
+        z = float(norm_ppf(0.5 + level / 2.0))
         f = self.predict(steps)
         assert self.sigma2_ is not None
         sig = float(np.sqrt(self.sigma2_))

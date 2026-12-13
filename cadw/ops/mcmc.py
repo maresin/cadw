@@ -94,7 +94,10 @@ def sgmcmc(
     Raises:
       ValueError: constraint 2*C >= lr*V_hat violated.
     """
-    from scipy import linalg as la
+    def _psd_sqrtm(mat: np.ndarray) -> np.ndarray:
+        sym = 0.5 * (mat + mat.T)
+        w, v = np.linalg.eigh(sym)
+        return (v * np.sqrt(np.maximum(w, 0.0))) @ v.T
 
     theta = np.asarray(theta_init, dtype=np.float64).copy()
     if theta.ndim != 1:
@@ -126,7 +129,7 @@ def sgmcmc(
         Minv = np.asarray(Minv, dtype=np.float64)
         if Minv.shape != (d, d):
             raise ValueError(f"Minv shape {Minv.shape}, expected ({d},{d})")
-        sqrtM = la.sqrtm(la.inv(Minv))
+        sqrtM = _psd_sqrtm(np.linalg.inv(Minv))
         prer = lr * Minv
         fric = lr * C @ Minv
 
@@ -138,7 +141,7 @@ def sgmcmc(
             f"sgmcmc: constraint 2*C >= lr*V_hat violated "
             f"(min eig(C - 0.5*lr*V_hat)={eigvals.min():.3e}). "
             f"Increase C or decrease lr/V_hat.")
-    sqrt_noise = la.sqrtm(2.0 * noise_matrix * lr)
+    sqrt_noise = _psd_sqrtm(2.0 * noise_matrix * lr)
 
     mg = memory_guard or df._memory_guard
     if batch_size is None:

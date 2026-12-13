@@ -17,6 +17,8 @@ matrix beta (K x V) + alpha, independent of the number of documents.
 """
 from __future__ import annotations
 
+from typing import Any
+
 import math
 import re
 import shutil
@@ -42,9 +44,20 @@ def tokenize(text):
     return [t for t in _TOKEN_RE.findall(str(text).lower()) if len(t) > 1]
 
 
-def _digamma(x):
-    from scipy.special import digamma
-    return digamma(x)
+def _digamma(x) -> Any:
+    arr = np.asarray(x, dtype=np.float64)
+    is_scalar = arr.ndim == 0
+    a = arr.reshape(-1).copy()
+    res = np.zeros_like(a, dtype=np.float64)
+    mask = a < 6.0
+    while np.any(mask):
+        res[mask] -= 1.0 / a[mask]
+        a[mask] += 1.0
+        mask = a < 6.0
+    inv = 1.0 / a
+    inv2 = inv * inv
+    res += np.log(a) - 0.5 * inv - inv2 * (1.0 / 12.0 - inv2 * (1.0 / 120.0 - inv2 / 252.0))
+    return float(res[0]) if is_scalar else res.reshape(arr.shape)
 
 
 def _tokenize_to_csr(texts, idx, V):

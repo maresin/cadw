@@ -227,19 +227,24 @@ def normalize_weights(
 # ============================================================================
 
 def ks_2samp(a, b):
-    """Two-sample Kolmogorov-Smirnov statistic and asymptotic p-value.
-
-    Moved from cadw.ops.drift (v0.9.153). scipy required for p-value.
-    """
-    from scipy.stats import ks_2samp as _ks
-    a = np.asarray(a, dtype=np.float64)
-    b = np.asarray(b, dtype=np.float64)
+    """Two-sample Kolmogorov-Smirnov statistic and asymptotic p-value (pure NumPy + math)."""
+    import math as _math
+    a = np.sort(np.asarray(a, dtype=np.float64))
+    b = np.sort(np.asarray(b, dtype=np.float64))
     if a.size == 0 or b.size == 0:
         raise ValueError("ks_2samp: both samples must be non-empty")
-    stat_a: Any
-    pval_a: Any
-    stat_a, pval_a = _ks(a, b, method="asymp")
-    return float(stat_a), float(pval_a)
+    all_v = np.concatenate([a, b])
+    cdf_a = np.searchsorted(a, all_v, side="right") / float(a.size)
+    cdf_b = np.searchsorted(b, all_v, side="right") / float(b.size)
+    d = float(np.max(np.abs(cdf_a - cdf_b)))
+    en = _math.sqrt((a.size * b.size) / float(a.size + b.size))
+    lam = (en + 0.12 + 0.11 / en) * d
+    if lam <= 0.0:
+        p_val = 1.0
+    else:
+        p_val = 2.0 * sum(((-1.0) ** (k - 1)) * _math.exp(-2.0 * (k * k) * (lam * lam)) for k in range(1, 20))
+        p_val = min(1.0, max(0.0, p_val))
+    return float(d), float(p_val)
 
 
 # Alias for YAML card refs (cards use 'ks_2sample'; function is 'ks_2samp').
