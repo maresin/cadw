@@ -121,3 +121,22 @@ def test_tabular_forecasters_feature_matrix_and_ensemble_dedup():
     assert 'ts_hour' in inner_gbdt._feature_names and 'ts_hour_sin' in inner_gbdt._feature_names
     fc = ens.predict(3)
     assert len(fc) == 3 and np.all(np.isfinite(fc))
+
+def test_tabular_forecaster_chained_target_transform():
+    from cadw.ts.target_transforms import Differencer, STLTransformer
+    n_train, horizon, period = 48, 6, 12
+    t = np.arange(n_train + horizon, dtype=np.float64)
+    y_all = 10.0 + 0.8 * t + 5.0 * np.sin(2.0 * np.pi * t / period)
+    df_tr = CadwDataFrame.from_table(
+        pa.table({"y": pa.array(y_all[:n_train], type=pa.float64())}),
+        memory_guard=MemoryGuard(max_memory_mb=32.0),
+    )
+    m = GBDTForecaster(
+        mode="recursive", lags=(1, 2, 3), n_estimators=40, max_depth=3,
+        target_transform=[STLTransformer(period=period), Differencer(lags=1)],
+    )
+    m.fit(df_tr, target_col="y")
+    preds = m.predict(horizon)
+    rmse = float(np.sqrt(np.mean((y_all[n_train:] - preds) ** 2)))
+    assert rmse < 1.5
+

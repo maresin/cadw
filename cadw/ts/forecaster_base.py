@@ -522,19 +522,25 @@ class TabularForecasterBase(ForecasterBase):
         self.target_transform = target_transform
         self._fitted_target_transform_: Optional[Any] = None
 
-    def _resolve_target_transformer(self):
+    def _resolve_target_transformers(self) -> list[Any]:
         tt = self.target_transform
         if tt is None:
-            return None
-        if isinstance(tt, str):
-            from cadw.ts.target_transforms import AutoStationarizer, Differencer
-            key = tt.strip().lower()
-            if key == "auto":
-                return AutoStationarizer()
-            if key == "diff":
-                return Differencer(lags=1)
-            raise ValueError(f"TabularForecasterBase: unknown target_transform {tt!r}")
-        return tt
+            return []
+        items = list(tt) if isinstance(tt, (list, tuple)) else [tt]
+        out: list[Any] = []
+        for item in items:
+            if isinstance(item, str):
+                from cadw.ts.target_transforms import AutoStationarizer, Differencer
+                key = item.strip().lower()
+                if key == "auto":
+                    out.append(AutoStationarizer())
+                elif key == "diff":
+                    out.append(Differencer(lags=1))
+                else:
+                    raise ValueError(f"TabularForecasterBase: unknown target_transform {item!r}")
+            elif item is not None:
+                out.append(item)
+        return out
 
     def _prepare_features(self, df, *, fit: bool = True, target: Optional[str] = None, phase: str = "all"):
         cur = df
@@ -559,19 +565,28 @@ class TabularForecasterBase(ForecasterBase):
         return cur
 
     def _fit_target_series(self, y: np.ndarray) -> np.ndarray:
-        tr = self._resolve_target_transformer()
-        if tr is None:
-            self._fitted_target_transform_ = None
+        trs = self._resolve_target_transformers()
+        if not trs:
+            self._fitted_target_transform_ = []
             return y
-        tr.fit(y)
-        self._fitted_target_transform_ = tr
-        return tr.transform(y)
+        cur = y
+        fitted: list[Any] = []
+        for tr in trs:
+            tr.fit(cur)
+            cur = tr.transform(cur)
+            fitted.append(tr)
+        self._fitted_target_transform_ = fitted
+        return cur
 
     def _inverse_target_forecast(self, y_pred: np.ndarray, steps: int) -> np.ndarray:
-        tr = self._fitted_target_transform_
-        if tr is None:
+        trs = self._fitted_target_transform_
+        if not trs:
             return y_pred
-        return tr.inverse_transform(y_pred, steps=steps)
+        items = trs if isinstance(trs, list) else [trs]
+        cur = y_pred
+        for tr in reversed(items):
+            cur = tr.inverse_transform(cur, steps=steps)
+        return cur
 
     def _collect_exog_cols(self, df, target_col: str, time_col: Optional[str] = None, group_col: Optional[str] = None) -> list[str]:
         skip = {target_col}
