@@ -152,3 +152,15 @@ class _MiscMixin(_DataFrameMixinBase):
             return rules.validate(self._as_df(), raise_on_error=raise_on_error)
         val = SchemaValidator(rules=rules, strict=strict, raise_on_error=raise_on_error, run_name=run_name)
         return val.validate(self._as_df())
+
+
+    def detect_drift(self, reference_df, *, columns=None, psi_threshold: float = 0.2, p_value_threshold: float = 0.05, share_threshold: float = 0.3):
+        """Compare this DataFrame against a reference DataFrame using PSI, KS, and Chi2 tests."""
+        from cadw.ops.drift_detector import DriftDetector
+        det = DriftDetector(
+            columns=columns,
+            psi_threshold=psi_threshold,
+            p_value_threshold=p_value_threshold,
+            share_threshold=share_threshold,
+        ).fit(reference_df)
+        return det.detect(self._as_df())
