@@ -118,9 +118,159 @@ def _predict_quantiles(model, steps, q):
         return None
 
 
+
+def _eval_1d_metric(m: str, y_true: np.ndarray, y_pred: np.ndarray, y_tr: np.ndarray, seasonal_period: int) -> float:
+    if m == "mae":
+        return _mae(y_true, y_pred)
+    if m == "rmse":
+        return _rmse(y_true, y_pred)
+    if m == "mape":
+        return _mape(y_true, y_pred)
+    if m == "smape":
+        return _smape(y_true, y_pred)
+    if m == "mase":
+        return _mase(y_true, y_pred, y_tr, seasonal_period)
+    if m == "wape":
+        return _wape(y_true, y_pred)
+    if m == "mqlike":
+        return _mqlike(y_true, y_pred)
+    return float("nan")
+
+
+def _backtest_multivariate(
+    df, forecaster, *,
+    cols: list[str], time_col: str,
+    group_col=None,
+    horizon: int = 1, n_folds: int = 5,
+    strategy: str = "expanding",
+    train_size=None, step=None,
+    metrics: tuple[str, ...] = _DEFAULT_METRICS,
+    seasonal_period: int = 1,
+    conformal_alpha=None,
+):
+    from .forecaster_base import _extract_series
+    import pyarrow as pa
+    from cadw import CadwDataFrame
+
+    mg = getattr(df, "_memory_guard", None)
+    group_values = [None]
+    if group_col is not None:
+        seen = []
+        seen_set = set()
+        for batch in df._iter_arrow_batches(batch_size=10_000):
+            for v in batch.column(group_col).to_pylist():
+                if v not in seen_set:
+                    seen_set.add(v)
+                    seen.append(v)
+        group_values = seen
+
+    folds_rows = []
+    summary_rows = []
+    k_vars = len(cols)
+
+    for gv in group_values:
+        arrs = [
+            _extract_series(df, c, time_col=time_col, group_col=group_col, group_value=gv)
+            for c in cols
+        ]
+        n_min = min(a.size for a in arrs)
+        Y = np.column_stack([a[:n_min] for a in arrs])
+        valid_mask = np.all(np.isfinite(Y), axis=1)
+        Y = Y[valid_mask]
+        n = Y.shape[0]
+
+        min_required = (
+            (train_size if train_size else max(horizon + 1, n // (n_folds + 1)))
+            + horizon * n_folds
+        )
+        if n < min_required:
+            folds_rows.append({
+                "group": gv, "fold": -1, "metric": "SKIPPED",
+                "value": f"insufficient rows (n={n} < {min_required})",
+                "n_train": 0, "n_test": 0,
+            })
+            continue
+
+        st = step if step is not None else horizon
+        if strategy == "expanding":
+            init_train = train_size if train_size is not None else max(horizon + 1, n // (n_folds + 1))
+            folds = _folds_expanding(n, horizon, n_folds, init_train, st)
+        else:
+            folds = _folds_sliding(n, horizon, n_folds, train_size, st)
+
+        per_metric_avg: dict[str, list[float]] = {m: [] for m in metrics}
+        per_metric_col: dict[str, list[float]] = {f"{m}[{c}]": [] for m in metrics for c in cols}
+        abs_errs: list[np.ndarray] = []
+
+        for fi, (te, test_end) in enumerate(folds):
+            start_idx = 0 if strategy == "expanding" else (te - train_size)
+            Y_tr = Y[start_idx:te]
+            Y_te = Y[te:test_end]
+            n_tr, n_te = Y_tr.shape[0], Y_te.shape[0]
+
+            model = _clone_forecaster(forecaster)
+            tr_tbl = pa.table({c: pa.array(Y_tr[:, j], type=pa.float64()) for j, c in enumerate(cols)})
+            train_df = CadwDataFrame.from_table(tr_tbl, memory_guard=mg)
+            model.fit(train_df, list(cols))
+            raw_fc = model.forecast_vector(horizon) if hasattr(model, "forecast_vector") else model.predict(horizon)
+            fc = np.asarray(raw_fc, dtype=np.float64)
+            if fc.ndim == 1:
+                fc = fc.reshape(horizon, k_vars)
+            fc = fc[:horizon, :k_vars]
+            abs_errs.append(np.abs(Y_te - fc))
+
+            for m in metrics:
+                col_vals: list[float] = []
+                for j, c in enumerate(cols):
+                    vj = _eval_1d_metric(m, Y_te[:, j], fc[:, j], Y_tr[:, j], seasonal_period)
+                    col_vals.append(vj)
+                    key_c = f"{m}[{c}]"
+                    per_metric_col[key_c].append(vj)
+                    folds_rows.append({
+                        "group": gv, "fold": fi, "metric": key_c,
+                        "value": vj, "n_train": n_tr, "n_test": n_te,
+                    })
+                v_avg = float(np.nanmean(col_vals)) if col_vals else float("nan")
+                per_metric_avg[m].append(v_avg)
+                folds_rows.append({
+                    "group": gv, "fold": fi, "metric": m,
+                    "value": v_avg, "n_train": n_tr, "n_test": n_te,
+                })
+
+        for key_m, vals in list(per_metric_avg.items()) + list(per_metric_col.items()):
+            if not vals:
+                continue
+            arr = np.asarray(vals, dtype=np.float64)
+            valid = arr[~np.isnan(arr)]
+            summary_rows.append({
+                "group": gv, "metric": key_m,
+                "mean": float(valid.mean()) if len(valid) else float("nan"),
+                "std": float(valid.std(ddof=1)) if len(valid) > 1 else 0.0,
+                "n_folds": len(vals),
+            })
+
+        if conformal_alpha is not None and abs_errs:
+            err_stack = np.stack(abs_errs, axis=0)
+            m_f = err_stack.shape[0]
+            q_level = min(1.0, np.ceil((m_f + 1) * (1.0 - float(conformal_alpha))) / m_f)
+            radii = np.quantile(err_stack, q_level, axis=0)
+            for h_i in range(horizon):
+                summary_rows.append({
+                    "group": gv, "metric": f"conformal_radius_h{h_i + 1}",
+                    "mean": float(np.mean(radii[h_i])), "std": 0.0, "n_folds": m_f,
+                })
+                for j, c in enumerate(cols):
+                    summary_rows.append({
+                        "group": gv, "metric": f"conformal_radius_h{h_i + 1}[{c}]",
+                        "mean": float(radii[h_i, j]), "std": 0.0, "n_folds": m_f,
+                    })
+
+    return summary_rows, folds_rows
+
+
 def backtest_forecaster(
     df, forecaster, *,
-    target_col, time_col,
+    target_col=None, target_cols=None, time_col,
     group_col=None,
     horizon=1, n_folds=5,
     strategy="expanding",
@@ -191,12 +341,29 @@ def backtest_forecaster(
     if not (0.0 < msis_alpha < 1.0):
         raise ValueError(
             f"backtest: msis_alpha must be in (0, 1); got {msis_alpha}")
-    if target_col not in df._columns:
-        raise KeyError(f"backtest: target_col {target_col!r} not in df")
     if time_col not in df._columns:
         raise KeyError(f"backtest: time_col {time_col!r} not in df")
     if group_col is not None and group_col not in df._columns:
         raise KeyError(f"backtest: group_col {group_col!r} not in df")
+    mv_cols: list[str] | None = None
+    if target_cols is not None:
+        mv_cols = list(target_cols)
+    elif isinstance(target_col, (list, tuple)):
+        mv_cols = list(target_col)
+    if mv_cols is not None:
+        if not mv_cols:
+            raise ValueError("backtest: target_cols must be non-empty")
+        for c in mv_cols:
+            if c not in df._columns:
+                raise KeyError(f"backtest: target column {c!r} not in df")
+        return _backtest_multivariate(
+            df, forecaster, cols=mv_cols, time_col=time_col, group_col=group_col,
+            horizon=horizon, n_folds=n_folds, strategy=strategy, train_size=train_size,
+            step=step, metrics=metrics, seasonal_period=seasonal_period,
+            conformal_alpha=conformal_alpha,
+        )
+    if target_col is None or target_col not in df._columns:
+        raise KeyError(f"backtest: target_col {target_col!r} not in df")
 
     # Partition into groups (streaming -> per-group rows in memory;
     # backtest series are typically small enough that the whole target

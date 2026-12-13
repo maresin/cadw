@@ -405,3 +405,30 @@ def test_ts_classifiers_stepwise_panel_and_hivecote():
         _collect_table(hc2.predict(df_ws)).column("prediction").to_numpy(),
         hc_pred.column("prediction").to_numpy(),
     )
+
+def test_multivariate_backtest_var_bvar_vecm():
+    from cadw.ts import BVARModel, VARModel, VECMModel, backtest_forecaster
+
+    rng = np.random.default_rng(7)
+    n = 60
+    t = np.arange(n, dtype=np.int64)
+    rw = np.cumsum(rng.normal(0.0, 0.3, size=n)) + 10.0
+    y1 = rw + rng.normal(0.0, 0.2, size=n)
+    y2 = 2.0 * rw + 5.0 + rng.normal(0.0, 0.2, size=n)
+    df_mv = CadwDataFrame.from_table(
+        pa.table({"t": pa.array(t), "y1": pa.array(y1), "y2": pa.array(y2)}),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+
+    for model in (
+        VARModel(p=2, columns=["y1", "y2"]),
+        BVARModel(p=2, columns=["y1", "y2"]),
+        VECMModel(k_ar_diff=2, coint_rank=1, columns=["y1", "y2"]),
+    ):
+        summ, folds = backtest_forecaster(
+            df_mv, model, target_cols=["y1", "y2"], time_col="t",
+            horizon=3, n_folds=3, metrics=("mae", "rmse"), conformal_alpha=0.1,
+        )
+        m_names = {r["metric"] for r in summ}
+        assert {"mae", "rmse", "mae[y1]", "rmse[y2]", "conformal_radius_h1", "conformal_radius_h1[y1]"}.issubset(m_names)
+        assert len(folds) > 0
