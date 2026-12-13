@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-14 (Native Simplex LP, ADMM QP, Model-Based OptimizationStep & Pipeline.solve)
+
+### Added
+- **Native LP & QP Solvers (`cadw/ops/optim.py`):**
+  - Added `solve_lp_simplex` (two-phase tableau simplex with Bland's anti-cycling rule) and `solve_qp_admm` (ADMM quadratic programming solver with general equality, inequality, and box constraints) in pure NumPy.
+- **Universal Model-Based `OptimizationStep` & `Pipeline.solve()` (`cadw/ml/opt_step.py`, `cadw/pipeline.py`):**
+  - Added `OptimizationStep(Model)` supporting both final-stage `Pipeline` execution (`pipe.add_step(...); pipe.solve(df)`) and embedded predictor estimators (`OptimizationStep(estimator=...)`), arbitrary linear/quadratic objectives, multiple inequality/equality constraints, per-group constraints, and column-valued bounds.
+
 ## — 2026-12-14 (Streaming oLBFGS, FTRL-Proximal, Frank-Wolfe & Nelder-Mead Solvers + Updated RAM Metadata)
 
 ### Added
