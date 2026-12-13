@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Future Exogenous & Calendar Feature Updates via future_df in Tabular Forecasters)
+
+### Added
+- **Multi-Step `future_df` Support (`cadw/ts/forecaster_base.py`, `gbdt_forecaster.py`, `cadwboost_forecaster.py`, `meta_forecasters.py`, `ensemble.py`):**
+  - Added `future_df` support to `TabularForecasterBase._prepare_future_exog` and `predict(steps, future_df=...)` across `GBDTForecaster`, `CADWBoostForecaster`, `TransformedTargetForecaster`, `AutoForecastPipeline`, and `EnsembleForecaster` so calendar and exogenous features update at every step of long-horizon forecasts.
+
 ## — 2026-12-13 (Chained target_transform Pipelines in TabularForecasterBase)
 
 ### Added
