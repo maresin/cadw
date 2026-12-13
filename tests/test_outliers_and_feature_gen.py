@@ -1,0 +1,87 @@
+"""Tests for Winsorizer, IQRClipper, GroupAggFeatures, AutoInteractionSelector, Catch22Features, and TabularForecasterBase."""
+from __future__ import annotations
+
+import numpy as np
+import pyarrow as pa
+
+from cadw import CadwDataFrame, Pipeline
+from cadw.core.memory_guard import MemoryGuard
+from cadw.prep import (
+    AutoInteractionSelector,
+    Catch22Features,
+    GroupAggFeatures,
+    IQRClipper,
+    Winsorizer,
+)
+from cadw.ts.forecaster_base import TabularForecasterBase
+from cadw.ts.gbdt_forecaster import GBDTForecaster
+
+def _collect_table(df: CadwDataFrame) -> pa.Table:
+    return pa.Table.from_batches(list(df._iter_filtered_batches()))
+
+def test_winsorizer_and_iqr_clipper():
+    vals = np.array([10.0, 11.0, 12.0, 10.5, 11.5, 10.2, 11.8, 10.9, 11.1, 1000.0], dtype=np.float64)
+    df = CadwDataFrame.from_table(pa.table({"x": pa.array(vals, type=pa.float64())}), memory_guard=MemoryGuard(max_memory_mb=64.0))
+
+    iqr = IQRClipper(["x"], factor=1.5, add_indicator=True).fit(df)
+    out_iqr = _collect_table(iqr.transform(df))
+    clipped = out_iqr.column("x").to_numpy()
+    flags = out_iqr.column("x_is_outlier").to_numpy()
+    assert clipped[-1] < 20.0
+    assert flags[-1] == 1.0 and np.sum(flags[:-1]) == 0.0
+
+    win = Winsorizer(["x"], limits=(0.1, 0.1), add_indicator=False).fit(df)
+    out_win = _collect_table(win.transform(df)).column("x").to_numpy()
+    assert np.max(out_win) < 1000.0
+
+def test_group_agg_auto_interaction_and_catch22(tmp_path):
+    rng = np.random.default_rng(42)
+    n = 80
+    g = ["A"] * 40 + ["B"] * 40
+    t = np.concatenate([np.arange(40), np.arange(40)]).astype(np.int64)
+    x0 = np.concatenate([rng.normal(10.0, 1.0, 40), rng.normal(100.0, 5.0, 40)])
+    x1 = rng.uniform(1.0, 5.0, n)
+    y = 3.0 * (x0 * x1) + rng.normal(0.0, 0.2, n)
+    df = CadwDataFrame.from_table(
+        pa.table({
+            "g": pa.array(g), "t": pa.array(t, type=pa.int64()),
+            "x0": pa.array(x0, type=pa.float64()), "x1": pa.array(x1, type=pa.float64()),
+            "y": pa.array(y, type=pa.float64()),
+        }),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+
+    pipe = Pipeline(memory_guard=MemoryGuard(max_memory_mb=64.0))
+    pipe.add_step("gagg", GroupAggFeatures("g", ["x0"]))
+    pipe.add_step("inter", AutoInteractionSelector(["x0", "x1"], y_col="y", top_k=1))
+    pipe.fit(df, target="y")
+
+    pdir = tmp_path / "fg_pipe"
+    pipe.to_json(pdir)
+    restored = Pipeline.from_json(pdir)
+    out = _collect_table(restored.transform(df))
+    assert "x0_by_g_zscore" in out.column_names
+    assert "x0_mul_x1" in out.column_names
+
+    c22 = _collect_table(Catch22Features("g", "t", "x0").fit(df).transform(df))
+    assert c22.num_rows == 2
+    assert "x0_cid_ce" in c22.column_names and "x0_permutation_entropy" in c22.column_names
+
+def test_tabular_forecaster_base_with_trend_transform():
+    from cadw.prep import CalendarFeatures
+    assert issubclass(GBDTForecaster, TabularForecasterBase)
+    t = pa.array(np.arange(1_700_000_000, 1_700_000_000 + 40 * 3600, 3600, dtype=np.int64), type=pa.timestamp("s"))
+    y = 2.0 * np.arange(40, dtype=np.float64) + 5.0
+    df_ts = CadwDataFrame.from_table(
+        pa.table({"ts": t, "y": pa.array(y, type=pa.float64())}),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+    m = GBDTForecaster(
+        mode="recursive", lags=(1, 2), n_estimators=50, max_depth=2,
+        feature_steps=[CalendarFeatures("ts", features=("hour",))],
+        target_transform="diff",
+    )
+    m.fit(df_ts, target_col="y")
+    preds = m.predict(3)
+    assert len(preds) == 3
+    assert preds[2] > preds[1] > preds[0] > 80.0

@@ -1,6 +1,8 @@
 """CADWBoostForecaster — time-series forecaster built on CADWBoost (Model step)."""
 from __future__ import annotations
 
+from cadw.ts.forecaster_base import TabularForecasterBase
+
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:
@@ -40,7 +42,7 @@ def _make_y_direct(series: np.ndarray, lags: tuple[int, ...], horizon: int):
     return X, y
 
 
-class CADWBoostForecaster(ForecasterBase):
+class CADWBoostForecaster(TabularForecasterBase):
     """CADWBoost-based forecaster inheriting from ForecasterBase(Model).
 
     Supports both:
@@ -58,11 +60,13 @@ class CADWBoostForecaster(ForecasterBase):
         max_depth: int = 4,
         learning_rate: float = 0.1,
         random_state: int = 0,
+        feature_steps=None,
+        target_transform=None,
         *,
         output_col: str = "forecast",
         **boost_kwargs,
     ):
-        super().__init__(output_col=output_col)
+        super().__init__(feature_steps=feature_steps, target_transform=target_transform, output_col=output_col)
         if mode not in ("recursive", "direct"):
             raise ValueError(f"mode must be 'recursive'|'direct'; got {mode!r}")
         self.lags = tuple(int(l) for l in lags)

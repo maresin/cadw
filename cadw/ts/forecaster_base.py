@@ -38,7 +38,7 @@ from __future__ import annotations
 from cadw.core.approximation import ApproximationMixin
 from cadw.steps.base import Model
 
-from typing import TYPE_CHECKING, Optional, overload
+from typing import TYPE_CHECKING, Any, Optional, overload
 
 if TYPE_CHECKING:
     from cadw.dataframe import CadwDataFrame
@@ -506,6 +506,71 @@ from .sarima import (  # noqa: E402, F401
     _integrate_back,
     _seasonal_difference,
 )
+
+class TabularForecasterBase(ForecasterBase):
+    """Base class for tabular/tree forecasters supporting idempotent feature_steps and target_transform."""
+
+    def __init__(
+        self,
+        *,
+        feature_steps: Optional[list] = None,
+        target_transform: Optional[Any] = None,
+        output_col: str = "forecast",
+    ) -> None:
+        super().__init__(output_col=output_col)
+        self.feature_steps: list = list(feature_steps) if feature_steps is not None else []
+        self.target_transform = target_transform
+        self._fitted_target_transform_: Optional[Any] = None
+
+    def _resolve_target_transformer(self):
+        tt = self.target_transform
+        if tt is None:
+            return None
+        if isinstance(tt, str):
+            from cadw.ts.target_transforms import AutoStationarizer, Differencer
+            key = tt.strip().lower()
+            if key == "auto":
+                return AutoStationarizer()
+            if key == "diff":
+                return Differencer(lags=1)
+            raise ValueError(f"TabularForecasterBase: unknown target_transform {tt!r}")
+        return tt
+
+    def _prepare_features(self, df, *, fit: bool = True, target: Optional[str] = None):
+        cur = df
+        for step in self.feature_steps:
+            out_cols = step.output_columns() if hasattr(step, "output_columns") else []
+            if out_cols and all(c in cur.columns for c in out_cols):
+                continue
+            if fit and hasattr(step, "fit"):
+                step.fit(cur, target=target)
+            if hasattr(step, "transform"):
+                cur = step.transform(cur)
+        return cur
+
+    def _fit_target_series(self, y: np.ndarray) -> np.ndarray:
+        tr = self._resolve_target_transformer()
+        if tr is None:
+            self._fitted_target_transform_ = None
+            return y
+        tr.fit(y)
+        self._fitted_target_transform_ = tr
+        return tr.transform(y)
+
+    def _inverse_target_forecast(self, y_pred: np.ndarray, steps: int) -> np.ndarray:
+        tr = self._fitted_target_transform_
+        if tr is None:
+            return y_pred
+        return tr.inverse_transform(y_pred, steps=steps)
+
+    def feature_steps_bytes(self, dc=None) -> int:
+        total = 0
+        for step in self.feature_steps:
+            if hasattr(step, "estimate_state_bytes"):
+                total += int(step.estimate_state_bytes(dc))
+        return total
+
+
 from .gbdt_forecaster import (  # noqa: E402, F401
     GBDTForecaster,
     _NumpyReg,
@@ -535,6 +600,7 @@ def get_forecaster(name, **kwargs):
 
 __all__ = [
     "ForecasterBase",
+    "TabularForecasterBase",
     "NaiveForecaster",
     "SARIMAForecaster",
     "GBDTForecaster",

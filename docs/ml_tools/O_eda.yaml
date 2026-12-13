@@ -554,6 +554,280 @@ subtypes:
   - Categorical columns to one-hot
   - Continuous variables to bins
   - Interaction features for linear models
+  - name: Winsorizer
+    display_name: Winsorizer (Out-of-Core Quantile Tail Clipper)
+    aliases: []
+    tier: baseline
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: Winsorizer
+    step_module: cadw.prep.outliers
+    roles:
+    - representation
+    purpose: 'Out-of-core quantile tail clipping capping extreme values at [lower_q, upper_q] with optional binary outlier indicator columns.'
+    real_life_examples:
+    - Heavy-tailed financial and sensor features before linear/neural models
+    config:
+      limits: list
+      add_indicator: bool
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: feature_engine.outliers.Winsorizer
+      algorithm_source_url: https://trainindata.com
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: preprocessing
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: outlier clipping evaluated via downstream pipelines.'
+    cadw_function: Winsorizer
+    cadw_module: cadw.prep.outliers
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: d * 32 + 2.0 * batch * row_size + 262144
+    formula_evidence:
+      state_bounds: outliers.py -- per-column (lo, hi) quantile bounds (d * 32 B) + 256 KiB Arrow workspace
+    min_ram_formula: 1 * 32 + 2.0 * 1 * row_size + 262144
+    min_ram_evidence:
+      derived_from: ram_formula (d=1, batch=1)
+    state_type: aggregation
+    state_class: O(d)
+    bounded_state_dims:
+      d: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: per-column external quantile estimation.
+      predict: per-batch vectorized clipping and optional indicator emission.
+    primitive_reuse:
+    - quantile
+    ooc_status: achieved
+  - name: IQRClipper
+    display_name: IQRClipper (Out-of-Core Tukey Fence Outlier Clipper)
+    aliases: []
+    tier: baseline
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: IQRClipper
+    step_module: cadw.prep.outliers
+    roles:
+    - representation
+    purpose: 'Out-of-core Tukey fence outlier clipper [Q1 - factor * IQR, Q3 + factor * IQR] with optional outlier flags.'
+    real_life_examples:
+    - Automated anomaly capping on noisy industrial telemetry
+    config:
+      factor: float
+      add_indicator: bool
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: feature_engine.outliers.OutlierTrimmer
+      algorithm_source_url: https://trainindata.com
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: preprocessing
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: Tukey IQR capping evaluated via downstream pipelines.'
+    cadw_function: IQRClipper
+    cadw_module: cadw.prep.outliers
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: d * 32 + 2.0 * batch * row_size + 262144
+    formula_evidence:
+      state_bounds: outliers.py -- per-column Tukey fence bounds (d * 32 B) + 256 KiB Arrow workspace
+    min_ram_formula: 1 * 32 + 2.0 * 1 * row_size + 262144
+    min_ram_evidence:
+      derived_from: ram_formula (d=1, batch=1)
+    state_type: aggregation
+    state_class: O(d)
+    bounded_state_dims:
+      d: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: per-column Q1/Q3 quantile reduction.
+      predict: per-batch vectorized clipping.
+    primitive_reuse:
+    - quantile
+    ooc_status: achieved
+  - name: GroupAggFeatures
+    display_name: GroupAggFeatures (Deep Feature Synthesis Group Aggregations)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: GroupAggFeatures
+    step_module: cadw.prep.feature_gen
+    roles:
+    - representation
+    purpose: 'Kanter & Veeramachaneni 2015 (Deep Feature Synthesis) / Zhang et al. 2023 (OpenFE) — out-of-core group-by mean, relative group diff, and within-group z-score via external_sort.'
+    real_life_examples:
+    - Customer/merchant relative transaction amount and within-category anomaly z-scores
+    config:
+      group_col: string
+      include_zscore: bool
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: featuretools.dfs
+      algorithm_source_url: https://alteryx.com
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: feature_engineering
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: OpenFE/DFS group-by features evaluated via downstream tabular pipelines.'
+    cadw_function: GroupAggFeatures
+    cadw_module: cadw.prep.feature_gen
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: K * d * 128 + 2.5 * batch * row_size + 524288
+    formula_evidence:
+      state_vocab: feature_gen.py -- per-group (mean, std) dictionary (K * d * 128 B) + 512 KiB workspace
+    min_ram_formula: 1 * 1 * 128 + 2.5 * 1 * row_size + 524288
+    min_ram_evidence:
+      derived_from: ram_formula (K=1, d=1, batch=1)
+    state_type: aggregation
+    state_class: O(K)
+    bounded_state_dims:
+      K: 1
+      d: 1
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: external_sort on group_col with run-length mean/std aggregation.
+      predict: per-batch group lookup emitting mean, diff, and z-score columns.
+    primitive_reuse:
+    - external_sort
+    ooc_status: achieved
+  - name: AutoInteractionSelector
+    display_name: AutoInteractionSelector (OpenFE Two-Stage Arithmetic Feature Synthesis)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: AutoInteractionSelector
+    step_module: cadw.prep.feature_gen
+    roles:
+    - representation
+    purpose: 'Zhang et al. 2023 (OpenFE, ICML) — single-pass O(d^2) screen-and-select synthesis of pairwise arithmetic interactions (+, -, *, /) keeping top-K highest target F-score features.'
+    real_life_examples:
+    - Automated ratio and product discovery on financial and tabular Kaggle benchmarks
+    config:
+      top_k: int
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: openfe.OpenFE
+      algorithm_source_url: https://arxiv.org
+      algorithm_source_kind: paper
+      attribution: literature
+      task_type: feature_engineering
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: OpenFE ICML 2023 screen-and-select interaction synthesis.'
+    cadw_function: AutoInteractionSelector
+    cadw_module: cadw.prep.feature_gen
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: d * d * 64 + 2.0 * batch * row_size + 262144
+    formula_evidence:
+      state_cands: feature_gen.py -- candidate interaction sufficient statistics (d^2 * 64 B) + 256 KiB Arrow workspace
+    min_ram_formula: 1 * 1 * 64 + 2.0 * 1 * row_size + 262144
+    min_ram_evidence:
+      derived_from: ram_formula (d=1, batch=1)
+    state_type: aggregation
+    state_class: O(d^2)
+    bounded_state_dims:
+      d: 2
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: single-pass streaming F-statistic screening across candidate arithmetic pairs.
+      predict: per-batch evaluation of top-K selected arithmetic formulas.
+    primitive_reuse:
+    - reduce
+    ooc_status: achieved
+  - name: Catch22Features
+    display_name: Catch22Features (Canonical Time-Series Characteristics)
+    aliases: []
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: Catch22Features
+    step_module: cadw.prep.ts_features
+    roles:
+    - representation
+    purpose: 'Lubba et al. 2019 (catch22) / Christ et al. 2018 (tsfresh) — extract high-signal time-series dynamics (cid_ce, longest_strike_above_mean, number_crossing_mean, autocorr_lag1, permutation_entropy) per group.'
+    real_life_examples:
+    - Sensor classification, predictive maintenance, and ECG/EEG sequence summarization
+    config:
+      group_col: string
+      time_col: string
+      value_col: string
+    benchmark_results:
+    - benchmark: OpenML_Benchmarks
+      benchmark_url: https://openml.org
+      algorithm: pycatch22.catch22_all
+      algorithm_source_url: https://springer.com
+      algorithm_source_kind: paper
+      attribution: literature
+      task_type: feature_engineering
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: catch22 canonical time-series feature extractor.'
+    cadw_function: Catch22Features
+    cadw_module: cadw.prep.ts_features
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: 2.5 * batch * row_size + 524288
+    formula_evidence:
+      state_stream: ts_features.py -- streaming per-group series summary over external_sort + 512 KiB workspace
+    min_ram_formula: 2.5 * 1 * row_size + 524288
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
+    state_type: aggregation
+    state_class: O(1)
+    bounded_state: true
+    n_scalability: full
+    streaming_strategy:
+      fit: stateless schema registration.
+      predict: external_sort by (group_col, time_col) with streaming per-group catch22 feature emission.
+    primitive_reuse:
+    - external_sort
+    ooc_status: achieved
   benchmarks:
   - name: OpenML_Benchmarks
     url: https://www.openml.org/search?type=benchmark

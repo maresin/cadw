@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pyarrow as pa
 from cadw.prep.ts_features import _BATCH, _check, make_features
-from .forecaster_base import ForecasterBase, _bind_memory_guard, _check_df, _extract_series
+from .forecaster_base import ForecasterBase, TabularForecasterBase, _bind_memory_guard, _check_df, _extract_series
 
 # ==================== GBDTForecaster ====================
 
@@ -136,7 +136,7 @@ class _NumpyReg:
             obj.model = None
         return obj
 
-class GBDTForecaster(ForecasterBase):
+class GBDTForecaster(TabularForecasterBase):
     cadw_function = "GBDTForecaster"
 
     """Gradient-boosted trees forecaster (three modes).
@@ -170,9 +170,10 @@ class GBDTForecaster(ForecasterBase):
         self, mode="direct", lags=(1, 2, 3), seasonal_periods=(),
         n_estimators=50, max_depth=3, learning_rate=0.1,
         differencing="none", decompose="none",
-        decompose_periods=None, *, output_col: str = "forecast",
+        decompose_periods=None, feature_steps=None,
+        target_transform=None, *, output_col: str = "forecast",
     ):
-        super().__init__(output_col=output_col)
+        super().__init__(feature_steps=feature_steps, target_transform=target_transform, output_col=output_col)
         if isinstance(lags, list):
             lags = tuple(lags)
         if isinstance(seasonal_periods, list):
@@ -301,7 +302,9 @@ class GBDTForecaster(ForecasterBase):
                 self._is_fitted = True
                 return self
         _check_df(df, target_col, time_col, group_col)
-        y = _extract_series(df, target_col, time_col=time_col)
+        if self.feature_steps:
+            df = self._prepare_features(df, fit=True, target=target_col)
+        y = self._fit_target_series(_extract_series(df, target_col, time_col=time_col))
         if len(y) < 5:
             raise ValueError("GBDTForecaster: need at least 5 observations")
         self._y = y
@@ -477,7 +480,7 @@ class GBDTForecaster(ForecasterBase):
         if self.mode == "recursive":
             if self._n_horizons < 1:
                 self._train_n_horizons(1)
-            y_hist = list(self._y)
+            y_hist: list[float] = self._y.tolist()
             out = np.empty(steps, dtype=np.float64)
             model = self._models[0]
             for h in range(steps):
@@ -485,7 +488,7 @@ class GBDTForecaster(ForecasterBase):
                 p = float(np.asarray(model.predict(x))[0])
                 out[h] = p
                 y_hist.append(p)
-            return out
+            return self._inverse_target_forecast(out, steps)
         # direct / multi_output: guarantee exactly `steps` horizon models.
         self._train_n_horizons(int(steps))
         assert self._tail_features is not None
@@ -493,7 +496,7 @@ class GBDTForecaster(ForecasterBase):
         tail = self._tail_features.reshape(1, -1)
         for h in range(steps):
             out[h] = float(np.asarray(self._models[h].predict(tail))[0])
-        return out
+        return self._inverse_target_forecast(out, steps)
 
     def _predict_in_sample(self):
         assert self._y is not None and self._all_lags is not None and self._models is not None
