@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-13 (TimeDeltaFeatures & Global Panel Forecasting Mode in TabularForecasterBase)
+
+### Added
+- **Irregular-Timestamp Delta Features (`cadw/prep/ts_features.py`):**
+  - Added idempotent out-of-core `TimeDeltaFeatures` (`dt_sec` and `dt_ratio` per group) for irregularly sampled event series.
+- **Global Panel Forecasting Mode (`cadw/ts/forecaster_base.py`, `gbdt_forecaster.py`, `cadwboost_forecaster.py`):**
+  - Added multi-series panel training and forecasting (`group_col`) with per-group `target_transform`, leak-free per-group lags and rolling windows, and `CadwDataFrame` panel forecast output (`[group_col, "step", output_col]`).
+
 ## — 2026-12-13 (Feature-Aware Backtesting, Conformal Intervals & Croston/GP Serialization)
 
 ### Added
