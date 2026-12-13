@@ -225,3 +225,28 @@ def test_tabular_forecaster_rolling_in_sample_and_roundtrip():
     m_restored = GBDTForecaster.from_dict(d)
     p_rest = m_restored.predict(horizon, future_df=df_fut)
     np.testing.assert_allclose(p_orig, p_rest, rtol=1e-10, atol=1e-10)
+
+def test_croston_and_gp_forecasters():
+    from cadw.ts import CrostonForecaster, GaussianProcessForecaster
+
+    # 1. Intermittent demand series (sparse zeros + occasional bursts)
+    y_sparse = np.array([0.0, 0.0, 5.0, 0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 6.0, 0.0, 0.0], dtype=np.float64)
+    for variant in ("croston", "sba", "tsb"):
+        cf = CrostonForecaster(alpha=0.2, variant=variant).fit(y_sparse)
+        fc = cf.predict(4)
+        assert len(fc) == 4 and np.all(fc > 0.5) and np.all(fc < 3.0)
+        assert cf.state_nbytes() == 256
+
+    # 2. Irregularly sampled series with GaussianProcessForecaster + credible intervals
+    t_irreg = np.array([0.0, 1.0, 2.5, 3.0, 5.2, 6.0, 7.0, 8.8, 10.0, 11.0, 12.0, 13.5, 14.0, 15.0], dtype=np.float64)
+    y_irreg = 10.0 + 4.0 * np.sin(2.0 * np.pi * t_irreg / 12.0)
+    df_gp = CadwDataFrame.from_table(
+        pa.table({"t": pa.array(t_irreg, type=pa.float64()), "y": pa.array(y_irreg, type=pa.float64())}),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+    gp = GaussianProcessForecaster(kernel="rbf+periodic", period=12.0, length_scale=10.0, noise_level=1e-3)
+    gp.fit(df_gp, target_col="y", time_col="t")
+    mu, lo, hi = gp.predict_interval(3, alpha=0.1)
+    assert len(mu) == 3 and np.all(lo < mu) and np.all(mu < hi)
+    assert gp.state_nbytes() > 256
+
