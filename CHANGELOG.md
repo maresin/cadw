@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Feature-Aware Backtesting, Conformal Intervals & Croston/GP Serialization)
+
+### Added
+- **Feature-Aware Time-Series Backtesting (`cadw/ts/backtest.py`):**
+  - Updated `backtest_forecaster` to pre-compute shared `feature_steps` once, forward aligned calendar/exogenous columns and `future_df` slices into `TabularForecasterBase` folds, track unique groups in `O(K)` with `MemoryGuard` checks, compute `msis` via `predict_interval`/`prediction_interval`, and emit finite-sample `conformal_radius_h*` intervals when `conformal_alpha` is specified.
+- **Forecaster State Roundtrip (`cadw/ts/croston.py`, `cadw/ts/gp_forecaster.py`):**
+  - Added `_get_state`/`_set_state` serialization to `CrostonForecaster` and `GaussianProcessForecaster`, plus `prediction_interval` compatibility on `GaussianProcessForecaster`.
+
 ## — 2026-12-13 (Intermittent Demand Croston/SBA/TSB & Irregular-Grid GaussianProcessForecaster)
 
 ### Added
