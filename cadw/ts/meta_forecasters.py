@@ -347,7 +347,7 @@ class AutoForecastPipeline(ForecasterBase):
 
     def _predict(self, steps: int) -> np.ndarray:
         if self._pipeline is not None:
-            return self._pipeline.predict(steps)
+            return np.asarray(self._pipeline.predict(steps), dtype=np.float64)
         return self.forecaster.predict(steps)
 
     def _get_state(self) -> dict:
