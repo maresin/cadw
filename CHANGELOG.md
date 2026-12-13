@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Exog/Calendar Feature Preservation in TransformedTargetForecaster & Pre-Detrend Ordering)
+
+### Added
+- **TransformedTargetForecaster Exogenous Column Preservation (`cadw/ts/meta_forecasters.py`, `cadw/ts/forecaster_base.py`, `cadw/ts/ensemble.py`):**
+  - Preserved aligned calendar and exogenous columns across `TransformedTargetForecaster` (`Differencer` / `AutoStationarizer`) so `TabularForecasterBase` members inside `EnsembleForecaster` receive pre-computed features without recomputation, while target lags are always constructed after detrending/deseasonalization.
+
 ## — 2026-12-13 (Full Feature Matrix Integration & Deduplication in TabularForecasterBase)
 
 ### Added
