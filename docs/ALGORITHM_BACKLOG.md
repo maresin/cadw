@@ -134,3 +134,20 @@ Explicitly NOT implemented (torch-only or degenerate):
 
 Recipes for out-of-scope tasks live in
 `docs/roadmap_research/part2_todo_roadmap.md §3`.
+
+---
+
+## Future Losses, Optimizers & Metrics Backlog
+
+Deferred enhancements for core optimization and evaluation modules (`cadw/ops/metrics.py`, `cadw/ml/_cadwboost/_losses.py`, `cadw/ml/autoencoder.py`):
+
+- **Losses:**
+  - `AsymmetricMSE` / `LinexLoss` — asymmetric penalty when under-forecasting carries higher operational cost than over-forecasting.
+  - `CauchyLoss` / `CharbonnierLoss` — smooth heavy-tailed M-estimators for extreme outlier robustness.
+- **Optimizers:**
+  - `L-BFGS` — limited-memory quasi-Newton solver for fast convergence of linear, logistic, and generalized linear models on medium feature dimensions.
+  - `AdamW` / `Lion` — decoupled weight decay and sign-momentum optimizers for neural modules (`Autoencoder`).
+- **Metrics:**
+  - `MCC` (Matthews Correlation Coefficient) — balanced binary/multiclass metric under severe class imbalance.
+  - `BrierScore` / `ECE` (Expected Calibration Error) — probability calibration diagnostics.
+  - `Gini` / `KS` statistic — rank-ordering separation metrics for credit and risk scoring.

@@ -137,3 +137,9 @@ class _MiscMixin(_DataFrameMixinBase):
         from cadw.plot_accessor import _PlotAccessor
         return _PlotAccessor(self._as_df())
 
+
+
+    def profile(self, *, title: str = "CADW Dataset Profile Report", bins: int = 20, top_k: int = 5):
+        """Single-pass streaming dataset profile report (HTML/SVG in Jupyter + JSON)."""
+        from cadw.ops.profiler import profile_dataset
+        return profile_dataset(self._as_df(), title=title, bins=bins, top_k=top_k)
