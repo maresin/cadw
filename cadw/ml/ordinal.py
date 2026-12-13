@@ -283,15 +283,9 @@ def fit_ordinal_logit(
 
     theta0 = np.linspace(-1.0, 1.0, K - 1) if K > 2 else np.array([0.0])
     params0 = _pack(np.zeros(d), theta0)
-    from scipy.optimize import minimize
-    res = minimize(
-        _loss_and_grad,
-        params0,
-        jac=True,
-        method="L-BFGS-B",
-        options={"maxiter": int(max_iter), "ftol": tol, "gtol": tol},
-    )
-    beta, theta = _unpack(res.x, d, K)
+    from cadw.ops.optim import minimize_lbfgs
+    x_opt, f_opt, n_iter, ok = minimize_lbfgs(_loss_and_grad, params0, max_iter=int(max_iter), tol=float(tol))
+    beta, theta = _unpack(x_opt, d, K)
     model = OrdinalLogitModel(
         beta,
         theta,
@@ -300,11 +294,11 @@ def fit_ordinal_logit(
         {
             "max_iter": max_iter,
             "tol": tol,
-            "n_iter": int(res.nit),
-            "success": bool(res.success),
+            "n_iter": int(n_iter),
+            "success": bool(ok),
         },
     )
-    log_fit("ordinal_logit", loss=float(res.fun), state_bytes=model.state_nbytes())
+    log_fit("ordinal_logit", loss=float(f_opt), state_bytes=model.state_nbytes())
     if mg is not None and hasattr(mg, "check_state"):
         mg.check_state(model.state_nbytes(), name="ordinal.model")
     return model

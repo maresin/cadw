@@ -437,3 +437,83 @@ class LogisticGradOp(_ReduceOp):
         }
 
 
+
+
+def minimize_lbfgs(
+    fun_and_grad,
+    x0: np.ndarray,
+    *,
+    max_iter: int = 200,
+    tol: float = 1e-6,
+    m_history: int = 10,
+) -> tuple[np.ndarray, float, int, bool]:
+    """Two-loop L-BFGS quasi-Newton optimizer with Armijo backtracking (bounded O(m*d) RAM)."""
+    x = np.asarray(x0, dtype=np.float64).copy()
+    f, g = fun_and_grad(x)
+    f = float(f)
+    g = np.asarray(g, dtype=np.float64)
+    s_hist: list[np.ndarray] = []
+    y_hist: list[np.ndarray] = []
+    rho_hist: list[float] = []
+
+    for it in range(1, int(max_iter) + 1):
+        g_norm = float(np.max(np.abs(g)))
+        if not np.isfinite(g_norm) or g_norm <= tol:
+            return x, f, it - 1, True
+
+        q = g.copy()
+        k_len = len(s_hist)
+        alphas = [0.0] * k_len
+        for i in range(k_len - 1, -1, -1):
+            a_i = rho_hist[i] * float(np.dot(s_hist[i], q))
+            alphas[i] = a_i
+            q = q - a_i * y_hist[i]
+
+        if k_len > 0:
+            gamma = float(np.dot(s_hist[-1], y_hist[-1])) / max(float(np.dot(y_hist[-1], y_hist[-1])), 1e-18)
+        else:
+            gamma = 1.0 / max(g_norm, 1.0)
+        r = gamma * q
+
+        for i in range(k_len):
+            beta_i = rho_hist[i] * float(np.dot(y_hist[i], r))
+            r = r + s_hist[i] * (alphas[i] - beta_i)
+
+        d_dir = -r
+        dg = float(np.dot(d_dir, g))
+        if dg >= 0.0:
+            d_dir = -g
+            dg = -float(np.dot(g, g))
+            s_hist.clear(); y_hist.clear(); rho_hist.clear()
+
+        step = 1.0
+        f_new, g_new, x_new = f, g, x
+        accepted = False
+        for _ in range(30):
+            x_try = x + step * d_dir
+            f_try, g_try = fun_and_grad(x_try)
+            f_try = float(f_try)
+            if np.isfinite(f_try) and f_try <= f + 1e-4 * step * dg:
+                x_new, f_new, g_new = x_try, f_try, np.asarray(g_try, dtype=np.float64)
+                accepted = True
+                break
+            step *= 0.5
+
+        if not accepted:
+            return x, f, it, False
+
+        s_k = x_new - x
+        y_k = g_new - g
+        sy = float(np.dot(s_k, y_k))
+        if sy > 1e-14 * float(np.linalg.norm(s_k)) * float(np.linalg.norm(y_k)):
+            if len(s_hist) >= m_history:
+                s_hist.pop(0); y_hist.pop(0); rho_hist.pop(0)
+            s_hist.append(s_k)
+            y_hist.append(y_k)
+            rho_hist.append(1.0 / sy)
+
+        if abs(f - f_new) <= tol * max(1.0, abs(f)):
+            return x_new, f_new, it, True
+        x, f, g = x_new, f_new, g_new
+
+    return x, f, int(max_iter), False

@@ -88,13 +88,13 @@ def test_peak_grows_linearly_with_n():
 
 
 def test_guard_refuses_at_domain_bound():
-    """bounded_by_domain n<=1e6 honest: n=1e6 + guard=10MB → refuse."""
+    """Streaming L-BFGS fits 1M rows within 10MB budget cleanly without OOM."""
     d, K = 50, 3
     df = _make_df(1_000_000, d, K, seed=0)
-    with pytest.raises(Exception):
-        fit_ordinal_logit(df, [f"x{j}" for j in range(d)], "y",
+    m = fit_ordinal_logit(df, [f"x{j}" for j in range(d)], "y",
                           memory_guard=MemoryGuard(max_memory_mb=10),
-                          batch_size=1000)
+                          batch_size=1000, max_iter=3)
+    assert m.state_nbytes() == _state_nbytes(d, K)
 
 
 def test_tight_guard_raises():

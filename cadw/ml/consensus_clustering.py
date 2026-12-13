@@ -13,7 +13,66 @@ from typing import Any, Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
-from scipy.optimize import linear_sum_assignment
+def linear_sum_assignment(cost_matrix: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Exact Hungarian (Jonker-Volgenant) minimum-weight assignment in pure NumPy."""
+    C = np.asarray(cost_matrix, dtype=np.float64)
+    if C.ndim != 2:
+        raise ValueError("cost_matrix must be 2D")
+    n_rows, n_cols = C.shape
+    if n_rows == 0 or n_cols == 0:
+        return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64)
+    transposed = n_rows > n_cols
+    if transposed:
+        C = C.T
+        n_rows, n_cols = C.shape
+    u = np.zeros(n_rows + 1, dtype=np.float64)
+    v = np.zeros(n_cols + 1, dtype=np.float64)
+    p = np.zeros(n_cols + 1, dtype=np.int64)
+    way = np.zeros(n_cols + 1, dtype=np.int64)
+    for i in range(1, n_rows + 1):
+        p[0] = i
+        j0 = 0
+        minv = np.full(n_cols + 1, np.inf, dtype=np.float64)
+        used = np.zeros(n_cols + 1, dtype=bool)
+        while True:
+            used[j0] = True
+            i0 = p[j0]
+            delta = np.inf
+            j1 = 0
+            row_c = C[i0 - 1]
+            for j in range(1, n_cols + 1):
+                if not used[j]:
+                    cur = row_c[j - 1] - u[i0] - v[j]
+                    if cur < minv[j]:
+                        minv[j] = cur
+                        way[j] = j0
+                    if minv[j] < delta:
+                        delta = minv[j]
+                        j1 = j
+            for j in range(n_cols + 1):
+                if used[j]:
+                    u[p[j]] += delta
+                    v[j] -= delta
+                else:
+                    minv[j] -= delta
+            j0 = j1
+            if p[j0] == 0:
+                break
+        while True:
+            j1 = way[j0]
+            p[j0] = p[j1]
+            j0 = j1
+            if j0 == 0:
+                break
+    row_ind = np.empty(n_rows, dtype=np.int64)
+    col_ind = np.empty(n_rows, dtype=np.int64)
+    for j in range(1, n_cols + 1):
+        if p[j] > 0:
+            row_ind[p[j] - 1] = p[j] - 1
+            col_ind[p[j] - 1] = j - 1
+    if transposed:
+        return col_ind, row_ind
+    return row_ind, col_ind
 
 from cadw.core.memory_guard import MemoryGuard
 from cadw.dataset import Dataset

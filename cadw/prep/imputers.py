@@ -1626,11 +1626,66 @@ class TimeSeriesImputer(StatefulTransformer):
                 xq = x_all if self.method == "time_aware" else np.arange(n, dtype=np.float64)
                 interp_vals = np.interp(xq, xs, y_val)
             elif self.method == "pchip":
-                from scipy.interpolate import PchipInterpolator
-                interp_vals = PchipInterpolator(x_val, y_val, extrapolate=False)(x_all)
+                # Fritsch-Carlson monotone piecewise cubic Hermite interpolation (pure NumPy)
+                m = len(x_val)
+                h = np.diff(x_val)
+                delta = np.diff(y_val) / np.maximum(h, 1e-18)
+                d = np.zeros(m, dtype=np.float64)
+                if m == 2:
+                    d[:] = delta[0]
+                else:
+                    for k in range(1, m - 1):
+                        if delta[k - 1] * delta[k] > 0.0:
+                            w1 = 2.0 * h[k] + h[k - 1]
+                            w2 = h[k] + 2.0 * h[k - 1]
+                            d[k] = (w1 + w2) / (w1 / delta[k - 1] + w2 / delta[k])
+                    d[0] = ((2.0 * h[0] + h[1]) * delta[0] - h[0] * delta[1]) / max(h[0] + h[1], 1e-18)
+                    if d[0] * delta[0] <= 0.0:
+                        d[0] = 0.0
+                    elif abs(d[0]) > 3.0 * abs(delta[0]):
+                        d[0] = 3.0 * delta[0]
+                    d[-1] = ((2.0 * h[-1] + h[-2]) * delta[-1] - h[-1] * delta[-2]) / max(h[-1] + h[-2], 1e-18)
+                    if d[-1] * delta[-1] <= 0.0:
+                        d[-1] = 0.0
+                    elif abs(d[-1]) > 3.0 * abs(delta[-1]):
+                        d[-1] = 3.0 * delta[-1]
+                idx = np.clip(np.searchsorted(x_val, x_all, side="right") - 1, 0, m - 2)
+                hk = h[idx]
+                t = (x_all - x_val[idx]) / np.maximum(hk, 1e-18)
+                t2 = t * t
+                t3 = t2 * t
+                h00 = 2.0 * t3 - 3.0 * t2 + 1.0
+                h10 = t3 - 2.0 * t2 + t
+                h01 = -2.0 * t3 + 3.0 * t2
+                h11 = t3 - t2
+                interp_vals = h00 * y_val[idx] + h10 * hk * d[idx] + h01 * y_val[idx + 1] + h11 * hk * d[idx + 1]
+                interp_vals[(x_all < x_val[0]) | (x_all > x_val[-1])] = np.nan
             elif self.method == "cubic" and len(valid_idx) >= 4:
-                from scipy.interpolate import CubicSpline
-                interp_vals = CubicSpline(x_val, y_val, extrapolate=False)(x_all)
+                # Not-a-knot cubic spline matching scipy.interpolate.CubicSpline (pure NumPy)
+                m = len(x_val)
+                h = np.diff(x_val)
+                A = np.zeros((m, m), dtype=np.float64)
+                rhs = np.zeros(m, dtype=np.float64)
+                # Not-a-knot left: h[1]*c[0] - (h[0]+h[1])*c[1] + h[0]*c[2] = 0
+                A[0, 0] = h[1]
+                A[0, 1] = -(h[0] + h[1])
+                A[0, 2] = h[0]
+                for i in range(1, m - 1):
+                    A[i, i - 1] = h[i - 1]
+                    A[i, i] = 2.0 * (h[i - 1] + h[i])
+                    A[i, i + 1] = h[i]
+                    rhs[i] = 3.0 * ((y_val[i + 1] - y_val[i]) / h[i] - (y_val[i] - y_val[i - 1]) / h[i - 1])
+                # Not-a-knot right: h[-1]*c[-3] - (h[-2]+h[-1])*c[-2] + h[-2]*c[-1] = 0
+                A[m - 1, m - 3] = h[-1]
+                A[m - 1, m - 2] = -(h[-2] + h[-1])
+                A[m - 1, m - 1] = h[-2]
+                c_s = np.linalg.solve(A, rhs)
+                b_s = (y_val[1:] - y_val[:-1]) / h - h * (c_s[1:] + 2.0 * c_s[:-1]) / 3.0
+                d_s = (c_s[1:] - c_s[:-1]) / (3.0 * h)
+                idx = np.clip(np.searchsorted(x_val, x_all, side="right") - 1, 0, m - 2)
+                dx = x_all - x_val[idx]
+                interp_vals = y_val[idx] + b_s[idx] * dx + c_s[idx] * (dx ** 2) + d_s[idx] * (dx ** 3)
+                interp_vals[(x_all < x_val[0]) | (x_all > x_val[-1])] = np.nan
             else:
                 pos = np.searchsorted(x_val, x_all, side="left")
                 pos_hi = np.clip(pos, 0, len(x_val) - 1)

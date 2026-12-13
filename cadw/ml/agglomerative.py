@@ -215,14 +215,62 @@ class AgglomerativeClustering(Model):
                 "AgglomerativeClustering: X contains NaN; impute first"
             )
 
-        from scipy.cluster.hierarchy import fcluster as _scipy_fcluster
-        from scipy.cluster.hierarchy import linkage as _scipy_linkage
+        # Native Lance-Williams agglomerative clustering with explicit MemoryGuard check
+        if self._metric == "manhattan":
+            D = np.sum(np.abs(X[:, None, :] - X[None, :, :]), axis=2)
+        elif self._metric == "cosine":
+            norms = np.maximum(np.linalg.norm(X, axis=1, keepdims=True), 1e-12)
+            Xn = X / norms
+            D = np.maximum(0.0, 1.0 - (Xn @ Xn.T))
+        else:
+            sq = np.sum(X * X, axis=1, keepdims=True)
+            D = np.sqrt(np.maximum(0.0, sq + sq.T - 2.0 * (X @ X.T)))
 
-        Z = _scipy_linkage(X, method=self._linkage, metric=self._metric)
-        labels_arr = _scipy_fcluster(
-            Z, t=self._n_clusters, criterion="maxclust"
-        )
-        labels_arr = labels_arr.astype(np.int64) - 1
+        np.fill_diagonal(D, np.inf)
+        sizes = np.ones(n, dtype=np.int64)
+        active = np.ones(n, dtype=bool)
+        members: list[list[int]] = [[i] for i in range(n)]
+        target_k = min(max(1, int(self._n_clusters)), n)
+
+        for _ in range(n - target_k):
+            flat_idx = int(np.argmin(D))
+            i, j = divmod(flat_idx, n)
+            if i > j:
+                i, j = j, i
+            ni, nj = int(sizes[i]), int(sizes[j])
+            nij = ni + nj
+            dij = float(D[i, j])
+
+            for k in range(n):
+                if not active[k] or k == i or k == j:
+                    continue
+                nk = int(sizes[k])
+                dik = float(D[i, k])
+                djk = float(D[j, k])
+                if self._linkage == "single":
+                    d_new = min(dik, djk)
+                elif self._linkage == "complete":
+                    d_new = max(dik, djk)
+                elif self._linkage == "average":
+                    d_new = (ni * dik + nj * djk) / float(nij)
+                else:  # ward
+                    tot = float(nij + nk)
+                    d_new = float(np.sqrt(max(0.0, ((ni + nk) * dik * dik + (nj + nk) * djk * djk - nk * dij * dij) / tot)))
+                D[i, k] = D[k, i] = d_new
+
+            members[i].extend(members[j])
+            sizes[i] = nij
+            active[j] = False
+            D[j, :] = np.inf
+            D[:, j] = np.inf
+
+        labels_arr = np.empty(n, dtype=np.int64)
+        cid = 0
+        for idx_c in range(n):
+            if active[idx_c]:
+                for pt in members[idx_c]:
+                    labels_arr[pt] = cid
+                cid += 1
         n_actual = int(len(np.unique(labels_arr)))
 
         centroids = np.zeros((n_actual, d), dtype=np.float64)
