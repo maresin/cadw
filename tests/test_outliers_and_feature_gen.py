@@ -331,3 +331,77 @@ def test_panel_forecasters_and_time_delta_features():
     cb.fit(df_pan, target_col="y", time_col="ts", group_col="store")
     cb_tbl = _collect_table(cb.predict(2))
     assert cb_tbl.num_rows == 4
+
+def test_ts_classifiers_stepwise_panel_and_hivecote():
+    from cadw.prep import CalendarFeatures, TimeDeltaFeatures
+    from cadw.ts import CADWBoostTSClassifier, GBDTTSClassifier, HIVECOTEClassifier
+
+    # 1. Step-wise & panel event classification (2 groups, irregular timestamps, rolling windows)
+    t_a = np.arange(16, dtype=np.int64) * 3600 + 1_700_000_000
+    t_b = np.arange(16, dtype=np.int64) * 3600 + 1_700_000_000
+    sig_a = np.array([1.0, 1.2, 1.1, 8.5, 9.0, 8.8, 1.0, 1.1, 1.2, 8.7, 9.1, 8.9, 1.0, 1.1, 8.6, 9.0])
+    sig_b = np.array([0.8, 0.9, 7.9, 8.4, 0.9, 1.0, 0.8, 8.1, 8.5, 0.9, 1.0, 8.2, 8.6, 0.9, 1.0, 8.3])
+    lbl_a = (sig_a > 5.0).astype(np.int64)
+    lbl_b = (sig_b > 5.0).astype(np.int64)
+
+    df_ev = CadwDataFrame.from_table(
+        pa.table({
+            "device": pa.array(["dev_1"] * 16 + ["dev_2"] * 16),
+            "ts": pa.array(np.concatenate([t_a, t_b]), type=pa.timestamp("s")),
+            "sensor": pa.array(np.concatenate([sig_a, sig_b]), type=pa.float64()),
+            "alert": pa.array(np.concatenate([lbl_a, lbl_b]), type=pa.int64()),
+        }),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+
+    steps = [TimeDeltaFeatures("ts", group_col="device"), CalendarFeatures("ts", features=("hour",))]
+    clf = GBDTTSClassifier(lags=(1, 2), rolling_windows=(3,), feature_steps=steps, n_estimators=20, max_depth=2)
+    clf.fit(df_ev, target="alert", time_col="ts", group_col="device")
+    pred_tbl = _collect_table(clf.predict(df_ev))
+    prob_tbl = _collect_table(clf.predict_proba(df_ev))
+    assert pred_tbl.num_rows == 32
+    assert "proba_0" in prob_tbl.column_names and "proba_1" in prob_tbl.column_names
+    acc = float(np.mean(pred_tbl.column("prediction").to_numpy() == np.concatenate([lbl_a, lbl_b])))
+    assert acc >= 0.9
+
+    clf2 = CADWBoostTSClassifier.from_dict(clf.to_dict())
+    np.testing.assert_array_equal(
+        _collect_table(clf2.predict(df_ev)).column("prediction").to_numpy(),
+        pred_tbl.column("prediction").to_numpy(),
+    )
+
+    # 2. Whole-series classification with HIVECOTEClassifier (low vs high frequency waves)
+    s_ids, s_t, s_v, s_y = [], [], [], []
+    t_grid = np.linspace(0.0, 2.0 * np.pi, 24)
+    for sid in range(12):
+        cls_id = sid % 2
+        freq = 1.0 if cls_id == 0 else 4.0
+        vals = np.sin(freq * t_grid) + 0.05 * np.cos(sid + t_grid)
+        s_ids.extend([f"s_{sid}"] * 24)
+        s_t.extend(np.arange(24, dtype=np.int64).tolist())
+        s_v.extend(vals.tolist())
+        s_y.extend([cls_id] * 24)
+
+    df_ws = CadwDataFrame.from_table(
+        pa.table({
+            "series_id": pa.array(s_ids),
+            "time": pa.array(s_t, type=pa.int64()),
+            "value": pa.array(s_v, type=pa.float64()),
+            "label": pa.array(s_y, type=pa.int64()),
+        }),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+    hc = HIVECOTEClassifier(num_kernels=28, n_estimators=15, max_depth=2)
+    hc.fit(df_ws, target="label")
+    hc_pred = _collect_table(hc.predict(df_ws))
+    hc_prob = _collect_table(hc.predict_proba(df_ws))
+    assert hc_pred.num_rows == 12
+    assert "proba_0" in hc_prob.column_names and "proba_1" in hc_prob.column_names
+    hc_acc = float(np.mean(hc_pred.column("prediction").to_numpy() == np.array([i % 2 for i in range(12)])))
+    assert hc_acc >= 0.85
+
+    hc2 = HIVECOTEClassifier.from_dict(hc.to_dict())
+    np.testing.assert_array_equal(
+        _collect_table(hc2.predict(df_ws)).column("prediction").to_numpy(),
+        hc_pred.column("prediction").to_numpy(),
+    )

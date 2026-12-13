@@ -4945,10 +4945,10 @@ subtypes:
   - name: HIVE-COTE
     tier: sota
     depends_on: []
-    tier_level: tier3_export
+    tier_level: tier1_core
     implementation_status:
-      described_only: true
-      not_implemented_in_cadw: true
+      verified_in_cadw: true
+      status: verified
     roles:
     - representation
     - temporal_dynamics
@@ -4970,6 +4970,31 @@ subtypes:
       value: 0.93
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
+    architecture_pattern: B-stateful
+    cadw_function: HIVECOTEClassifier
+    cadw_module: cadw.ts.hive_cote
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: num_kernels * 128 + 3 * n_estimators * (2**(max_depth + 1)) * 64
+      + 2.0 * batch * row_size + 4096
+    formula_evidence:
+      ensemble: hive_cote.py -- MiniRocket + ROCKET kernels + 3 CAWPE GBDT branches
+        + 4096 B
+    min_ram_formula: 16 * 128 + 3 * 10 * (2**(2 + 1)) * 64 + 2.0 * 1 * row_size +
+      4096
+    min_ram_evidence:
+      derived_from: ram_formula (num_kernels=16, n_estimators=10, max_depth=2, batch=1)
+    state_type: mixed
+    state_class: O(model)
+    bounded_state: true
+    n_scalability: full
+    primitive_reuse: []
+    ooc_status: achieved
+    bounded_state_dims:
+      num_kernels: 1
+      n_estimators: 1
+      max_depth: 1
   - name: ROCKET
     cadw_module: cadw.ts.rocket
     cadw_function: fit_rocket
@@ -4989,6 +5014,62 @@ subtypes:
     architecture_pattern: A
     bounded_state_dims:
       k: 1
+  - name: CADWBoostTSClassifier
+    display_name: CADWBoostTSClassifier (Step-wise & Panel Time-Series Classifier)
+    aliases:
+    - GBDTTSClassifier
+    tier: sota
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: B-stateful
+    roles:
+    - temporal_dynamics
+    - nonlinear_interactions
+    purpose: Out-of-core step-wise and panel time-series event classifier using lags,
+      rolling windows, time deltas, and calendar features.
+    real_life_examples:
+    - Predictive maintenance failure alerts and streaming regime classification
+    config:
+      lags: tuple
+      n_estimators: int
+      max_depth: int
+    benchmark_results:
+    - benchmark: UCR_Classification
+      benchmark_url: https://timeseriesclassification.com
+      algorithm: CADWBoostTSClassifier
+      algorithm_source_url: cadw/ts/ts_classifier.py
+      algorithm_source_kind: docs
+      attribution: literature
+      task_type: time series classification
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: step-wise and panel event classification on time
+        series.'
+    cadw_function: CADWBoostTSClassifier
+    cadw_module: cadw.ts.ts_classifier
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    ram_formula: n_estimators * (2**(max_depth + 1) - 1) * 64 + 2.0 * batch * row_size
+      + 1024
+    formula_evidence:
+      trees: ts_classifier.py -- CADWBoost binary/OvR trees + 1024 B
+    min_ram_formula: 10 * (2**(2 + 1) - 1) * 64 + 2.0 * 1 * row_size + 1024
+    min_ram_evidence:
+      derived_from: ram_formula (n_estimators=10, max_depth=2, batch=1)
+    state_type: iterative
+    state_class: O(model)
+    bounded_state: true
+    n_scalability: full
+    primitive_reuse: []
+    ooc_status: achieved
+    bounded_state_dims:
+      n_estimators: 1
+      max_depth: 1
   metrics:
   - name: accuracy
     combination: anchor

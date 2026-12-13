@@ -246,6 +246,7 @@ LOSSES = {
     "huber": HuberLoss,
     "quantile": QuantileLoss,
     "logistic": LogisticLoss,
+    "logloss": LogisticLoss,
     "focal": FocalLoss,
     "poisson": PoissonLoss,
     "gamma": GammaLoss,

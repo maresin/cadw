@@ -19,6 +19,8 @@ from .bvar import BVARModel
 from .cadwboost_forecaster import CADWBoostForecaster
 from .croston import CrostonForecaster
 from .gp_forecaster import GaussianProcessForecaster
+from .hive_cote import HIVECOTEClassifier
+from .ts_classifier import CADWBoostTSClassifier, GBDTTSClassifier
 from .ensemble import EnsembleForecaster
 from .ets import ETSForecaster
 from .forecaster_base import ForecasterBase, get_forecaster
@@ -64,6 +66,9 @@ __all__ = [
     "CADWBoostForecaster",
     "CrostonForecaster",
     "GaussianProcessForecaster",
+    "HIVECOTEClassifier",
+    "CADWBoostTSClassifier",
+    "GBDTTSClassifier",
     "ETSForecaster",
     "EnsembleForecaster",
     "GBDTForecaster",
