@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Full Feature Matrix Integration & Deduplication in TabularForecasterBase)
+
+### Added
+- **End-to-End Feature Injection in Tabular Forecasters (`cadw/ts/forecaster_base.py`, `gbdt_forecaster.py`, `cadwboost_forecaster.py`, `meta_forecasters.py`):**
+  - Connected `TabularForecasterBase._collect_exog_cols` and `_extract_exog_matrix` directly into `GBDTForecaster` and `CADWBoostForecaster` feature matrices (`_X` / `_feature_names`), added `feature_steps_bytes()` to `state_nbytes()`, and deduplicated `feature_steps` in `AutoForecastPipeline` and `EnsembleForecaster`.
+
 ## — 2026-12-13 (OOC Outliers, OpenFE/DFS & Catch22 Feature Synthesis, and TabularForecasterBase)
 
 ### Added
