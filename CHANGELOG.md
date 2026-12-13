@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Step-Wise/Panel CADWBoostTSClassifier, Whole-Series HIVECOTEClassifier & CADWBoost logloss Alias)
+
+### Added
+- **Step-Wise & Panel Time-Series Classification (`cadw/ts/ts_classifier.py`, `docs/ml_tools/D_time_series.yaml` `D4`):**
+  - Added `CADWBoostTSClassifier` and `GBDTTSClassifier` supporting binary and multi-class time-series event classification with leak-free per-group lags, rolling windows, `TimeDeltaFeatures`, calendar features, `predict_proba`, and full state serialization.
+- **Whole-Series Heterogeneous Ensemble (`cadw/ts/hive_cote.py`, `docs/ml_tools/D_time_series.yaml` `D4`):**
+  - Added `HIVECOTEClassifier` combining multi-scale `MiniRocket` convolutional kernels and multi-interval statistical representations via CAWPE accuracy-powered probability weighting, marking `HIVE-COTE` as verified in `docs/ml_tools/D_time_series.yaml`.
+- **Unified Loss Alias (`cadw/ml/_cadwboost/_losses.py`, `model.py`):**
+  - Registered `'logloss'` as an official alias to `'logistic'` in `CADWBoost`.
+
 ## — 2026-12-13 (TimeDeltaFeatures & Global Panel Forecasting Mode in TabularForecasterBase)
 
 ### Added
