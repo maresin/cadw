@@ -5,7 +5,7 @@ from typing import Optional
 
 import numpy as np
 
-from cadw.ts.forecaster_base import ForecasterBase, _bind_memory_guard, _check_df, _extract_series
+from cadw.ts.forecaster_base import ForecasterBase, _bind_memory_guard, _check_df, _iter_target_batches
 
 class CrostonForecaster(ForecasterBase):
     """Out-of-core O(1)-state forecaster for intermittent/sparse demand series."""
@@ -40,60 +40,77 @@ class CrostonForecaster(ForecasterBase):
 
     def fit(self, df, target_col=None, *, target=None, time_col=None, group_col=None, memory_guard=None, **kwargs):
         if isinstance(df, np.ndarray):
-            y = np.asarray(df, dtype=np.float64).ravel()
+            batches = [np.asarray(df, dtype=np.float64).ravel()]
+            mg = memory_guard
         else:
             target_col = target_col if target_col is not None else target
             if target_col is None:
                 raise ValueError("CrostonForecaster.fit: target_col (or target) is required")
             df = _bind_memory_guard(df, memory_guard)
             _check_df(df, target_col, time_col, group_col)
-            y = _extract_series(df, target_col, time_col=time_col, group_col=group_col)
-        if y.size < 2:
-            raise ValueError("CrostonForecaster: need at least 2 observations")
-        mg = memory_guard if memory_guard is not None else (None if isinstance(df, np.ndarray) else getattr(df, "_memory_guard", None))
+            mg = getattr(df, "_memory_guard", None)
+            batches = _iter_target_batches(df, target_col, time_col=time_col, group_col=group_col)
+
         if mg is not None:
             mg.check_state(256, name="CrostonForecaster.state")
 
-        nz_idx = np.flatnonzero(y > 0.0)
-        if nz_idx.size == 0:
+        a, b = self.alpha, self.beta
+        n_seen = 0
+        started = False
+        z = 0.0
+        p = 1.0
+        prob = 0.0
+        q = 1.0
+        tail_buf: list[float] = []
+
+        for chunk in batches:
+            for val in chunk:
+                yv = float(val)
+                if not np.isfinite(yv):
+                    continue
+                n_seen += 1
+                tail_buf.append(yv)
+                if len(tail_buf) > 64:
+                    tail_buf.pop(0)
+                if not started:
+                    if yv > 0.0:
+                        started = True
+                        z = yv
+                        p = float(n_seen)
+                        prob = 1.0 / float(n_seen)
+                        q = 1.0
+                else:
+                    if self.variant == "tsb":
+                        if yv > 0.0:
+                            z = a * yv + (1.0 - a) * z
+                            prob = b * 1.0 + (1.0 - b) * prob
+                        else:
+                            prob = (1.0 - b) * prob
+                    else:
+                        if yv > 0.0:
+                            z = a * yv + (1.0 - a) * z
+                            p = b * q + (1.0 - b) * p
+                            q = 1.0
+                        else:
+                            q += 1.0
+
+        if n_seen < 2:
+            raise ValueError("CrostonForecaster: need at least 2 observations")
+        if not started:
             self.z_ = 0.0
             self.p_ = 1.0
             self.rate_ = 0.0
-            self.y_ = y
-            self._is_fitted = True
-            return self
-
-        first_i = int(nz_idx[0])
-        z = float(y[first_i])
-        a, b = self.alpha, self.beta
-
-        if self.variant == "tsb":
-            prob = 1.0 / float(first_i + 1)
-            for t in range(first_i + 1, y.size):
-                if y[t] > 0.0:
-                    z = a * float(y[t]) + (1.0 - a) * z
-                    prob = b * 1.0 + (1.0 - b) * prob
-                else:
-                    prob = (1.0 - b) * prob
+        elif self.variant == "tsb":
             self.z_ = z
             self.p_ = 1.0 / max(prob, 1e-12)
             self.rate_ = prob * z
         else:
-            p = float(first_i + 1)
-            q = 1.0
-            for t in range(first_i + 1, y.size):
-                if y[t] > 0.0:
-                    z = a * float(y[t]) + (1.0 - a) * z
-                    p = b * q + (1.0 - b) * p
-                    q = 1.0
-                else:
-                    q += 1.0
             self.z_ = z
             self.p_ = max(p, 1e-12)
             factor = (1.0 - b / 2.0) if self.variant == "sba" else 1.0
             self.rate_ = factor * (self.z_ / self.p_)
 
-        self.y_ = y
+        self.y_ = np.asarray(tail_buf, dtype=np.float64)
         self._is_fitted = True
         return self
 

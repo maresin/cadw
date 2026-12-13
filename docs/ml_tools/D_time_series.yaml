@@ -4855,13 +4855,13 @@ subtypes:
       value: 0.82
       std: null
       note: '[legacy v0.9.44, migrated v0.9.50]'
-    state_class: O(batch)
+    state_class: O(1)
     bounded_state_dims:
       batch: 1
     transient_factor: 1.0
-    state_type: iterative
+    state_type: windowed
     bounded_state: true
-    n_scalability: constant
+    n_scalability: full
     streaming_strategy:
       fit: interval features -> binning + codes ReduceOps (P1a).
       predict: per-batch GBDT recursion.
@@ -4869,6 +4869,14 @@ subtypes:
     - reduce
     - spill_dir
     - codes_bin
+    ram_formula: 2.0 * batch * row_size + 2048
+    formula_evidence:
+      rolling: rolling_stats.py -- streaming windowed statistics workspace + 2048
+        B
+    min_ram_formula: 2.0 * 1 * row_size + 2048
+    min_ram_evidence:
+      derived_from: ram_formula (batch=1)
+    ooc_status: achieved
   - name: MiniRocket
     tier: sota
     tier_level: tier1_core
@@ -5013,7 +5021,18 @@ subtypes:
     input_api: df
     architecture_pattern: A
     bounded_state_dims:
-      k: 1
+      num_kernels: 1
+    ram_formula: num_kernels * 256 + 2.0 * batch * row_size + 4096
+    formula_evidence:
+      kernels: rocket.py -- random convolutional kernels + Ridge weights + 4096 B
+    min_ram_formula: 16 * 256 + 2.0 * 1 * row_size + 4096
+    min_ram_evidence:
+      derived_from: ram_formula (num_kernels=16, batch=1)
+    state_type: mixed
+    state_class: O(model)
+    bounded_state: true
+    n_scalability: full
+    ooc_status: achieved
   - name: CADWBoostTSClassifier
     display_name: CADWBoostTSClassifier (Step-wise & Panel Time-Series Classifier)
     aliases:
