@@ -14,7 +14,7 @@ from cadw.core.memory_guard import MemoryGuard
 from cadw.ops.describe import DescribeOp
 from cadw.ops.profiler import _CategoricalProfileOp
 from cadw.ops.reduce import reduce
-from cadw.ops.stats import ks_2sample, psi
+from cadw.ops.stats import chi2_from_counts, ks_2sample, psi
 from cadw.steps.base import StatefulTransformer
 from cadw.ts.forecaster_base import _BATCH, _check
 
@@ -207,17 +207,7 @@ class DriftDetector(StatefulTransformer):
                 tb = np.array([fb.get(c, 0) for c in cats], dtype=np.float64)
                 tbl = np.vstack([ta, tb])
                 tbl = tbl[:, tbl.sum(axis=0) > 0]
-                tot = float(tbl.sum())
-                if tbl.shape[1] < 2 or tot <= 0.0:
-                    stat_c, p_c = 0.0, 1.0
-                else:
-                    row_s = tbl.sum(axis=1, keepdims=True)
-                    col_s = tbl.sum(axis=0, keepdims=True)
-                    exp = (row_s @ col_s) / tot
-                    stat_c = float(np.sum(((tbl - exp) ** 2) / np.maximum(exp, 1e-12)))
-                    dof = max(1, tbl.shape[1] - 1)
-                    z = ((stat_c / dof) ** (1.0 / 3.0) - (1.0 - 2.0 / (9.0 * dof))) / math.sqrt(2.0 / (9.0 * dof))
-                    p_c = float(0.5 * math.erfc(z / math.sqrt(2.0)))
+                stat_c, p_c = chi2_from_counts(tbl)
                 is_drift = bool(p_c < self.p_value_threshold)
                 if is_drift:
                     n_drifted += 1

@@ -42,25 +42,21 @@ from cadw.ops.stats import (  # v0.9.153: moved canonical home
 
 def welch_t(a, b):
     """Welch two-sample t-test: returns (statistic, p-value, diff)."""
-    from scipy.stats import ttest_ind
+    from cadw.ops.stats import welch_ttest
     a = np.asarray(a, dtype=np.float64); b = np.asarray(b, dtype=np.float64)
     if a.size < 2 or b.size < 2:
         raise ValueError("welch_t: both samples need >= 2 observations")
-    stat_a: Any
-    pval_a: Any
-    stat_a, pval_a = ttest_ind(a, b, equal_var=False)
+    stat_a, pval_a = welch_ttest(a, b)
     return float(stat_a), float(pval_a), float(a.mean() - b.mean())
 
 
 def mann_whitney(a, b):
     """Mann-Whitney U test: returns (statistic, p-value)."""
-    from scipy.stats import mannwhitneyu
+    from cadw.ops.stats import mann_whitney_u
     a = np.asarray(a, dtype=np.float64); b = np.asarray(b, dtype=np.float64)
     if a.size < 2 or b.size < 2:
         raise ValueError("mann_whitney: both samples need >= 2 observations")
-    stat_a: Any
-    pval_a: Any
-    stat_a, pval_a = mannwhitneyu(a, b, alternative="two-sided")
+    stat_a, pval_a = mann_whitney_u(a, b)
     return float(stat_a), float(pval_a)
 
 
@@ -259,9 +255,9 @@ def _welch_from_aggregates(agg: dict) -> dict:
     se2 = v0 / n0 + v1 / n1
     tstat = (m1 - m0) / np.sqrt(se2) if se2 > 0 else float("nan")
     try:
-        from scipy.stats import t as _t
+        from cadw.ops.stats import t_sf as _t_sf
         df = (se2 ** 2) / ((v0 / n0) ** 2 / (n0 - 1) + (v1 / n1) ** 2 / (n1 - 1)) if se2 > 0 else 1.0
-        pval = 2.0 * _t.sf(abs(tstat), df) if np.isfinite(tstat) else float("nan")
+        pval = _t_sf(abs(tstat), df) if np.isfinite(tstat) else float("nan")
     except Exception:
         pval = float("nan")
     return {"statistic": float(tstat), "pvalue": float(pval),
@@ -363,8 +359,8 @@ def _mann_whitney_ooc(df, outcome_col: str, treatment_col: str,
     sigma2 = n0 * n1 * (n0 + n1 + 1) / 12.0
     z = (U1 - mu) / np.sqrt(sigma2) if sigma2 > 0 else float("nan")
     try:
-        from scipy.stats import norm as _norm
-        p = 2.0 * _norm.sf(abs(z)) if np.isfinite(z) else float("nan")
+        from cadw.ops.stats import norm_cdf as _norm_cdf
+        p = 2.0 * (1.0 - _norm_cdf(abs(z))) if np.isfinite(z) else float("nan")
     except Exception:
         p = float("nan")
     return {"statistic": float(min(U1, n0 * n1 - U1)), "pvalue": float(p),

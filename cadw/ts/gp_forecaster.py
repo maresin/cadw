@@ -5,7 +5,6 @@ from typing import Optional
 
 import numpy as np
 import pyarrow as pa
-from scipy.linalg import cho_factor, cho_solve
 
 from cadw.ts.forecaster_base import ForecasterBase, _BATCH, _bind_memory_guard, _check, _check_df, _extract_series
 
@@ -113,9 +112,9 @@ class GaussianProcessForecaster(ForecasterBase):
 
         K = self._cov_matrix(t, t)
         K[np.diag_indices(n)] += max(self.noise_level, 1e-8)
-        c, lower = cho_factor(K, lower=True)
+        c = np.linalg.cholesky(K)
         self.L_ = c
-        self.alpha_ = cho_solve((c, lower), y_norm)
+        self.alpha_ = np.linalg.solve(c.T, np.linalg.solve(c, y_norm))
         self.y_ = y
         self._is_fitted = True
         return self

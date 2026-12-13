@@ -12,7 +12,7 @@ from typing import Any, Optional, Sequence
 
 import numpy as np
 import pyarrow as pa
-from scipy import stats as _sp_stats
+from cadw.ops.stats import ks_2samp, mann_whitney_u, t_sf
 
 from cadw.ops.reduce import ReduceOp, reduce
 
@@ -88,7 +88,7 @@ def welch_ttest_from_moments(
     num = se2 * se2
     den = ((var0 / n0) ** 2) / (n0 - 1.0) + ((var1 / n1) ** 2) / (n1 - 1.0)
     df_w = num / den if den > 0.0 else min(n0, n1) - 1.0
-    p_val = float(2.0 * _sp_stats.t.sf(abs(t_stat), df=max(1.0, df_w)))
+    p_val = t_sf(abs(t_stat), max(1.0, df_w))
     return float(t_stat), p_val
 
 def _reservoir_column(df, col: str, k: int = 10_000, seed: int = 42) -> np.ndarray:
@@ -151,11 +151,9 @@ def ab_test_df(
         if len(s0) < 2 or len(s1) < 2:
             stat, p_val = 0.0, 1.0
         elif method == "mannwhitney":
-            res: Any = _sp_stats.mannwhitneyu(s1, s0, alternative="two-sided")
-            stat, p_val = float(res.statistic), float(res.pvalue)
+            stat, p_val = mann_whitney_u(s1, s0)
         else:
-            res_ks: Any = _sp_stats.ks_2samp(s1, s0)
-            stat, p_val = float(res_ks.statistic), float(res_ks.pvalue)
+            stat, p_val = ks_2samp(s1, s0)
     else:
         raise ValueError(f"ab_test: unsupported method {method!r}; use 'welch' | 'mannwhitney' | 'ks'")
 
@@ -211,7 +209,7 @@ def compare_samples_df(
                 float(len(sb)), float(np.mean(sb)), float(np.var(sb, ddof=1)),
             )
             ks_stat, ks_p = ks_2samp(sa, sb)
-            mw: Any = _sp_stats.mannwhitneyu(sa, sb, alternative="two-sided")
+            mw_stat, mw_p = mann_whitney_u(sa, sb)
             psi_val = float(psi(sa, sb))
             results[col] = {
                 "type": "numeric",
@@ -221,7 +219,7 @@ def compare_samples_df(
                 "welch_p": float(t_p),
                 "ks_stat": float(ks_stat),
                 "ks_p": float(ks_p),
-                "mannwhitney_p": float(mw.pvalue),
+                "mannwhitney_p": float(mw_p),
                 "psi": psi_val,
             }
         else:

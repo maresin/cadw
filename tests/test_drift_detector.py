@@ -52,3 +52,32 @@ def test_drift_detector_and_adwin_streaming():
 
     adw2 = ADWIN.from_dict(adw.to_dict())
     assert adw2.width == adw.width
+
+def test_native_stats_distributions_and_tests_accuracy():
+    from cadw.ops.stats import (
+        chi2_categorical,
+        chi2_sf,
+        mann_whitney_u,
+        norm_cdf,
+        norm_ppf,
+        t_sf,
+        welch_ttest,
+    )
+
+    assert abs(norm_cdf(0.0) - 0.5) < 1e-12
+    assert abs(norm_cdf(1.95996398454) - 0.975) < 1e-7
+    assert abs(norm_ppf(0.975) - 1.95996398454) < 1e-6
+    assert abs(norm_ppf(0.025) + 1.95996398454) < 1e-6
+
+    # Chi2(df=2) survival at x=5.9914645 -> 0.05
+    assert abs(chi2_sf(5.9914645, 2) - 0.05) < 1e-6
+    stat_c, p_c = chi2_categorical(["A"] * 50 + ["B"] * 50, ["A"] * 10 + ["B"] * 90)
+    assert stat_c > 30.0 and p_c < 1e-6
+
+    # Student's t(df=10) two-sided at t=2.2281389 -> 0.05
+    assert abs(t_sf(2.2281389, 10) - 0.05) < 1e-6
+    t_s, p_t = welch_ttest([10.0, 10.2, 9.8, 10.1, 9.9], [15.0, 15.3, 14.8, 15.1, 14.9])
+    assert t_s < -20.0 and p_t < 1e-6
+
+    u_s, p_u = mann_whitney_u([1.0, 2.0, 3.0, 4.0, 5.0], [6.0, 7.0, 8.0, 9.0, 10.0])
+    assert u_s == 0.0 and p_u < 0.02

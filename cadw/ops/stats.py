@@ -278,27 +278,246 @@ def psi(expected, actual, n_bins=10):
     return float(np.sum((pa_ - pe) * np.log(pa_ / pe)))
 
 
-def chi2_categorical(a, b):
-    """Chi-square homogeneity test on two categorical samples.
+def norm_cdf(x: float) -> float:
+    """Standard normal CDF Phi(x) via math.erfc (zero external deps)."""
+    import math as _math
+    return float(0.5 * _math.erfc(-float(x) / _math.sqrt(2.0)))
 
-    Moved from cadw.ops.drift (v0.9.153). scipy required.
-    """
-    from scipy.stats import chi2_contingency
+
+def norm_ppf(p: float) -> float:
+    """Standard normal inverse CDF (Acklam rational approximation, ~1e-9 accuracy)."""
+    import math as _math
+    pf = float(p)
+    if not (0.0 < pf < 1.0):
+        if pf == 0.0:
+            return float("-inf")
+        if pf == 1.0:
+            return float("inf")
+        raise ValueError(f"norm_ppf: p must be in (0, 1); got {p}")
+    a = (-3.969683028665376e01, 2.209460984245205e02, -2.759285104469687e02,
+         1.383577518672690e02, -3.066479806614716e01, 2.506628277459239e00)
+    b = (-5.447609879822406e01, 1.615858368580409e02, -1.556989798598866e02,
+         6.680131188771972e01, -1.328068155288572e01)
+    c = (-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e00,
+         -2.549732539343734e00, 4.374664141464968e00, 2.938163982698783e00)
+    d = (7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e00, 3.754408661907416e00)
+    p_low = 0.02425
+    p_high = 1.0 - p_low
+    if pf < p_low:
+        q = _math.sqrt(-2.0 * _math.log(pf))
+        return float((((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+                     ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1.0))
+    if pf <= p_high:
+        q = pf - 0.5
+        r = q * q
+        return float((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
+                     (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1.0))
+    q = _math.sqrt(-2.0 * _math.log(1.0 - pf))
+    return float(-(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+                 ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1.0))
+
+
+def chi2_sf(x: float, dof: int) -> float:
+    """Upper-tail survival function P(Chi2_dof >= x) via regularized incomplete gamma."""
+    import math as _math
+    xf = float(x)
+    k = int(dof)
+    if k < 1:
+        raise ValueError(f"chi2_sf: dof must be >= 1; got {dof}")
+    if xf <= 0.0:
+        return 1.0
+    a = 0.5 * k
+    z = 0.5 * xf
+    gln = _math.lgamma(a)
+    if z < a + 1.0:
+        ap = a
+        s = 1.0 / a
+        ds = s
+        for _ in range(300):
+            ap += 1.0
+            ds *= z / ap
+            s += ds
+            if abs(ds) < abs(s) * 1e-14:
+                break
+        cdf = s * _math.exp(-z + a * _math.log(z) - gln)
+        return float(min(1.0, max(0.0, 1.0 - cdf)))
+    b = z + 1.0 - a
+    c = 1.0 / 1e-30
+    d = 1.0 / b
+    h = d
+    for i in range(1, 300):
+        an = -i * (i - a)
+        b += 2.0
+        d = an * d + b
+        if abs(d) < 1e-30:
+            d = 1e-30
+        c = b + an / c
+        if abs(c) < 1e-30:
+            c = 1e-30
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < 1e-14:
+            break
+    sf = _math.exp(-z + a * _math.log(z) - gln) * h
+    return float(min(1.0, max(0.0, sf)))
+
+
+def _betacf(a: float, b: float, x: float) -> float:
+    import math as _math
+    qab = a + b
+    qap = a + 1.0
+    qam = a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    if abs(d) < 1e-30:
+        d = 1e-30
+    d = 1.0 / d
+    h = d
+    for m in range(1, 300):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        if abs(d) < 1e-30:
+            d = 1e-30
+        c = 1.0 + aa / c
+        if abs(c) < 1e-30:
+            c = 1e-30
+        d = 1.0 / d
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + aa * d
+        if abs(d) < 1e-30:
+            d = 1e-30
+        c = 1.0 + aa / c
+        if abs(c) < 1e-30:
+            c = 1e-30
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < 1e-14:
+            break
+    return h
+
+
+def t_sf(t_stat: float, dof: float) -> float:
+    """Two-sided Student's t survival p-value via regularized incomplete beta (pure math)."""
+    import math as _math
+    df = float(dof)
+    if df <= 0.0:
+        raise ValueError(f"t_sf: dof must be > 0; got {dof}")
+    t_abs = abs(float(t_stat))
+    if t_abs == 0.0:
+        return 1.0
+    x = df / (df + t_abs * t_abs)
+    a = 0.5 * df
+    b = 0.5
+    bt = _math.exp(_math.lgamma(a + b) - _math.lgamma(a) - _math.lgamma(b) + a * _math.log(x) + b * _math.log(1.0 - x))
+    if x < (a + 1.0) / (a + b + 2.0):
+        ibeta = bt * _betacf(a, b, x) / a
+    else:
+        ibeta = 1.0 - bt * _betacf(b, a, 1.0 - x) / b
+    return float(min(1.0, max(0.0, ibeta)))
+
+
+def welch_ttest_from_moments(n1: int, mean1: float, var1: float, n2: int, mean2: float, var2: float) -> tuple[float, float]:
+    """Two-sided Welch's t-test from O(1) sufficient statistics (n, mean, sample variance)."""
+    import math as _math
+    if n1 < 2 or n2 < 2:
+        return 0.0, 1.0
+    se1 = float(var1) / float(n1)
+    se2 = float(var2) / float(n2)
+    denom = se1 + se2
+    if denom <= 0.0:
+        return 0.0, 1.0
+    t_stat = (float(mean1) - float(mean2)) / _math.sqrt(denom)
+    num_df = denom * denom
+    den_df = (se1 * se1) / (n1 - 1) + (se2 * se2) / (n2 - 1)
+    dof = num_df / max(den_df, 1e-18)
+    return float(t_stat), t_sf(t_stat, dof)
+
+
+def welch_ttest(a, b) -> tuple[float, float]:
+    """Two-sample Welch's t-test on 1D arrays (pure NumPy + math)."""
+    xa = np.asarray(a, dtype=np.float64)
+    xb = np.asarray(b, dtype=np.float64)
+    xa = xa[np.isfinite(xa)]
+    xb = xb[np.isfinite(xb)]
+    if xa.size < 2 or xb.size < 2:
+        return 0.0, 1.0
+    return welch_ttest_from_moments(
+        int(xa.size), float(np.mean(xa)), float(np.var(xa, ddof=1)),
+        int(xb.size), float(np.mean(xb)), float(np.var(xb, ddof=1)),
+    )
+
+
+def mann_whitney_u(a, b) -> tuple[float, float]:
+    """Two-sided Mann-Whitney U test with tie correction and continuity correction (pure NumPy + math)."""
+    import math as _math
+    xa = np.asarray(a, dtype=np.float64)
+    xb = np.asarray(b, dtype=np.float64)
+    xa = xa[np.isfinite(xa)]
+    xb = xb[np.isfinite(xb)]
+    n1, n2 = int(xa.size), int(xb.size)
+    if n1 == 0 or n2 == 0:
+        raise ValueError("mann_whitney_u: both samples must be non-empty")
+    combined = np.concatenate([xa, xb])
+    order = np.argsort(combined, kind="mergesort")
+    sorted_vals = combined[order]
+    n_tot = n1 + n2
+    ranks = np.empty(n_tot, dtype=np.float64)
+    tie_term = 0.0
+    i = 0
+    while i < n_tot:
+        j = i + 1
+        while j < n_tot and sorted_vals[j] == sorted_vals[i]:
+            j += 1
+        t_len = j - i
+        if t_len > 1:
+            tie_term += float(t_len * (t_len * t_len - 1))
+        avg_rank = 0.5 * (i + 1 + j)
+        ranks[order[i:j]] = avg_rank
+        i = j
+    r1 = float(np.sum(ranks[:n1]))
+    u1 = r1 - n1 * (n1 + 1) / 2.0
+    u2 = float(n1 * n2) - u1
+    mean_u = 0.5 * n1 * n2
+    if n_tot <= 1:
+        return float(u1), 1.0
+    var_u = (n1 * n2 / 12.0) * ((n_tot + 1.0) - tie_term / (n_tot * (n_tot - 1.0)))
+    if var_u <= 0.0:
+        return float(u1), 1.0
+    diff = abs(u1 - mean_u) - 0.5
+    z = max(0.0, diff) / _math.sqrt(var_u)
+    p_val = 2.0 * (1.0 - norm_cdf(z))
+    return float(min(u1, u2)), float(min(1.0, max(0.0, p_val)))
+
+
+def chi2_from_counts(table) -> tuple[float, float]:
+    """Pearson Chi-square contingency test from an already aggregated count matrix (zero scipy)."""
+    tbl = np.asarray(table, dtype=np.float64)
+    if tbl.ndim != 2:
+        raise ValueError("chi2_from_counts: table must be 2D")
+    tbl = tbl[:, tbl.sum(axis=0) > 0]
+    tbl = tbl[tbl.sum(axis=1) > 0, :]
+    tot = float(tbl.sum())
+    if tbl.shape[0] < 2 or tbl.shape[1] < 2 or tot <= 0.0:
+        return 0.0, 1.0
+    exp = (tbl.sum(axis=1, keepdims=True) @ tbl.sum(axis=0, keepdims=True)) / tot
+    stat_c = float(np.sum(((tbl - exp) ** 2) / np.maximum(exp, 1e-12)))
+    dof = (tbl.shape[0] - 1) * (tbl.shape[1] - 1)
+    return stat_c, chi2_sf(stat_c, dof)
+
+
+def chi2_categorical(a, b):
+    """Chi-square homogeneity test on two categorical samples (pure NumPy + math)."""
     a = np.asarray(a); b = np.asarray(b)
     if a.size == 0 or b.size == 0:
         raise ValueError("chi2_categorical: both samples must be non-empty")
     cats = np.union1d(np.unique(a), np.unique(b))
     ta = np.array([np.sum(a == c) for c in cats], dtype=np.float64)
     tb = np.array([np.sum(b == c) for c in cats], dtype=np.float64)
-    table = np.vstack([ta, tb])
-    keep = table.sum(axis=0) > 0
-    table = table[:, keep]
-    if table.shape[1] < 2:
-        return 0.0, 1.0
-    stat_c: Any
-    p_c: Any
-    stat_c, p_c, _, _ = chi2_contingency(table, correction=False)
-    return float(stat_c), float(p_c)
+    return chi2_from_counts(np.vstack([ta, tb]))
 
 
 def log_gauss_diag(X: np.ndarray, mu: np.ndarray, var: np.ndarray) -> np.ndarray:

@@ -140,8 +140,8 @@ def logrank(
     except np.linalg.LinAlgError:
         chi2 = float("nan")
 
-    # p-value from chi2 with k-1 dof
-    from scipy.stats import chi2 as _chi2_dist
-    dof = k - 1
-    p_value = float(1.0 - _chi2_dist.cdf(chi2, dof)) if np.isfinite(chi2) else float("nan")
+    # p-value from chi2 with k-1 dof (pure math, zero scipy)
+    from cadw.ops.stats import chi2_sf as _chi2_sf
+    dof = max(1, k - 1)
+    p_value = _chi2_sf(chi2, dof) if np.isfinite(chi2) else float("nan")
     return chi2, p_value, dof
