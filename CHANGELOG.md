@@ -1,5 +1,17 @@
 ## [Unreleased]
 
+## — 2026-12-14 (Streaming oLBFGS, FTRL-Proximal, Frank-Wolfe & Nelder-Mead Solvers + Updated RAM Metadata)
+
+### Added
+- **Streaming & Constrained Optimization Suite (`cadw/ops/optim.py`):**
+  - Added `minimize_slbfgs` (Stochastic L-BFGS with Powell damping), `FTRLOptimizer` (online L1/L2 coordinate-adaptive solver), `minimize_frank_wolfe` (Conditional Gradient over probability simplex), and `minimize_nelder_mead` (derivative-free simplex solver) in pure NumPy.
+
+### Changed
+- **OOC Streaming `OrdinalLogit` (`cadw/ml/ordinal.py`):**
+  - Switched `fit_ordinal_logit` to bounded `O(batch * d)` streaming `minimize_lbfgs` with single-batch fast caching (zero scipy).
+- **Re-calibrated RAM Formulas & Evidence (`docs/ml_tools/A_classification.yaml`, `B_clustering.yaml`, `J_nlp.yaml`):**
+  - Updated `ram_formula` and `formula_evidence` entries for `OrdinalLogit`, `AgglomerativeClustering`, `ConsensusClustering`, and `LDA`.
+
 ## — 2026-12-13 (Native Hungarian Assignment, Cubic/PCHIP Splines, L-BFGS Solver & Ward Linkage + SciPy Parity Suite)
 
 ### Changed
