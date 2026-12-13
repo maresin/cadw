@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Zero-SciPy Native Scalers, SMOTE Euclidean Distances & Nearest/Linear Imputers)
+
+### Changed
+- **Controlled Native Preprocessing Primitives (`cadw/prep/scalers.py`, `cadw/prep/resampling.py`, `cadw/prep/imputers.py`):**
+  - Replaced `scipy.special.ndtri` and `boxcox_normmax`/`yeojohnson_normmax` in `QuantileTransformer` and `PowerTransformer` with `cadw.ops.stats.norm_ppf` and golden-section log-likelihood maximization; replaced `scipy.spatial.distance.cdist` in `SMOTE`/`SMOTENC` with batched NumPy matrix distance computation; replaced `scipy.interpolate.interp1d(..., kind='nearest')` with `np.searchsorted`.
+
 ## — 2026-12-13 (Zero-SciPy Statistical Distributions, Hypothesis Tests & Cholesky Primitives)
 
 ### Changed
