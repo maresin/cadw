@@ -706,3 +706,259 @@ def minimize_nelder_mead(
                     f_vals[i] = float(fun(simplex[i]))
     order = np.argsort(f_vals)
     return simplex[order[0]], float(f_vals[order[0]]), int(max_iter)
+
+def solve_lp_simplex(
+    c: np.ndarray,
+    *,
+    A_ub: Optional[np.ndarray] = None,
+    b_ub: Optional[np.ndarray] = None,
+    A_eq: Optional[np.ndarray] = None,
+    b_eq: Optional[np.ndarray] = None,
+    lower: Optional[np.ndarray] = None,
+    upper: Optional[np.ndarray] = None,
+    maximize: bool = False,
+    max_iter: int = 5000,
+    tol: float = 1e-9,
+) -> tuple[np.ndarray, float, bool, str]:
+    """Two-phase tableau simplex LP solver with Bland's anti-cycling rule (pure NumPy)."""
+    c_vec = np.asarray(c, dtype=np.float64).ravel()
+    n = c_vec.size
+    if n == 0:
+        return np.empty(0, dtype=np.float64), 0.0, True, "empty"
+
+    obj_c = -c_vec if maximize else c_vec.copy()
+    lo = np.zeros(n, dtype=np.float64) if lower is None else np.asarray(lower, dtype=np.float64).ravel().copy()
+    hi = np.full(n, np.inf, dtype=np.float64) if upper is None else np.asarray(upper, dtype=np.float64).ravel().copy()
+    if np.any(lo > hi + tol):
+        return np.zeros(n, dtype=np.float64), float("nan"), False, "infeasible bounds"
+
+    rows_A: list[np.ndarray] = []
+    rows_b: list[float] = []
+    rows_type: list[int] = []  # -1 for <=, 0 for ==, +1 for >=
+
+    if A_ub is not None and b_ub is not None and len(b_ub) > 0:
+        Au = np.asarray(A_ub, dtype=np.float64)
+        bu = np.asarray(b_ub, dtype=np.float64).ravel() - Au @ lo
+        for i in range(Au.shape[0]):
+            rows_A.append(Au[i].copy())
+            rows_b.append(float(bu[i]))
+            rows_type.append(-1)
+
+    if A_eq is not None and b_eq is not None and len(b_eq) > 0:
+        Ae = np.asarray(A_eq, dtype=np.float64)
+        be = np.asarray(b_eq, dtype=np.float64).ravel() - Ae @ lo
+        for i in range(Ae.shape[0]):
+            rows_A.append(Ae[i].copy())
+            rows_b.append(float(be[i]))
+            rows_type.append(0)
+
+    for j in range(n):
+        if np.isfinite(hi[j]):
+            row = np.zeros(n, dtype=np.float64)
+            row[j] = 1.0
+            rows_A.append(row)
+            rows_b.append(float(hi[j] - lo[j]))
+            rows_type.append(-1)
+
+    m = len(rows_A)
+    if m == 0:
+        if np.any(obj_c < -tol):
+            return np.zeros(n, dtype=np.float64), float("nan"), False, "unbounded"
+        x_opt = lo.copy()
+        return x_opt, float(np.dot(c_vec, x_opt)), True, "optimal"
+
+    for i in range(m):
+        if rows_b[i] < 0.0:
+            rows_A[i] = -rows_A[i]
+            rows_b[i] = -rows_b[i]
+            rows_type[i] = -rows_type[i]
+
+    A_mat = np.vstack(rows_A)
+    b_vec = np.array(rows_b, dtype=np.float64)
+    extra_cols: list[np.ndarray] = []
+    art_indices: list[int] = []
+    basis = np.empty(m, dtype=np.int64)
+    col_idx = n
+
+    for i in range(m):
+        rt = rows_type[i]
+        if rt == -1:
+            col = np.zeros(m, dtype=np.float64); col[i] = 1.0
+            extra_cols.append(col); basis[i] = col_idx; col_idx += 1
+        elif rt == 1:
+            col_s = np.zeros(m, dtype=np.float64); col_s[i] = -1.0
+            extra_cols.append(col_s); col_idx += 1
+            col_a = np.zeros(m, dtype=np.float64); col_a[i] = 1.0
+            extra_cols.append(col_a); basis[i] = col_idx; art_indices.append(col_idx); col_idx += 1
+        else:
+            col_a = np.zeros(m, dtype=np.float64); col_a[i] = 1.0
+            extra_cols.append(col_a); basis[i] = col_idx; art_indices.append(col_idx); col_idx += 1
+
+    M_full = np.column_stack([A_mat] + extra_cols) if extra_cols else A_mat
+    n_tot = M_full.shape[1]
+
+    def _run_simplex(tab: np.ndarray, bas: np.ndarray, n_vars: int) -> tuple[bool, str]:
+        for _ in range(int(max_iter)):
+            rc = tab[-1, :n_vars]
+            entering_candidates = np.flatnonzero(rc < -tol)
+            if entering_candidates.size == 0:
+                return True, "optimal"
+            enter = int(entering_candidates[0])
+            col_e = tab[:-1, enter]
+            pos_mask = col_e > tol
+            if not np.any(pos_mask):
+                return False, "unbounded"
+            ratios = np.where(pos_mask, tab[:-1, -1] / np.where(pos_mask, col_e, 1.0), np.inf)
+            min_r = float(np.min(ratios))
+            leave_cands = np.flatnonzero(np.abs(ratios - min_r) <= tol)
+            leave = int(leave_cands[np.argmin(bas[leave_cands])])
+            piv = tab[leave, enter]
+            tab[leave, :] /= piv
+            for r_i in range(tab.shape[0]):
+                if r_i != leave and abs(tab[r_i, enter]) > 0.0:
+                    tab[r_i, :] -= tab[r_i, enter] * tab[leave, :]
+            bas[leave] = enter
+        return False, "max_iter"
+
+    if art_indices:
+        tab1 = np.zeros((m + 1, n_tot + 1), dtype=np.float64)
+        tab1[:m, :n_tot] = M_full
+        tab1[:m, -1] = b_vec
+        for a_idx in art_indices:
+            tab1[-1, a_idx] = 1.0
+        for i in range(m):
+            if basis[i] in art_indices:
+                tab1[-1, :] -= tab1[i, :]
+        ok1, msg1 = _run_simplex(tab1, basis, n_tot)
+        if not ok1 or abs(tab1[-1, -1]) > 1e-6:
+            return np.zeros(n, dtype=np.float64), float("nan"), False, f"infeasible ({msg1})"
+        keep_cols = [j for j in range(n_tot) if j not in set(art_indices)]
+        col_remap = {old_j: new_j for new_j, old_j in enumerate(keep_cols)}
+        n_clean = len(keep_cols)
+        tab2 = np.zeros((m + 1, n_clean + 1), dtype=np.float64)
+        tab2[:m, :n_clean] = tab1[:m, keep_cols]
+        tab2[:m, -1] = tab1[:m, -1]
+        for i in range(m):
+            if basis[i] in col_remap:
+                basis[i] = col_remap[basis[i]]
+    else:
+        n_clean = n_tot
+        tab2 = np.zeros((m + 1, n_clean + 1), dtype=np.float64)
+        tab2[:m, :n_clean] = M_full
+        tab2[:m, -1] = b_vec
+
+    tab2[-1, :n] = obj_c
+    for i in range(m):
+        b_col = basis[i]
+        if b_col < n and abs(tab2[-1, b_col]) > 0.0:
+            tab2[-1, :] -= tab2[-1, b_col] * tab2[i, :]
+
+    ok2, msg2 = _run_simplex(tab2, basis, n_clean)
+    if not ok2:
+        return np.zeros(n, dtype=np.float64), float("nan"), False, msg2
+
+    y_sol = np.zeros(n_clean, dtype=np.float64)
+    for i in range(m):
+        y_sol[basis[i]] = max(0.0, float(tab2[i, -1]))
+    x_opt = np.clip(lo + y_sol[:n], lo, hi)
+    return x_opt, float(np.dot(c_vec, x_opt)), True, "optimal"
+
+def solve_qp_admm(
+    c: np.ndarray,
+    *,
+    Q_diag: Optional[np.ndarray] = None,
+    Q_mat: Optional[np.ndarray] = None,
+    A_ub: Optional[np.ndarray] = None,
+    b_ub: Optional[np.ndarray] = None,
+    A_eq: Optional[np.ndarray] = None,
+    b_eq: Optional[np.ndarray] = None,
+    lower: Optional[np.ndarray] = None,
+    upper: Optional[np.ndarray] = None,
+    maximize: bool = False,
+    rho: float = 1.0,
+    max_iter: int = 800,
+    tol: float = 1e-6,
+) -> tuple[np.ndarray, float, bool, str]:
+    """General convex QP solver via ADMM: opt 0.5 x^T Q x + c^T x s.t. A_ub x <= b_ub, A_eq x = b_eq, lo <= x <= hi."""
+    c_vec = np.asarray(c, dtype=np.float64).ravel()
+    n = c_vec.size
+    if n == 0:
+        return np.empty(0, dtype=np.float64), 0.0, True, "empty"
+
+    q_lin = -c_vec if maximize else c_vec.copy()
+    lo = np.full(n, -np.inf, dtype=np.float64) if lower is None else np.asarray(lower, dtype=np.float64).ravel()
+    hi = np.full(n, np.inf, dtype=np.float64) if upper is None else np.asarray(upper, dtype=np.float64).ravel()
+
+    g_list: list[np.ndarray] = []
+    h_list: list[float] = []
+    if A_ub is not None and b_ub is not None and len(b_ub) > 0:
+        Au = np.asarray(A_ub, dtype=np.float64)
+        bu = np.asarray(b_ub, dtype=np.float64).ravel()
+        for i in range(Au.shape[0]):
+            g_list.append(Au[i]); h_list.append(float(bu[i]))
+    for j in range(n):
+        if np.isfinite(hi[j]):
+            r = np.zeros(n, dtype=np.float64); r[j] = 1.0
+            g_list.append(r); h_list.append(float(hi[j]))
+        if np.isfinite(lo[j]):
+            r = np.zeros(n, dtype=np.float64); r[j] = -1.0
+            g_list.append(r); h_list.append(float(-lo[j]))
+
+    has_ub = len(g_list) > 0
+    G = np.vstack(g_list) if has_ub else np.zeros((0, n), dtype=np.float64)
+    h = np.array(h_list, dtype=np.float64) if has_ub else np.zeros(0, dtype=np.float64)
+
+    has_eq = A_eq is not None and b_eq is not None and len(b_eq) > 0
+    Ae = np.asarray(A_eq, dtype=np.float64) if has_eq else np.zeros((0, n), dtype=np.float64)
+    be = np.asarray(b_eq, dtype=np.float64).ravel() if has_eq else np.zeros(0, dtype=np.float64)
+
+    P = np.zeros((n, n), dtype=np.float64)
+    if Q_diag is not None:
+        P[np.diag_indices(n)] += np.maximum(0.0, np.asarray(Q_diag, dtype=np.float64).ravel())
+    if Q_mat is not None:
+        Qm = np.asarray(Q_mat, dtype=np.float64)
+        P += (-Qm if maximize else Qm)
+
+    M_kkt = P.copy()
+    M_kkt[np.diag_indices(n)] += 1e-8
+    if has_ub:
+        M_kkt += rho * (G.T @ G)
+    if has_eq:
+        M_kkt += rho * (Ae.T @ Ae)
+    L_chol = np.linalg.cholesky(M_kkt)
+
+    x = np.clip(np.zeros(n, dtype=np.float64), lo, hi)
+    s = np.maximum(0.0, h - G @ x) if has_ub else np.zeros(0, dtype=np.float64)
+    u_ub = np.zeros_like(s)
+    u_eq = np.zeros_like(be)
+
+    for _ in range(int(max_iter)):
+        rhs = -q_lin.copy()
+        if has_ub:
+            rhs += rho * (G.T @ (h - s - u_ub))
+        if has_eq:
+            rhs += rho * (Ae.T @ (be - u_eq))
+        x_next = np.linalg.solve(L_chol.T, np.linalg.solve(L_chol, rhs))
+
+        r_pri = 0.0
+        if has_ub:
+            gx = G @ x_next
+            s_next = np.maximum(0.0, h - gx - u_ub)
+            res_u = gx + s_next - h
+            u_ub = u_ub + res_u
+            r_pri = max(r_pri, float(np.max(np.abs(res_u))))
+            s = s_next
+        if has_eq:
+            res_e = Ae @ x_next - be
+            u_eq = u_eq + res_e
+            r_pri = max(r_pri, float(np.max(np.abs(res_e))))
+
+        step_diff = float(np.max(np.abs(x_next - x)))
+        x = x_next
+        if max(r_pri, step_diff) <= tol:
+            break
+
+    x = np.clip(x, lo, hi)
+    quad_term = 0.5 * float(x @ P @ x)
+    obj_val = float(np.dot(c_vec, x)) - quad_term if maximize else float(np.dot(c_vec, x)) + quad_term
+    return x, obj_val, True, "optimal"

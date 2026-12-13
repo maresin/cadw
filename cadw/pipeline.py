@@ -78,6 +78,10 @@ class Predictor(Protocol):
       - state_bytes() -> int
     """
     def fit(self, df: "CadwDataFrame", target: Optional[str] = None): ...
+    def solve(self, df: "CadwDataFrame") -> "CadwDataFrame":
+        """Execute pipeline through final optimization/predictor model step."""
+        return self.predict(df)
+
     def predict(self, df: "CadwDataFrame") -> "CadwDataFrame": ...
     def estimate_state_bytes(self, dc: DataChars) -> int: ...
     def state_bytes(self) -> int: ...
@@ -1321,7 +1325,7 @@ class Pipeline:
         if not self._steps:
             raise ValueError("Pipeline.fit: empty pipeline")
 
-        has_model = any(_is_predictor(s) for s in self._steps)
+        has_model = any(_is_predictor(s) and getattr(s, "requires_target", True) for s in self._steps)
         if has_model and target is None:
             raise ValueError(
                 "Pipeline.fit: target required (pipeline contains a Predictor)"
@@ -1415,6 +1419,10 @@ class Pipeline:
             if not _is_predictor(step):
                 return outputs[name]
         return df  # model-only pipeline, no feature steps
+
+    def solve(self, df: "CadwDataFrame") -> "CadwDataFrame":
+        """Execute pipeline through final optimization/predictor model step."""
+        return self.predict(df)
 
     def predict(self, df: "CadwDataFrame") -> "CadwDataFrame":
         """Apply all steps including the Predictor (must be last).
