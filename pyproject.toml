@@ -1,6 +1,6 @@
 [project]
 name = "cadw-framework"
-version = "0.9.302"
+version = "0.9.303"
 description = "Out-of-core Arrow-native tabular and time-series ML framework with bounded-memory execution"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Zero-SciPy Statistical Distributions, Hypothesis Tests & Cholesky Primitives)
+
+### Changed
+- **Unified Native Statistical Distributions & Tests (`cadw/ops/stats.py`):**
+  - Added pure-NumPy/math `norm_cdf`, `norm_ppf`, `chi2_sf`, `t_sf`, `welch_ttest`, `welch_ttest_from_moments`, `mann_whitney_u`, `chi2_from_counts`, and `chi2_categorical` with bounded memory and zero `scipy.stats` imports.
+- **Zero-SciPy Refactoring Across Core Modules (`drift_detector.py`, `drift.py`, `sample_compare.py`, `_survival_common.py`, `ets.py`, `gp_forecaster.py`):**
+  - Switched A/B testing, sample comparison, drift detection, survival log-rank tests, ETS prediction intervals, and Gaussian Process Cholesky solves to controlled native NumPy/math implementations.
+
 ## — 2026-12-13 (Zero-SciPy Out-of-Core DriftDetector & Streaming ADWIN Concept-Drift Detector)
 
 ### Added
