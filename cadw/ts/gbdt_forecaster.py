@@ -1,5 +1,7 @@
 """GBDT time-series forecaster (direct / recursive / multi-output)."""
 from __future__ import annotations
+
+from typing import Optional
 import numpy as np
 import pyarrow as pa
 from cadw.prep.ts_features import _BATCH, _check, make_features
@@ -217,6 +219,8 @@ class GBDTForecaster(TabularForecasterBase):
         self._models = None
         self._feature_names = None
         self._tail_features = None
+        self._exog_cols: list[str] = []
+        self._last_exog: Optional[np.ndarray] = None
         self._y = None
         self._X = None
         self._idx = None
@@ -309,11 +313,21 @@ class GBDTForecaster(TabularForecasterBase):
             raise ValueError("GBDTForecaster: need at least 5 observations")
         self._y = y
         self._memory_guard = df._memory_guard
+        exog_cols = self._collect_exog_cols(df, target_col, time_col=time_col, group_col=group_col)
+        exog_mat = self._extract_exog_matrix(df, exog_cols, time_col=time_col, group_col=group_col)
         X, idx, all_lags = _build_lag_matrix(
             y, self.lags, self.seasonal_periods,
             memory_guard=df._memory_guard,
         )
-        self._feature_names = [f"y_lag{k}" for k in all_lags] + ["trend"]
+        if exog_mat is not None and exog_mat.shape[0] >= len(y):
+            ex_aligned = exog_mat[-len(y):][idx]
+            X = np.column_stack([X, ex_aligned])
+            self._exog_cols = list(exog_cols)
+            self._last_exog = exog_mat[-1].copy()
+        else:
+            self._exog_cols = []
+            self._last_exog = None
+        self._feature_names = [f"y_lag{k}" for k in all_lags] + ["trend"] + list(self._exog_cols)
         self._all_lags = all_lags
         self._X = X
         self._idx = idx
@@ -368,12 +382,16 @@ class GBDTForecaster(TabularForecasterBase):
             self._models.append(reg)
         self._n_horizons = n_hor
 
-    def _build_features_for_step(self, y_hist):
+    def _build_features_for_step(self, y_hist, exog_row: Optional[np.ndarray] = None):
         assert self._all_lags is not None
-        arr = np.empty(len(self._all_lags) + 1, dtype=np.float64)
+        ex = exog_row if exog_row is not None else self._last_exog
+        n_ex = len(ex) if ex is not None else 0
+        arr = np.empty(len(self._all_lags) + 1 + n_ex, dtype=np.float64)
         for i, k in enumerate(self._all_lags):
             arr[i] = y_hist[-k]
-        arr[-1] = float(len(y_hist))
+        arr[len(self._all_lags)] = float(len(y_hist))
+        if ex is not None and n_ex > 0:
+            arr[len(self._all_lags) + 1 :] = ex
         return arr
 
     def predict(self, steps=None, *, horizon=None):

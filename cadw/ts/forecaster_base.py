@@ -538,9 +538,13 @@ class TabularForecasterBase(ForecasterBase):
 
     def _prepare_features(self, df, *, fit: bool = True, target: Optional[str] = None):
         cur = df
+        cur_cols = set(cur.columns)
         for step in self.feature_steps:
             out_cols = step.output_columns() if hasattr(step, "output_columns") else []
-            if out_cols and all(c in cur.columns for c in out_cols):
+            if out_cols and all(c in cur_cols for c in out_cols):
+                continue
+            req_cols = [getattr(step, attr) for attr in ("ts_col", "time_col", "group_col", "target_col") if getattr(step, attr, None)]
+            if any(rc not in cur_cols for rc in req_cols):
                 continue
             if fit and hasattr(step, "fit"):
                 step.fit(cur, target=target)
@@ -562,6 +566,55 @@ class TabularForecasterBase(ForecasterBase):
         if tr is None:
             return y_pred
         return tr.inverse_transform(y_pred, steps=steps)
+
+    def _collect_exog_cols(self, df, target_col: str, time_col: Optional[str] = None, group_col: Optional[str] = None) -> list[str]:
+        skip = {target_col}
+        if time_col:
+            skip.add(time_col)
+        if group_col:
+            skip.add(group_col)
+        schema = getattr(getattr(df, "_dataset", None), "schema", None)
+        if schema is None:
+            return []
+        return [
+            f.name for f in schema
+            if f.name not in skip and (pa.types.is_integer(f.type) or pa.types.is_floating(f.type))
+        ]
+
+    def _extract_exog_matrix(
+        self,
+        df,
+        exog_cols: list[str],
+        *,
+        time_col: Optional[str] = None,
+        group_col: Optional[str] = None,
+    ) -> Optional[np.ndarray]:
+        if not exog_cols:
+            return None
+        if time_col is not None:
+            keys = ([group_col] if group_col is not None else []) + [time_col]
+            df = df.sort_values(keys)
+        n_total = int(df.count())
+        d = len(exog_cols)
+        if n_total == 0:
+            return np.zeros((0, d), dtype=np.float64)
+        if getattr(df, "_memory_guard", None) is not None:
+            df._memory_guard.check_state(n_total * d * 8, name="ts.extract_exog")
+        mat = np.empty((n_total, d), dtype=np.float64)
+        off = 0
+        for batch in df.select(exog_cols)._iter_arrow_batches(batch_size=_BATCH):
+            _check(getattr(df, "_memory_guard", None), batch, "ts.extract_exog", 2.0)
+            nb = batch.num_rows
+            if nb == 0:
+                continue
+            take = min(nb, n_total - off)
+            for j, c in enumerate(exog_cols):
+                arr = batch.column(c).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+                mat[off : off + take, j] = arr[:take]
+            off += take
+            if off >= n_total:
+                break
+        return mat[:off]
 
     def feature_steps_bytes(self, dc=None) -> int:
         total = 0

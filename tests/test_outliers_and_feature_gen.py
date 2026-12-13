@@ -85,3 +85,37 @@ def test_tabular_forecaster_base_with_trend_transform():
     preds = m.predict(3)
     assert len(preds) == 3
     assert preds[2] > preds[1] > preds[0] > 80.0
+
+def test_tabular_forecasters_feature_matrix_and_ensemble_dedup():
+    from cadw.prep import CalendarFeatures, CyclicalFeatures
+    from cadw.ts.cadwboost_forecaster import CADWBoostForecaster
+    from cadw.ts.ensemble import EnsembleForecaster
+    from cadw.ts.naive import NaiveForecaster
+
+    n = 48
+    t = pa.array(np.arange(1_700_000_000, 1_700_000_000 + n * 3600, 3600, dtype=np.int64), type=pa.timestamp("s"))
+    hours = np.arange(n) % 24
+    y = 10.0 + 5.0 * np.sin(2.0 * np.pi * hours / 24.0) + 0.1 * np.arange(n)
+    df_ts = CadwDataFrame.from_table(
+        pa.table({"ts": t, "y": pa.array(y, type=pa.float64())}),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+
+    steps = [CalendarFeatures("ts", features=("hour",)), CyclicalFeatures("ts", features=("hour",))]
+    gbdt = GBDTForecaster(mode="recursive", lags=(1, 2), n_estimators=20, max_depth=2, feature_steps=steps)
+    gbdt.fit(df_ts, target_col="y")
+    assert gbdt._feature_names is not None
+    assert "ts_hour" in gbdt._feature_names and "ts_hour_sin" in gbdt._feature_names
+    assert gbdt._X is not None and gbdt._X.shape[1] == 6  # 2 lags + trend + 3 generated features
+
+    ens = EnsembleForecaster(
+        [
+            GBDTForecaster(mode="recursive", lags=(1, 2), n_estimators=15, feature_steps=steps),
+            CADWBoostForecaster(lags=(1, 2), n_estimators=15, feature_steps=steps),
+            NaiveForecaster(),
+        ],
+        weights="equal",
+    )
+    ens.fit(df_ts, target_col="y")
+    fc = ens.predict(3)
+    assert len(fc) == 3 and np.all(np.isfinite(fc))

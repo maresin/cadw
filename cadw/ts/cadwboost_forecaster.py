@@ -80,6 +80,9 @@ class CADWBoostForecaster(TabularForecasterBase):
         self.model_: Optional[CADWBoost] = None
         self.models_: Optional[list[CADWBoost]] = None
         self.max_horizon_: int = 0
+        self._exog_cols: list[str] = []
+        self._last_exog: Optional[np.ndarray] = None
+        self._fit_exog_mat: Optional[np.ndarray] = None
 
     @property
     def fitted_(self) -> bool:
@@ -118,6 +121,8 @@ class CADWBoostForecaster(TabularForecasterBase):
 
         if self.mode == "recursive":
             X = _make_lag_features(series, self.lags)
+            if self._exog_cols and self._fit_exog_mat is not None:
+                X = np.column_stack([X, self._fit_exog_mat[-X.shape[0]:]])
             y = series[max(self.lags) :]
             self.model_ = CADWBoost(
                 n_estimators=self.n_estimators,
@@ -137,6 +142,8 @@ class CADWBoostForecaster(TabularForecasterBase):
             self.models_ = []
             for h in range(1, horizon + 1):
                 X, y = _make_y_direct(series, self.lags, h)
+                if self._exog_cols and self._fit_exog_mat is not None:
+                    X = np.column_stack([X, self._fit_exog_mat[-X.shape[0]:]])
                 m = CADWBoost(
                     n_estimators=self.n_estimators,
                     max_depth=self.max_depth,
@@ -161,9 +168,12 @@ class CADWBoostForecaster(TabularForecasterBase):
         if self.mode == "direct":
             assert self.models_ is not None and self.series_ is not None
             h = min(steps, self.max_horizon_)
-            X_last = np.empty((1, len(self.lags)))
+            n_ex = len(self._last_exog) if (self._exog_cols and self._last_exog is not None) else 0
+            X_last = np.empty((1, len(self.lags) + n_ex))
             for j, lag in enumerate(self.lags):
                 X_last[0, j] = self.series_[-lag]
+            if n_ex > 0 and self._last_exog is not None:
+                X_last[0, len(self.lags) :] = self._last_exog
             m = self.models_[h - 1]
             return np.array([np.asarray(m.predict(X_last))[0]], dtype=np.float64)
 
@@ -171,9 +181,12 @@ class CADWBoostForecaster(TabularForecasterBase):
         series = list(self.series_)
         preds = []
         for _ in range(steps):
-            X = np.empty((1, len(self.lags)))
+            n_ex = len(self._last_exog) if (self._exog_cols and self._last_exog is not None) else 0
+            X = np.empty((1, len(self.lags) + n_ex))
             for j, lag in enumerate(self.lags):
                 X[0, j] = series[-lag]
+            if n_ex > 0 and self._last_exog is not None:
+                X[0, len(self.lags) :] = self._last_exog
             p = float(np.asarray(self.model_.predict(X))[0])
             preds.append(p)
             series.append(p)
