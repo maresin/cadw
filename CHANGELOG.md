@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Intermittent Demand Croston/SBA/TSB & Irregular-Grid GaussianProcessForecaster)
+
+### Added
+- **Intermittent & Sparse Demand Forecasting (`cadw/ts/croston.py`, `docs/ml_tools/D_time_series.yaml` `D1`):**
+  - Added O(1)-state `CrostonForecaster` supporting classic Croston (1972), bias-corrected SBA (Syntetos-Boylan 2005), and TSB (Teunter-Syntetos-Babai 2011) variants.
+- **Irregular-Time & Probabilistic GP Forecasting (`cadw/ts/gp_forecaster.py`, `docs/ml_tools/D_time_series.yaml` `D2`):**
+  - Added `GaussianProcessForecaster` supporting irregular timestamps, composite kernels (`rbf`, `matern32`, `periodic`, `rbf+periodic`), and analytic credible intervals via `predict_interval`.
+  - Marked `backtest_forecaster` as verified in `docs/ml_tools/D_time_series.yaml`.
+
 ## — 2026-12-13 (Post-Detrend Rolling Windows, In-Sample Alignment, and TabularForecasterBase Serialization)
 
 ### Added
