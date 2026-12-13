@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Zero-SciPy Out-of-Core DriftDetector & Streaming ADWIN Concept-Drift Detector)
+
+### Added
+- **Multi-Feature Data Drift & Streaming Concept Drift (`cadw/ops/drift_detector.py`, `cadw/ops/stats.py`, `cadw/dataframe/_misc.py`, `docs/ml_tools/O_eda.yaml` `O10`):**
+  - Added `DriftDetector`, `DriftReport`, and `df.detect_drift(...)` combining `DescribeOp` reservoirs with pure-NumPy/math `ks_2sample`, `psi`, and Chi2 tests (eliminating ~64 MiB `scipy.stats` import RSS overhead) plus an inline HTML dashboard (`_repr_html_`), and added `ADWIN` (Bifet & Gavalda 2007) adaptive-windowing concept-drift detection with `O(log W)` bucket compression, marking `EvidentlyDrift` and `ADWIN` as verified in `docs/ml_tools/O_eda.yaml`.
+
 ## — 2026-12-13 (Declarative Streaming SchemaValidator & ExpectationSuite)
 
 ### Added
