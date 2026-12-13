@@ -288,3 +288,46 @@ def test_backtest_with_tabular_features_and_gp_msis():
     gp.fit(df_bt, target_col="y", time_col="ts")
     gp2 = GaussianProcessForecaster.from_dict(gp.to_dict())
     np.testing.assert_allclose(gp.predict(3), gp2.predict(3))
+
+def test_panel_forecasters_and_time_delta_features():
+    from cadw.prep import GroupAggFeatures, TimeDeltaFeatures
+    from cadw.ts import CADWBoostForecaster
+    from cadw.ts.target_transforms import Differencer
+
+    t_a = np.array([0, 1, 3, 4, 7, 8, 9, 12, 13, 14, 15, 16], dtype=np.int64) * 3600 + 1_700_000_000
+    t_b = np.array([0, 2, 3, 5, 6, 8, 10, 11, 12, 13, 14, 15], dtype=np.int64) * 3600 + 1_700_000_000
+    y_a = 10.0 + 1.0 * np.arange(12, dtype=np.float64)
+    y_b = 50.0 + 2.0 * np.arange(12, dtype=np.float64)
+
+    df_pan = CadwDataFrame.from_table(
+        pa.table({
+            "store": pa.array(["store_A"] * 12 + ["store_B"] * 12),
+            "ts": pa.array(np.concatenate([t_a, t_b]), type=pa.timestamp("s")),
+            "y": pa.array(np.concatenate([y_a, y_b]), type=pa.float64()),
+        }),
+        memory_guard=MemoryGuard(max_memory_mb=64.0),
+    )
+
+    steps = [
+        TimeDeltaFeatures("ts", group_col="store"),
+        GroupAggFeatures("store", ["ts_dt_sec"]),
+    ]
+    gbdt = GBDTForecaster(
+        mode="recursive", lags=(1, 2), rolling_windows=(3,), n_estimators=25, max_depth=3,
+        feature_steps=steps, target_transform=Differencer(lags=1),
+    )
+    gbdt.fit(df_pan, target_col="y", time_col="ts", group_col="store")
+    fc_df = gbdt.predict(3)
+    fc_tbl = _collect_table(fc_df)
+    assert fc_tbl.num_rows == 6
+    assert set(fc_tbl.column_names) == {"store", "step", "forecast"}
+
+    preds_a = [fc_tbl.column("forecast")[i].as_py() for i in range(6) if fc_tbl.column("store")[i].as_py() == "store_A"]
+    preds_b = [fc_tbl.column("forecast")[i].as_py() for i in range(6) if fc_tbl.column("store")[i].as_py() == "store_B"]
+    assert preds_a[2] > preds_a[0] > 21.0
+    assert preds_b[2] > preds_b[0] > 72.0
+
+    cb = CADWBoostForecaster(lags=(1, 2), n_estimators=20, max_depth=3, feature_steps=steps, target_transform="diff")
+    cb.fit(df_pan, target_col="y", time_col="ts", group_col="store")
+    cb_tbl = _collect_table(cb.predict(2))
+    assert cb_tbl.num_rows == 4

@@ -765,6 +765,134 @@ class TabularForecasterBase(ForecasterBase):
         pad = np.repeat(mat[-1:], steps - mat.shape[0], axis=0)
         return np.vstack([mat, pad])
 
+
+    def _fit_panel_groups(
+        self,
+        df,
+        target_col: str,
+        *,
+        time_col: Optional[str] = None,
+        group_col: str,
+    ) -> tuple[list[Any], dict[Any, np.ndarray], dict[Any, Optional[np.ndarray]], list[str]]:
+        keys = [group_col] + ([time_col] if time_col is not None else [])
+        df_s = df.sort_values(keys)
+        mg = getattr(df_s, "_memory_guard", None)
+        exog_cols = self._collect_exog_cols(df_s, target_col, time_col=time_col, group_col=group_col)
+
+        sel_cols = [group_col, target_col] + exog_cols
+        raw_y_by_g: dict[Any, list[float]] = {}
+        raw_ex_by_g: dict[Any, list[list[float]]] = {}
+        group_order: list[Any] = []
+        seen_g: set[Any] = set()
+
+        for batch in df_s.select(sel_cols)._iter_arrow_batches(batch_size=_BATCH):
+            _check(mg, batch, "ts.panel_extract", 2.0)
+            nb = batch.num_rows
+            if nb == 0:
+                continue
+            g_vals = batch.column(group_col).to_pylist()
+            y_arr = batch.column(target_col).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+            ex_arrays = [
+                batch.column(c).to_numpy(zero_copy_only=False).astype(np.float64, copy=False)
+                for c in exog_cols
+            ]
+            for i in range(nb):
+                gv = g_vals[i]
+                yv = float(y_arr[i])
+                if not np.isfinite(yv):
+                    continue
+                if gv not in seen_g:
+                    seen_g.add(gv)
+                    group_order.append(gv)
+                    raw_y_by_g[gv] = []
+                    raw_ex_by_g[gv] = []
+                raw_y_by_g[gv].append(yv)
+                if exog_cols:
+                    raw_ex_by_g[gv].append([float(arr[i]) for arr in ex_arrays])
+
+        self._panel_group_col_ = group_col
+        self._panel_groups_ = list(group_order)
+        self._panel_transforms_: dict[Any, list[Any]] = {}
+        self._panel_series_: dict[Any, np.ndarray] = {}
+        self._panel_last_exog_: dict[Any, Optional[np.ndarray]] = {}
+        exog_by_g: dict[Any, Optional[np.ndarray]] = {}
+
+        for gv in group_order:
+            y_raw = np.asarray(raw_y_by_g[gv], dtype=np.float64)
+            y_tr = self._fit_target_series(y_raw)
+            fitted_list = self._fitted_target_transform_
+            self._panel_transforms_[gv] = list(fitted_list) if isinstance(fitted_list, list) else ([fitted_list] if fitted_list is not None else [])
+            self._panel_series_[gv] = y_tr
+            if exog_cols:
+                ex_m = np.asarray(raw_ex_by_g[gv], dtype=np.float64)
+                if ex_m.shape[0] >= y_tr.size:
+                    ex_m = ex_m[-y_tr.size :]
+                exog_by_g[gv] = ex_m
+                self._panel_last_exog_[gv] = ex_m[-1].copy() if ex_m.shape[0] > 0 else None
+            else:
+                exog_by_g[gv] = None
+                self._panel_last_exog_[gv] = None
+
+        return group_order, self._panel_series_, exog_by_g, exog_cols
+
+    def _build_panel_lag_matrix(
+        self,
+        group_order: list[Any],
+        series_by_g: dict[Any, np.ndarray],
+        exog_by_g: dict[Any, Optional[np.ndarray]],
+        lags: tuple[int, ...] | list[int],
+        seasonal_periods: tuple[int, ...] | list[int] = (),
+    ) -> tuple[np.ndarray, np.ndarray, list[int]]:
+        X_parts: list[np.ndarray] = []
+        y_parts: list[np.ndarray] = []
+        all_lags_out: list[int] = []
+        for g_idx, gv in enumerate(group_order):
+            yg = series_by_g[gv]
+            Xg, idxg, all_lags = _build_lag_matrix(yg, lags, seasonal_periods)
+            if Xg.shape[0] == 0:
+                continue
+            all_lags_out = all_lags
+            roll_m = self._compute_rolling_matrix(yg, idxg)
+            if roll_m is not None:
+                Xg = np.column_stack([Xg, roll_m])
+            ex_m = exog_by_g.get(gv)
+            if ex_m is not None and ex_m.shape[0] >= yg.size:
+                Xg = np.column_stack([Xg, ex_m[idxg]])
+            g_col_arr = np.full((Xg.shape[0], 1), float(g_idx), dtype=np.float64)
+            Xg = np.column_stack([Xg, g_col_arr])
+            X_parts.append(Xg)
+            y_parts.append(yg[idxg])
+        if not X_parts:
+            raise ValueError("TabularForecasterBase: no panel group had enough rows for configured lags")
+        return np.vstack(X_parts), np.concatenate(y_parts), all_lags_out
+
+    def _format_panel_forecast(self, raw_preds_by_g: dict[Any, np.ndarray], steps: int):
+        from cadw.dataframe import CadwDataFrame
+        from cadw.dataset import Dataset
+        import tempfile
+
+        g_out: list[Any] = []
+        s_out: list[int] = []
+        v_out: list[float] = []
+        for gv in self._panel_groups_:
+            p_raw = np.asarray(raw_preds_by_g[gv], dtype=np.float64)
+            trs = self._panel_transforms_.get(gv, [])
+            cur = p_raw
+            for tr in reversed(trs):
+                cur = tr.inverse_transform(cur, steps=steps)
+            for h_i in range(steps):
+                g_out.append(gv)
+                s_out.append(h_i + 1)
+                v_out.append(float(cur[h_i]))
+
+        out_tbl = pa.table({
+            self._panel_group_col_: pa.array(g_out),
+            "step": pa.array(s_out, type=pa.int64()),
+            self.output_col: pa.array(v_out, type=pa.float64()),
+        })
+        ds = Dataset.from_batches(out_tbl.schema, out_tbl.to_batches(), tempfile.mkdtemp(prefix="cadw_panel_fc_"))
+        return CadwDataFrame(ds, memory_guard=getattr(self, "_memory_guard", None))
+
     def feature_steps_bytes(self, dc=None) -> int:
         total = 0
         for step in self.feature_steps:

@@ -221,6 +221,7 @@ class GBDTForecaster(TabularForecasterBase):
         self._tail_features = None
         self._exog_cols: list[str] = []
         self._last_exog: Optional[np.ndarray] = None
+        self._panel_mode_: bool = False
         self._y = None
         self._X = None
         self._idx = None
@@ -308,6 +309,34 @@ class GBDTForecaster(TabularForecasterBase):
         _check_df(df, target_col, time_col, group_col)
         if self.feature_steps:
             df = self._prepare_features(df, fit=True, target=target_col, phase="pre_detrend")
+        if group_col is not None:
+            self._panel_mode_ = True
+            self._memory_guard = df._memory_guard
+            g_order, s_by_g, ex_by_g, ex_cols = self._fit_panel_groups(
+                df, target_col, time_col=time_col, group_col=group_col
+            )
+            X_pan, y_pan, all_lags = self._build_panel_lag_matrix(
+                g_order, s_by_g, ex_by_g, self.lags, self.seasonal_periods
+            )
+            self._exog_cols = list(ex_cols)
+            self._all_lags = all_lags
+            self._feature_names = (
+                [f"y_lag{k}" for k in all_lags]
+                + ["trend"]
+                + self._rolling_feature_names()
+                + list(self._exog_cols)
+                + ["group_id"]
+            )
+            self._y = y_pan
+            self._X = X_pan
+            self._idx = np.arange(len(y_pan))
+            self._tail_features = X_pan[-1].copy()
+            self._models = []
+            self._n_horizons = 0
+            self._is_fitted = True
+            self._train_n_horizons(1)
+            return self
+        self._panel_mode_ = False
         y = self._fit_target_series(_extract_series(df, target_col, time_col=time_col))
         if len(y) < 5:
             raise ValueError("GBDTForecaster: need at least 5 observations")
@@ -419,7 +448,7 @@ class GBDTForecaster(TabularForecasterBase):
             from cadw.dataframe import CadwDataFrame
             from cadw.dataset import Dataset
             import tempfile
-            out_tbl = pa.table({self.output_col: pa.array(preds, type=pa.float64())})
+            out_tbl = pa.table({self.output_col: pa.array(np.asarray(preds, dtype=np.float64), type=pa.float64())})
             ds = Dataset.from_batches(out_tbl.schema, out_tbl.to_batches(), tempfile.mkdtemp(prefix="cadw_fc_"))
             return CadwDataFrame(ds, memory_guard=getattr(steps, "_memory_guard", None))
         if steps is not None and not isinstance(steps, (int, bool)):
@@ -526,6 +555,23 @@ class GBDTForecaster(TabularForecasterBase):
 
     def _predict(self, steps):
         assert self._y is not None and self._models is not None
+        if getattr(self, "_panel_mode_", False):
+            if self._n_horizons < 1:
+                self._train_n_horizons(1)
+            model = self._models[0]
+            raw_preds_by_g = {}
+            for g_idx, gv in enumerate(self._panel_groups_):
+                y_hist_g: list[float] = self._panel_series_[gv].tolist()
+                last_ex_g = self._panel_last_exog_.get(gv)
+                out_g = np.empty(steps, dtype=np.float64)
+                for h in range(steps):
+                    base_x = self._build_features_for_step(y_hist_g, exog_row=last_ex_g)
+                    x_g = np.append(base_x, float(g_idx)).reshape(1, -1)
+                    p = float(np.asarray(model.predict(x_g))[0])
+                    out_g[h] = p
+                    y_hist_g.append(p)
+                raw_preds_by_g[gv] = out_g
+            return self._format_panel_forecast(raw_preds_by_g, steps)
         if self.mode == "recursive":
             if self._n_horizons < 1:
                 self._train_n_horizons(1)

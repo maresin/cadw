@@ -838,6 +838,101 @@ class Catch22Features(_BaseTSFeatureStep):
         obj._fitted_ = bool(d.get("fitted", False))
         return obj
 
+
+def time_delta_features(df, ts_col: str, *, group_col: Optional[str] = None):
+    """Out-of-core elapsed time since previous event (dt_sec, dt_ratio) per group."""
+    from cadw.dataframe import CadwDataFrame
+    from cadw.dataset import Dataset
+    import tempfile
+
+    if ts_col not in df._columns:
+        raise KeyError(f"time_delta_features: {ts_col!r} not in df")
+    if group_col is not None and group_col not in df._columns:
+        raise KeyError(f"time_delta_features: {group_col!r} not in df")
+
+    keys = ([group_col] if group_col is not None else []) + [ts_col]
+    df_s = df.sort_values(keys)
+    mg = getattr(df_s, "_memory_guard", None)
+    out_sec = f"{ts_col}_dt_sec"
+    out_rat = f"{ts_col}_dt_ratio"
+
+    out_fields = list(df_s._dataset.schema) + [
+        pa.field(out_sec, pa.float64(), nullable=True),
+        pa.field(out_rat, pa.float64(), nullable=True),
+    ]
+    out_schema = pa.schema(out_fields)
+
+    def _gen():
+        prev_grp = object()
+        prev_t: float = np.nan
+        ema_dt: float = 1.0
+        for batch in df_s._iter_filtered_batches():
+            if mg is not None:
+                mg.check_batch(batch, name="time_delta_features", extra_factor=2.0)
+            nb = batch.num_rows
+            if nb == 0:
+                continue
+            t_col = batch.column(ts_col)
+            if pa.types.is_timestamp(t_col.type):
+                unit = t_col.type.unit
+                scale = {"s": 1.0, "ms": 1e-3, "us": 1e-6, "ns": 1e-9}.get(unit, 1.0)
+                t_arr = t_col.cast(pa.int64()).to_numpy(zero_copy_only=False).astype(np.float64) * scale
+            else:
+                t_arr = t_col.to_numpy(zero_copy_only=False).astype(np.float64)
+            g_vals = batch.column(group_col).to_pylist() if group_col is not None else [None] * nb
+            dt_sec = np.zeros(nb, dtype=np.float64)
+            dt_rat = np.ones(nb, dtype=np.float64)
+            for i in range(nb):
+                gv = g_vals[i]
+                tv = float(t_arr[i])
+                if gv != prev_grp or not np.isfinite(prev_t):
+                    dt_sec[i] = 0.0
+                    dt_rat[i] = 1.0
+                    prev_grp = gv
+                    prev_t = tv
+                else:
+                    d = max(0.0, tv - prev_t)
+                    dt_sec[i] = d
+                    if d > 0.0:
+                        ema_dt = 0.2 * d + 0.8 * ema_dt if ema_dt > 0.0 else d
+                    dt_rat[i] = d / max(ema_dt, 1e-9)
+                    prev_t = tv
+            arrays = [batch.column(c) for c in batch.schema.names] + [
+                pa.array(dt_sec, type=pa.float64()),
+                pa.array(dt_rat, type=pa.float64()),
+            ]
+            yield pa.RecordBatch.from_arrays(arrays, schema=out_schema)
+
+    ds = Dataset.from_batches(out_schema, _gen(), tempfile.mkdtemp(prefix="cadw_dt_"))
+    return CadwDataFrame(ds, memory_guard=mg)
+
+
+class TimeDeltaFeatures(_BaseTSFeatureStep):
+    """Idempotent out-of-core elapsed-time feature transformer for irregular time series."""
+
+    cadw_function = "TimeDeltaFeatures"
+
+    def __init__(self, ts_col: str, *, group_col: Optional[str] = None) -> None:
+        self.ts_col = str(ts_col)
+        self.group_col = str(group_col) if group_col is not None else None
+
+    def output_columns(self) -> list[str]:
+        return [f"{self.ts_col}_dt_sec", f"{self.ts_col}_dt_ratio"]
+
+    def transform(self, df):
+        if all(c in df.columns for c in self.output_columns()):
+            return df
+        return time_delta_features(df, self.ts_col, group_col=self.group_col)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"ts_col": self.ts_col, "group_col": self.group_col, "fitted": bool(getattr(self, "_fitted_", False))}
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "TimeDeltaFeatures":
+        obj = cls(ts_col=d["ts_col"], group_col=d.get("group_col"))
+        obj._fitted_ = bool(d.get("fitted", False))
+        return obj
+
 from cadw.pipeline import register_step_type as _register_step_type
-for _cls in (LagFeatures, RollingDiffFeatures, CalendarFeatures, CyclicalFeatures, FourierFeatures, HolidayFeatures, Catch22Features):
+for _cls in (LagFeatures, RollingDiffFeatures, CalendarFeatures, CyclicalFeatures, FourierFeatures, HolidayFeatures, Catch22Features, TimeDeltaFeatures):
     _register_step_type(_cls.__name__, _cls)

@@ -184,6 +184,7 @@ SCHEME["eda"] = [
     ("cadw.prep.ts_features", "FourierFeatures", "FourierFeatures"),
     ("cadw.prep.ts_features", "HolidayFeatures", "HolidayFeatures"),
     ("cadw.prep.ts_features", "Catch22Features", "Catch22Features"),
+    ("cadw.prep.ts_features", "TimeDeltaFeatures", "TimeDeltaFeatures"),
     ("cadw.ml.tuning", "GridSearchCV", "GridSearchCV"),
     ("cadw.ml.tuning", "RandomizedSearchCV", "RandomizedSearchCV"),
     ("cadw.ml.tuning", "TPESearchCV", "TPESearchCV"),

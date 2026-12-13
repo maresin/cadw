@@ -85,6 +85,7 @@ class CADWBoostForecaster(TabularForecasterBase):
         self._exog_cols: list[str] = []
         self._last_exog: Optional[np.ndarray] = None
         self._fit_exog_mat: Optional[np.ndarray] = None
+        self._panel_mode_: bool = False
 
     @property
     def fitted_(self) -> bool:
@@ -113,7 +114,44 @@ class CADWBoostForecaster(TabularForecasterBase):
                 raise ValueError("CADWBoostForecaster.fit: target_col (or target) is required for DataFrame")
             df = _bind_memory_guard(df_or_series, memory_guard)
             _check_df(df, col, time_col, group_col)
-            series = _extract_series(df, col, time_col=time_col)
+            if self.feature_steps:
+                df = self._prepare_features(df, fit=True, target=col, phase="pre_detrend")
+            if group_col is not None:
+                self._panel_mode_ = True
+                self._memory_guard = df._memory_guard
+                g_order, s_by_g, ex_by_g, ex_cols = self._fit_panel_groups(
+                    df, col, time_col=time_col, group_col=group_col
+                )
+                X_pan, y_pan, _ = self._build_panel_lag_matrix(
+                    g_order, s_by_g, ex_by_g, self.lags, ()
+                )
+                self._exog_cols = list(ex_cols)
+                self.model_ = CADWBoost(
+                    n_estimators=self.n_estimators,
+                    max_depth=self.max_depth,
+                    learning_rate=self.learning_rate,
+                    loss="mse",
+                    random_state=self.random_state,
+                    **self.boost_kwargs,
+                )
+                self.model_.fit(X_pan, y_pan)
+                self.models_ = None
+                self.series_ = y_pan
+                self._fitted_ = True
+                return self
+            self._panel_mode_ = False
+            raw_s = _extract_series(df, col, time_col=time_col)
+            ex_cols = self._collect_exog_cols(df, col, time_col=time_col, group_col=group_col)
+            ex_mat = self._extract_exog_matrix(df, ex_cols, time_col=time_col, group_col=group_col)
+            if ex_mat is not None and ex_mat.shape[0] >= len(raw_s):
+                self._exog_cols = ex_cols
+                self._fit_exog_mat = ex_mat[-len(raw_s):]
+                self._last_exog = ex_mat[-1].copy()
+            else:
+                self._exog_cols = []
+                self._fit_exog_mat = None
+                self._last_exog = None
+            series = self._fit_target_series(raw_s)
         else:
             if memory_guard is not None:
                 memory_guard.check_state(512, name="CADWBoostForecaster.state")
@@ -207,6 +245,32 @@ class CADWBoostForecaster(TabularForecasterBase):
     def predict(self, steps=1, *, horizon=None, future_df=None):
         if steps is None and horizon is not None:
             steps = horizon
+        if getattr(self, "_panel_mode_", False) and isinstance(steps, int):
+            assert self.model_ is not None
+            raw_preds_by_g = {}
+            for g_idx, gv in enumerate(self._panel_groups_):
+                hist_g = self._panel_series_[gv].tolist()
+                ex_vec = self._panel_last_exog_.get(gv)
+                out_g = np.empty(steps, dtype=np.float64)
+                for h in range(steps):
+                    roll_step = self._compute_rolling_step(hist_g)
+                    n_roll = len(roll_step) if roll_step is not None else 0
+                    n_ex = len(ex_vec) if (self._exog_cols and ex_vec is not None) else 0
+                    n_lags = len(self.lags)
+                    x_row = np.empty((1, n_lags + 1 + n_roll + n_ex + 1), dtype=np.float64)
+                    for j, lag in enumerate(self.lags):
+                        x_row[0, j] = hist_g[-lag]
+                    x_row[0, n_lags] = float(len(hist_g))
+                    if roll_step is not None and n_roll > 0:
+                        x_row[0, n_lags + 1 : n_lags + 1 + n_roll] = roll_step
+                    if n_ex > 0 and ex_vec is not None:
+                        x_row[0, n_lags + 1 + n_roll : -1] = ex_vec
+                    x_row[0, -1] = float(g_idx)
+                    p = float(np.asarray(self.model_.predict(x_row))[0])
+                    out_g[h] = p
+                    hist_g.append(p)
+                raw_preds_by_g[gv] = out_g
+            return self._format_panel_forecast(raw_preds_by_g, steps)
         n_s = int(horizon) if horizon is not None else (int(steps) if isinstance(steps, int) else int(steps.count()))
         self._active_future_exog = self._prepare_future_exog(future_df, n_s, self._exog_cols)
         try:

@@ -22,6 +22,7 @@ from cadw.prep.feature_gen import AutoInteractionSelector, GroupAggFeatures
 from cadw.prep.ts_features import (
     CalendarFeatures,
     Catch22Features,
+    TimeDeltaFeatures,
     CyclicalFeatures,
     FourierFeatures,
     HolidayFeatures,
