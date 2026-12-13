@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Native Hungarian Assignment, Cubic/PCHIP Splines, L-BFGS Solver & Ward Linkage + SciPy Parity Suite)
+
+### Changed
+- **Zero-SciPy Combinatorial, Spline, Optimization & Hierarchical Clustering Algorithms:**
+  - Replaced `scipy.optimize.linear_sum_assignment` in `ConsensusClustering` with exact Jonker-Volgenant Hungarian solver in pure NumPy.
+  - Replaced `CubicSpline` and `PchipInterpolator` in `TimeSeriesImputer` with not-a-knot cubic spline and Fritsch-Carlson monotone Hermite interpolation in pure NumPy.
+  - Added two-loop `minimize_lbfgs` with Armijo backtracking to `cadw/ops/optim.py` and switched `OrdinalLogitModel` to it.
+  - Replaced `scipy.cluster.hierarchy` in `AgglomerativeClustering` with Lance-Williams hierarchical clustering in pure NumPy.
+- **Numerical Parity Test Suite (`tests/test_scipy_parity.py`):**
+  - Added direct numerical verification comparing all native replacements against `scipy` references within `1e-5`..`1e-12` tolerance.
+
 ## — 2026-12-13 (Zero-SciPy Digamma, PSD Matrix Square Root, Quantile Intervals & Bayesian Optimization EI)
 
 ### Changed
