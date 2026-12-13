@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Zero-Shot Foundation Forecasters: Chronos-Bolt-Tiny, Chronos-Bolt-Mini & Chronos-2-small)
+
+### Added
+- **Zero-Shot Foundation Wrappers (`cadw/ts/chronos.py`, `docs/ml_tools/D_time_series.yaml` `D1`):**
+  - Added `ChronosForecaster`, `ChronosBoltTiny`, `ChronosBoltMini`, and `Chronos2Small` with bounded context extraction, `MemoryGuard` validation, point forecasts, quantile forecasts (`predict_quantiles`), and interval forecasts (`prediction_interval`), bringing `D_time_series.yaml` to 100% implementation coverage (49/49 verified models).
+
 ## — 2026-12-13 (Multivariate Forecaster Backtesting via target_cols)
 
 ### Added
