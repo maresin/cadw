@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Streaming O(1) CrostonForecaster & 100% D_time_series RAM Metadata Coverage)
+
+### Changed
+- **Streaming `CrostonForecaster.fit` (`cadw/ts/croston.py`):**
+  - Switched `CrostonForecaster.fit` from full-series materialization to single-pass `_iter_target_batches` streaming with bounded `O(1)` memory.
+- **Complete RAM Formula Coverage (`docs/ml_tools/D_time_series.yaml`):**
+  - Added calibrated `ram_formula` metadata for `ROCKET` and `IntervalFeatures_GBDT` so all 46 verified time-series models have complete memory formulas.
+
 ## — 2026-12-13 (Step-Wise/Panel CADWBoostTSClassifier, Whole-Series HIVECOTEClassifier & CADWBoost logloss Alias)
 
 ### Added
