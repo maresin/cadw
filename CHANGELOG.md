@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Zero-SciPy Digamma, PSD Matrix Square Root, Quantile Intervals & Bayesian Optimization EI)
+
+### Changed
+- **Native NumPy/Math Primitives (`ets.py`, `gp_forecaster.py`, `lda.py`, `optimization.py`, `mcmc.py`):**
+  - Replaced `scipy.special.digamma` in `LDA` with asymptotic recurrence series; replaced `scipy.linalg.sqrtm` in `SGMCMC` with symmetric `np.linalg.eigh` square root; replaced `ndtr`/`cdist` in Bayesian optimization with `norm_cdf` and matrix Euclidean distance; replaced `scipy.stats.norm` in `ETS` and `GaussianProcessForecaster` with `norm_ppf`.
+
 ## — 2026-12-13 (Zero-SciPy Native Scalers, SMOTE Euclidean Distances & Nearest/Linear Imputers)
 
 ### Changed
