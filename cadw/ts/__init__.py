@@ -17,6 +17,7 @@ from .auto_theta import AutoThetaForecaster
 from .backtest import backtest_forecaster
 from .bvar import BVARModel
 from .cadwboost_forecaster import CADWBoostForecaster
+from .chronos import Chronos2Small, ChronosBoltMini, ChronosBoltTiny, ChronosForecaster
 from .croston import CrostonForecaster
 from .gp_forecaster import GaussianProcessForecaster
 from .hive_cote import HIVECOTEClassifier
@@ -64,6 +65,10 @@ __all__ = [
     "AutoThetaForecaster",
     "BVARModel",
     "CADWBoostForecaster",
+    "ChronosForecaster",
+    "ChronosBoltTiny",
+    "ChronosBoltMini",
+    "Chronos2Small",
     "CrostonForecaster",
     "GaussianProcessForecaster",
     "HIVECOTEClassifier",

@@ -1167,9 +1167,8 @@ subtypes:
     nn_excluded: true
     tier_level: tier3_export
     implementation_status:
-      described_only: false
-      not_implemented_in_cadw: true
-      requires_torch: true
+      verified_in_cadw: true
+      status: verified
     roles:
     - temporal_dynamics
     - representation
@@ -1217,15 +1216,35 @@ subtypes:
       target_leakage_checked: null
       notes: Pretraining corpus not fully disclosed; potential leakage against UCR/TSB-AD/M4/M5
         datasets cannot be ruled out. Reference-only.
+    architecture_pattern: B-stateful
+    cadw_function: ChronosBoltTiny
+    cadw_module: cadw.ts.chronos
+    input_api: df
+    fit_batched: true
+    predict_batched: false
+    ram_formula: 36000000 + context_length * 8 + 2.0 * batch * row_size + 4096
+    formula_evidence:
+      weights: chronos.py -- Chronos-Bolt-Tiny pretrained weights (36000000 B) + context_length
+        * 8 B + 4096 B
+    min_ram_formula: 36000000 + 16 * 8 + 2.0 * 1 * row_size + 4096
+    min_ram_evidence:
+      derived_from: ram_formula (context_length=16, batch=1)
+    state_type: windowed
+    state_class: O(n)
+    bounded_state_dims:
+      context_length: 1
+    bounded_state: true
+    n_scalability: full
+    primitive_reuse: []
+    ooc_status: achieved
   - name: Chronos-Bolt-Mini
     tier: sota
     depends_on: []
     nn_excluded: true
     tier_level: tier3_export
     implementation_status:
-      described_only: false
-      not_implemented_in_cadw: true
-      requires_torch: true
+      verified_in_cadw: true
+      status: verified
     roles:
     - temporal_dynamics
     - representation
@@ -1265,15 +1284,35 @@ subtypes:
       temporal_split: true
       target_leakage_checked: null
       notes: Reference-only; unknown pretraining overlap.
+    architecture_pattern: B-stateful
+    cadw_function: ChronosBoltMini
+    cadw_module: cadw.ts.chronos
+    input_api: df
+    fit_batched: true
+    predict_batched: false
+    ram_formula: 88000000 + context_length * 8 + 2.0 * batch * row_size + 4096
+    formula_evidence:
+      weights: chronos.py -- Chronos-Bolt-Mini pretrained weights (88000000 B) + context_length
+        * 8 B + 4096 B
+    min_ram_formula: 88000000 + 16 * 8 + 2.0 * 1 * row_size + 4096
+    min_ram_evidence:
+      derived_from: ram_formula (context_length=16, batch=1)
+    state_type: windowed
+    state_class: O(n)
+    bounded_state_dims:
+      context_length: 1
+    bounded_state: true
+    n_scalability: full
+    primitive_reuse: []
+    ooc_status: achieved
   - name: Chronos-2-small
     tier: sota
     depends_on: []
     nn_excluded: true
     tier_level: tier3_export
     implementation_status:
-      described_only: false
-      not_implemented_in_cadw: true
-      requires_torch: true
+      verified_in_cadw: true
+      status: verified
     roles:
     - temporal_dynamics
     - representation
@@ -1319,6 +1358,27 @@ subtypes:
       target_leakage_checked: null
       notes: Reference-only; only foundation model with multivariable + covariates
         support; essential for D2 horizon.
+    architecture_pattern: B-stateful
+    cadw_function: Chronos2Small
+    cadw_module: cadw.ts.chronos
+    input_api: df
+    fit_batched: true
+    predict_batched: false
+    ram_formula: 115000000 + context_length * 8 + 2.0 * batch * row_size + 4096
+    formula_evidence:
+      weights: chronos.py -- Chronos-2-small pretrained weights (115000000 B) + context_length
+        * 8 B + 4096 B
+    min_ram_formula: 115000000 + 16 * 8 + 2.0 * 1 * row_size + 4096
+    min_ram_evidence:
+      derived_from: ram_formula (context_length=16, batch=1)
+    state_type: windowed
+    state_class: O(n)
+    bounded_state_dims:
+      context_length: 1
+    bounded_state: true
+    n_scalability: full
+    primitive_reuse: []
+    ooc_status: achieved
   - name: CrostonForecaster
     display_name: CrostonForecaster (Croston / SBA / TSB Intermittent Demand)
     aliases: []
