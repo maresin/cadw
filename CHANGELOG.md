@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-13 (Declarative Streaming SchemaValidator & ExpectationSuite)
+
+### Added
+- **Declarative Streaming Schema Validation (`cadw/ops/schema_validator.py`, `cadw/dataframe/_misc.py`, `docs/ml_tools/O_eda.yaml` `O5`):**
+  - Added `SchemaValidator`, `ExpectationSuite`, `ColumnRule`, `ValidationReport`, `SchemaValidationError`, and `df.validate_schema(...)` for single-pass out-of-core validation of dtypes, nullability, ranges, allowed categories, regex patterns, and uniqueness with HTML (`_repr_html_`) and JSON reports, marking `PanderaSchema` and `GreatExpectationsSuite` as verified in `docs/ml_tools/O_eda.yaml`.
+
 ## — 2026-12-13 (Single-Pass DatasetProfiler, Jupyter HTML Report & Losses/Optimizers/Metrics Backlog)
 
 ### Added
