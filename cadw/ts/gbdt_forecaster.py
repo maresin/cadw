@@ -307,7 +307,7 @@ class GBDTForecaster(TabularForecasterBase):
                 return self
         _check_df(df, target_col, time_col, group_col)
         if self.feature_steps:
-            df = self._prepare_features(df, fit=True, target=target_col)
+            df = self._prepare_features(df, fit=True, target=target_col, phase="pre_detrend")
         y = self._fit_target_series(_extract_series(df, target_col, time_col=time_col))
         if len(y) < 5:
             raise ValueError("GBDTForecaster: need at least 5 observations")

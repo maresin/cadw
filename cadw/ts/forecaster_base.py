@@ -536,10 +536,15 @@ class TabularForecasterBase(ForecasterBase):
             raise ValueError(f"TabularForecasterBase: unknown target_transform {tt!r}")
         return tt
 
-    def _prepare_features(self, df, *, fit: bool = True, target: Optional[str] = None):
+    def _prepare_features(self, df, *, fit: bool = True, target: Optional[str] = None, phase: str = "all"):
         cur = df
         cur_cols = set(cur.columns)
         for step in self.feature_steps:
+            is_target_lag = getattr(step, "cadw_function", "") in ("LagFeatures", "RollingDiffFeatures")
+            if phase == "pre_detrend" and is_target_lag:
+                continue
+            if phase == "post_detrend" and not is_target_lag:
+                continue
             out_cols = step.output_columns() if hasattr(step, "output_columns") else []
             if out_cols and all(c in cur_cols for c in out_cols):
                 continue
@@ -550,6 +555,7 @@ class TabularForecasterBase(ForecasterBase):
                 step.fit(cur, target=target)
             if hasattr(step, "transform"):
                 cur = step.transform(cur)
+                cur_cols = set(cur.columns)
         return cur
 
     def _fit_target_series(self, y: np.ndarray) -> np.ndarray:

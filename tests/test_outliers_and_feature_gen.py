@@ -117,5 +117,7 @@ def test_tabular_forecasters_feature_matrix_and_ensemble_dedup():
         weights="equal",
     )
     ens.fit(df_ts, target_col="y")
+    inner_gbdt = ens._pipelines[0]._pipeline.forecaster
+    assert 'ts_hour' in inner_gbdt._feature_names and 'ts_hour_sin' in inner_gbdt._feature_names
     fc = ens.predict(3)
     assert len(fc) == 3 and np.all(np.isfinite(fc))

@@ -76,11 +76,22 @@ class TransformedTargetForecaster(ForecasterBase):
         for t in self.transformers:
             t.fit(y_current)
             y_current = t.transform(y_current)
-        # Build a CadwDataFrame of the transformed series for the base
+        # Build a CadwDataFrame of the transformed series + aligned exog/calendar columns
         import pyarrow as pa
         from cadw import CadwDataFrame
+        from cadw.ts.forecaster_base import TabularForecasterBase
+        tbl_dict: dict[str, pa.Array] = {target_col: pa.array(y_current, type=pa.float64())}
+        if isinstance(self.forecaster, TabularForecasterBase):
+            ex_cols = self.forecaster._collect_exog_cols(df, target_col, time_col=time_col, group_col=group_col)
+            if ex_cols:
+                ex_mat = self.forecaster._extract_exog_matrix(df, ex_cols, time_col=time_col, group_col=group_col)
+                n_out = int(y_current.size)
+                if ex_mat is not None and ex_mat.shape[0] >= n_out:
+                    ex_tail = ex_mat[-n_out:]
+                    for j, col_name in enumerate(ex_cols):
+                        tbl_dict[col_name] = pa.array(ex_tail[:, j], type=pa.float64())
         transformed_df = CadwDataFrame.from_table(
-            pa.table({target_col: pa.array(y_current)}))
+            pa.table(tbl_dict), memory_guard=getattr(df, "_memory_guard", None))
         self.forecaster.fit(transformed_df, target_col,
                             time_col=None, group_col=None)
         self.y_ = y

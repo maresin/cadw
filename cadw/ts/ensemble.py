@@ -188,6 +188,11 @@ class EnsembleForecaster(ForecasterBase):
             raise ValueError(
                 "EnsembleForecaster: series contains non-finite values")
 
+        if not isinstance(df, np.ndarray) and hasattr(df, "_iter_filtered_batches"):
+            for m in self.members:
+                inner = getattr(getattr(m, "_pipeline", m), "forecaster", m)
+                if hasattr(inner, "_prepare_features") and getattr(inner, "feature_steps", None):
+                    df = inner._prepare_features(df, fit=True, target=target_col, phase="pre_detrend")
         strategy = self._resolve_weights_spec(len(self._pipelines))
 
         # Custom weights: no validation, refit all members on full y.
