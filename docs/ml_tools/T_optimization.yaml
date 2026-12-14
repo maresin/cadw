@@ -522,15 +522,23 @@ subtypes:
     step_module: cadw.ml.optimization
     roles:
     - linear_signal
-    purpose: Linear programming predictor model over CadwDataFrame columns or embedded
-      estimator.
+    purpose: 'Dantzig 1951 / Bland 1977 — Native two-phase tableau simplex LP Model
+      over CadwDataFrame columns or embedded predictor estimator. Inductive bias:
+      exact global vertex optimum for continuous linear objectives and linear equality/inequality/group
+      constraints; zero SciPy dependency.'
     real_life_examples:
-    - Uplift-driven promo budget allocation with segment quotas
-    - Warehouse-to-store shipment and capacity assignment
-    - Loan approval optimization under portfolio risk caps
+    - Continuous marketing budget allocation across channels with regional caps
+    - Supply-chain flow and production mix optimization under raw-material limits
+    - Post-ML uplift allocation with continuous treatment intensity
     config:
       objective_col: str
-      integrality: str
+      estimator: Optional[Model]
+      sense: str ('maximize' | 'minimize')
+      constraints: Sequence[tuple[str | array, str, float]]
+      group_constraints: Sequence[dict]
+      lower: float | str | array
+      upper: float | str | array
+      output_col: str
     cadw_function: LinearOptimizer
     cadw_module: cadw.ml.optimization
     input_api: df
@@ -550,10 +558,11 @@ subtypes:
       value: null
       note: 'no_public_benchmark: HiGHS is the #1 open-source LP/MILP solver on Mittelmann
         benchmarks.'
-    ram_formula: n * (n_constraints + 4) * 8 + 4096
+    ram_formula: (n_constraints + 2) * (n + 2 * n_constraints + 2) * 8 + 4096
     formula_evidence:
-      alloc: optimization.py -- LinearOptimizer column vectors guarded by MemoryGuard
-    min_ram_formula: 1 * (1 + 4) * 8 + 4096
+      simplex_tableau: optim.py:solve_lp_simplex -- Phase I/II tableau (m+1) x (n+2m+1)
+        f64 + DataFrame column buffers guarded by MemoryGuard
+    min_ram_formula: 3 * (1 + 2 + 2) * 8 + 4096
     min_ram_evidence:
       derived_from: ram_formula (n=1, n_constraints=1)
     state_type: aggregation
@@ -583,15 +592,24 @@ subtypes:
     step_module: cadw.ml.optimization
     roles:
     - linear_signal
-    purpose: Quadratic programming predictor model with diagonal/matrix risk penalties
-      and linear constraints.
+    purpose: 'Boyd et al. 2011 — Native ADMM convex Quadratic Programming (QP) Model
+      over CadwDataFrame columns or embedded estimator. Inductive bias: smooth risk-penalized
+      or L2-regularized allocation under linear equality, inequality, group, and box
+      constraints; zero SciPy dependency.'
     real_life_examples:
-    - Uplift-driven promo budget allocation with segment quotas
-    - Warehouse-to-store shipment and capacity assignment
-    - Loan approval optimization under portfolio risk caps
+    - Mean-variance portfolio weight optimization with risk aversion and box bounds
+    - Smooth inventory replenishment penalizing variance and stockout deviation
+    - Ensemble model blending weights under simplex and exposure constraints
     config:
       objective_col: str
-      integrality: str
+      quad_diag_col: Optional[str]
+      quad_matrix: Optional[ndarray]
+      estimator: Optional[Model]
+      sense: str ('maximize' | 'minimize')
+      constraints: Sequence[tuple[str | array, str, float]]
+      lower: float | str | array
+      upper: float | str | array
+      output_col: str
     cadw_function: QuadraticOptimizer
     cadw_module: cadw.ml.optimization
     input_api: df
@@ -611,10 +629,11 @@ subtypes:
       value: null
       note: 'no_public_benchmark: HiGHS is the #1 open-source LP/MILP solver on Mittelmann
         benchmarks.'
-    ram_formula: n * (n_constraints + 4) * 8 + 4096
+    ram_formula: (n * n + (n_constraints + 2 * n) * n) * 8 + 4096
     formula_evidence:
-      alloc: optimization.py -- QuadraticOptimizer column vectors guarded by MemoryGuard
-    min_ram_formula: 1 * (1 + 4) * 8 + 4096
+      admm_kkt: optim.py:solve_qp_admm -- Cholesky factor L (n x n f64) + constraint
+        matrix G (m x n f64) + ADMM dual vectors guarded by MemoryGuard
+    min_ram_formula: (1 + 3) * 8 + 4096
     min_ram_evidence:
       derived_from: ram_formula (n=1, n_constraints=1)
     state_type: aggregation
@@ -644,15 +663,27 @@ subtypes:
     step_module: cadw.ml.optimization
     roles:
     - linear_signal
-    purpose: Mixed-integer and binary programming predictor model with group quotas
-      and knapsack bounds.
+    purpose: 'Huangfu & Hall 2018 (Math. Prog. Comp.) — Mixed-Integer Linear Programming
+      (MILP) Model backed by HiGHS dual simplex and branch-and-cut over CadwDataFrame
+      columns or embedded estimator. Inductive bias: exact global optimum for binary
+      selection, integer lot sizing, knapsack, and group quota problems.'
     real_life_examples:
-    - Uplift-driven promo budget allocation with segment quotas
-    - Warehouse-to-store shipment and capacity assignment
-    - Loan approval optimization under portfolio risk caps
+    - Binary campaign/offer selection per customer under total budget and segment
+      quotas
+    - Discrete warehouse-to-store container assignment and shift scheduling
+    - Loan approval subset selection under portfolio risk caps
     config:
       objective_col: str
-      integrality: str
+      integrality: str ('binary' | 'integer' | col_name)
+      estimator: Optional[Model]
+      sense: str ('maximize' | 'minimize')
+      constraints: Sequence[tuple[str | array, str, float]]
+      group_col: Optional[str]
+      group_max: Optional[dict | float]
+      lower: float | str | array
+      upper: float | str | array
+      time_limit: Optional[float]
+      output_col: str
     cadw_function: MILPOptimizer
     cadw_module: cadw.ml.optimization
     input_api: df
@@ -672,10 +703,11 @@ subtypes:
       value: null
       note: 'no_public_benchmark: HiGHS is the #1 open-source LP/MILP solver on Mittelmann
         benchmarks.'
-    ram_formula: n * (n_constraints + 4) * 8 + 4096
+    ram_formula: n * (n_constraints + 5) * 8 + 4096
     formula_evidence:
-      alloc: optimization.py -- MILPOptimizer column vectors guarded by MemoryGuard
-    min_ram_formula: 1 * (1 + 4) * 8 + 4096
+      highs_vectors: optim.py:solve_milp_highs -- CSC sparse constraint matrix + decision/bound
+        vectors guarded by MemoryGuard
+    min_ram_formula: 1 * (1 + 5) * 8 + 4096
     min_ram_evidence:
       derived_from: ram_formula (n=1, n_constraints=1)
     state_type: aggregation

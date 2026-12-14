@@ -95,3 +95,54 @@ def test_native_implementations_match_scipy_reference():
     assert agg._labels is not None
     # Same partition up to label permutation
     assert len(set(zip(agg._labels.tolist(), lbl_sp.tolist()))) == 2
+
+def test_native_lp_qp_and_nelder_mead_match_scipy_reference():
+    scipy_opt = pytest.importorskip("scipy.optimize")
+    from cadw.ops.optim import minimize_nelder_mead, solve_lp_simplex, solve_qp_admm
+
+    # 1. Two-phase simplex LP vs HiGHS linprog
+    c = np.array([3.0, 5.0, 2.0, 4.0])
+    A_ub = np.array([[2.0, 1.0, 1.0, 3.0], [1.0, 3.0, 2.0, 1.0]])
+    b_ub = np.array([14.0, 15.0])
+    A_eq = np.array([[1.0, 1.0, 1.0, 1.0]])
+    b_eq = np.array([6.0])
+    lo = np.array([0.0, 0.5, 0.0, 0.0])
+    hi = np.array([4.0, 4.0, 3.0, 3.0])
+
+    x_lp, val_lp, ok_lp, _ = solve_lp_simplex(c, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=b_eq, lower=lo, upper=hi, maximize=True)
+    res_hi = scipy_opt.linprog(-c, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=b_eq, bounds=list(zip(lo, hi)), method="highs")
+    assert ok_lp and res_hi.success
+    assert abs(val_lp - (-float(res_hi.fun))) < 1e-8
+
+    # 2. ADMM QP vs SLSQP
+    Q = np.array([[2.0, 0.4, 0.0], [0.4, 1.5, 0.2], [0.0, 0.2, 1.0]])
+    c_q = np.array([-3.0, -4.0, -2.0])
+    Au_q = np.array([[1.0, 2.0, 1.0]])
+    bu_q = np.array([3.5])
+    Ae_q = np.array([[1.0, 1.0, 1.0]])
+    be_q = np.array([2.0])
+    lo_q = np.zeros(3)
+    hi_q = np.array([1.5, 1.5, 1.5])
+
+    x_qp, val_qp, ok_qp, _ = solve_qp_admm(c_q, Q_mat=Q, A_ub=Au_q, b_ub=bu_q, A_eq=Ae_q, b_eq=be_q, lower=lo_q, upper=hi_q, maximize=False, max_iter=1500, tol=1e-7)
+    res_sqp = scipy_opt.minimize(
+        lambda x: 0.5 * float(x @ Q @ x) + float(c_q @ x),
+        x0=np.array([0.6, 0.7, 0.7]),
+        jac=lambda x: Q @ x + c_q,
+        bounds=list(zip(lo_q, hi_q)),
+        constraints=[
+            {"type": "ineq", "fun": lambda x: bu_q - Au_q @ x, "jac": lambda x: -Au_q},
+            {"type": "eq", "fun": lambda x: Ae_q @ x - be_q, "jac": lambda x: Ae_q},
+        ],
+        method="SLSQP",
+        options={"ftol": 1e-10},
+    )
+    assert ok_qp and res_sqp.success
+    assert abs(val_qp - float(res_sqp.fun)) < 1e-5
+    np.testing.assert_allclose(x_qp, res_sqp.x, atol=1e-3)
+
+    # 3. Nelder-Mead vs scipy.optimize.minimize(..., method="Nelder-Mead")
+    rosen = lambda x: (1.0 - x[0]) ** 2 + 100.0 * (x[1] - x[0] ** 2) ** 2
+    x_nm, f_nm, _ = minimize_nelder_mead(rosen, np.array([-1.2, 1.0]), max_iter=1000, tol=1e-7)
+    res_nm = scipy_opt.minimize(rosen, np.array([-1.2, 1.0]), method="Nelder-Mead", options={"xatol": 1e-7, "fatol": 1e-7, "maxiter": 1000})
+    assert abs(f_nm - float(res_nm.fun)) < 1e-5
