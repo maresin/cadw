@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## — 2026-12-14 (Complete T_optimization Suite: CMA-ES, TPE, SMAC, Nelder-Mead & Verified RAM Metadata)
+
+### Added
+- **Global & Derivative-Free Optimizers (`cadw/ml/optimization.py`, `docs/ml_tools/T_optimization.yaml` `T1`–`T3`):**
+  - Added `CMAESOptimizer` (Covariance Matrix Adaptation Evolution Strategy), `TPEOptimizer` (Tree-structured Parzen Estimator), `SMACOptimizer` (Random-Forest Surrogate SMAC), and `NelderMeadOptimizer` in pure NumPy with `MemoryGuard` validation.
+  - Marked all 10 entries in `docs/ml_tools/T_optimization.yaml` (`GP-EI`, `TPE`, `SMAC`, `NelderMead`, `CMA-ES`, `BayesianOpt_GP`, `TableOptimizer`, `BayesianOptimizer`, `OptimizationStep`) as `verified` with calibrated `ram_formula` and `formula_evidence`.
+
 ## — 2026-12-14 (Native Simplex LP, ADMM QP, Model-Based OptimizationStep & Pipeline.solve)
 
 ### Added
