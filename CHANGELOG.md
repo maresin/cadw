@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-14 (Extensible Plot Registry & Streaming KDE, Violin, ECDF, Parallel Coordinates)
+
+### Added
+- **Extensible Plot Registry (`cadw/viz/_base.py`, `cadw/plot_accessor.py`):**
+  - Added `register_plot(name, matplotlib_fn=..., plotly_fn=...)` and dynamic `__getattr__` delegation so custom plots inherit `CadwPlotTheme` and `CadwFigure` automatically on both `df.plot.*` and `df.plot.plotly.*`.
+- **Distribution & Multivariate EDA Plots (`cadw/viz/_eda_plots.py`):**
+  - Added streaming `kde` (grouped Gaussian KDE with area fill), `violin` (KDE density + inner median/IQR box), `ecdf` (quantile step curves), and `parallel_coords` across Matplotlib and Plotly.
+
 ## — 2026-12-14 (Unified Visualization Theme, BasePlotBuilder & Streaming ROC/PR/Calibration/GroupedBox Plots)
 
 ### Added
