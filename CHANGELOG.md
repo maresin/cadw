@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## — 2026-12-14 (OOC Visualization Expansion: LTTB Downsampling, Bar/Corr/Residuals Plots & Jupyter CadwFigure)
+
+### Added
+- **Jupyter-Compatible Figure Wrapper (`cadw/viz/_jupyter.py`):**
+  - Added `CadwFigure` providing native `_repr_png_()` for Matplotlib, `_repr_html_()` for Plotly (works in JupyterLab/Notebook/VS Code without `nbformat`), `.save()`, and backward-compatible `(fig, ax)` tuple unpacking.
+- **Streaming Aggregations & LTTB Downsampling (`cadw/viz/_aggregate.py`):**
+  - Added `lttb_downsample` (Largest-Triangle-Three-Buckets visual downsampling), `bar_agg` (top-N categorical reduction), single-pass `O(d^2)` `corr_matrix`, and `residuals_agg` (exact RMSE/MAE + bounded sample).
+- **New `df.plot.*` and `df.plot.plotly.*` Methods (`cadw/plot_accessor.py`, `matplotlib_adapter.py`, `plotly_adapter.py`):**
+  - Added `.bar()`, `.corr()`, and `.residuals()` across both Matplotlib and Plotly backends.
+
 ## — 2026-12-14 (LP/QP/Nelder-Mead SciPy Numerical Parity & Enriched T_optimization Cards)
 
 ### Added
