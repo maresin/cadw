@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-14 (ML Diagnostics & Survival Visualization: Confusion Matrix, Lift/Gain, Learning Curve & Kaplan-Meier)
+
+### Added
+- **ML Diagnostics & Survival Charts (`cadw/viz/_ml_survival_plots.py`, `cadw/plot_accessor.py`):**
+  - Added streaming `confusion_matrix` (counts + row percentages), `lift_gain` (dual-panel Cumulative Gain and Lift curves), `learning_curve` (supports external `data={...}` dicts or fold matrices with ±1 std bands), and `kaplan_meier` (grouped survival curves with Greenwood 95% confidence bands) across both `df.plot.*` and `df.plot.plotly.*`.
+
 ## — 2026-12-14 (Business Analytics & Time-Series Visualization: Waterfall, Funnel, Pareto, Forecast & ACF/PACF)
 
 ### Added
