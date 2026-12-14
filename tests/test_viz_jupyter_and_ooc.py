@@ -56,6 +56,7 @@ def test_ooc_bar_corr_residuals_and_jupyter_reprs():
 
     # 2. Plotly bar, corr, residuals -> CadwFigure with _repr_html_ & save
     p_bar = df.plot.plotly.bar("cat", "y_true", agg="sum")
+    assert not hasattr(p_bar, "_ipython_display_")
     html_str = p_bar._repr_html_()
     assert html_str is not None and "<div" in html_str
 

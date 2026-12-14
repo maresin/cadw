@@ -12,6 +12,13 @@ class CadwFigure:
         self.backend = str(backend)
         self.fig = fig
         self.ax = ax
+        if self.backend == "matplotlib" and fig is not None:
+            # Prevent matplotlib_inline from double-rendering the open figure alongside _repr_png_
+            try:
+                import matplotlib.pyplot as plt
+                plt.close(fig)
+            except Exception:
+                pass
 
     def __iter__(self):
         if self.backend == "matplotlib":
@@ -21,6 +28,9 @@ class CadwFigure:
             yield self.fig
 
     def __getattr__(self, name: str) -> Any:
+        # Never proxy IPython display hooks (_ipython_display_, _repr_mimebundle_) to go.Figure
+        if name.startswith("_"):
+            raise AttributeError(name)
         return getattr(self.fig, name)
 
     def to_png_bytes(self, *, dpi: int = 120) -> bytes:

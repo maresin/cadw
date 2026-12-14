@@ -8,6 +8,7 @@ Requires: plotly>=5.18 (lazy import).
 from __future__ import annotations
 
 import numpy as np
+from cadw.viz._jupyter import CadwFigure
 
 from cadw.viz import _aggregate
 
@@ -61,7 +62,7 @@ def hist_plot(df, column: str, bins: int = 50, **kwargs):
         xaxis_title=column, yaxis_title="count",
         **kwargs,
     )
-    return fig
+    return CadwFigure(backend="plotly", fig=fig)
 
 
 def hist2d_plot(
@@ -83,7 +84,7 @@ def hist2d_plot(
         xaxis_title=x, yaxis_title=y,
         **kwargs,
     )
-    return fig
+    return CadwFigure(backend="plotly", fig=fig)
 
 
 def box_plot(df, column: str, **kwargs):
@@ -105,7 +106,7 @@ def box_plot(df, column: str, **kwargs):
         showlegend=False,
         **kwargs,
     )
-    return fig
+    return CadwFigure(backend="plotly", fig=fig)
 
 
 def line_plot(
@@ -130,7 +131,7 @@ def line_plot(
         xaxis_title=by, yaxis_title=out_col,
         **kwargs,
     )
-    return fig
+    return CadwFigure(backend="plotly", fig=fig)
 
 
 def scatter(
@@ -161,7 +162,7 @@ def scatter(
             xaxis_title=x, yaxis_title=y,
             **kwargs,
         )
-        return fig
+        return CadwFigure(backend="plotly", fig=fig)
     return hist2d_plot(df, x, y, bins=bins, **kwargs)
 
 
@@ -193,11 +194,10 @@ def feature_importance(
         xaxis_title=importance_type, yaxis_title="feature",
         **kwargs,
     )
-    return fig
+    return CadwFigure(backend="plotly", fig=fig)
 
 def bar_plot(df, category_col: str, value_col: str | None = None, agg: str = "count", *, top_n: int = 25, **kwargs):
     """Categorical bar chart as Jupyter-ready CadwFigure (Plotly Bar)."""
-    from cadw.viz._jupyter import CadwFigure
     go = _go()
     labels, vals = _aggregate.bar_agg(df, category_col, value_col=value_col, agg=agg, top_n=top_n)
     fig = go.Figure(go.Bar(x=labels, y=vals, marker_color=kwargs.pop("color", "steelblue"), name=category_col))
@@ -211,7 +211,6 @@ def bar_plot(df, category_col: str, value_col: str | None = None, agg: str = "co
 
 def corr_plot(df, columns=None, **kwargs):
     """Correlation heatmap as Jupyter-ready CadwFigure (Plotly Heatmap)."""
-    from cadw.viz._jupyter import CadwFigure
     go = _go()
     cols, mat = _aggregate.corr_matrix(df, columns=columns)
     fig = go.Figure(go.Heatmap(
@@ -223,7 +222,6 @@ def corr_plot(df, columns=None, **kwargs):
 
 def residuals_plot(df, y_true_col: str, y_pred_col: str, *, n_sample: int = 5000, **kwargs):
     """Regression residuals scatter as Jupyter-ready CadwFigure (Plotly Scattergl)."""
-    from cadw.viz._jupyter import CadwFigure
     go = _go()
     yp, res, stats = _aggregate.residuals_agg(df, y_true_col, y_pred_col, n_sample=n_sample)
     fig = go.Figure(go.Scattergl(
