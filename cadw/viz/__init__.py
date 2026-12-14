@@ -34,3 +34,4 @@ from cadw.viz._jupyter import CadwFigure
 from cadw.viz._base import get_registered_plot, register_plot
 from cadw.viz import _eda_plots as _eda_plots  # registers kde, violin, ecdf, parallel_coords
 from cadw.viz import _business_ts_plots as _business_ts_plots  # registers waterfall, funnel, pareto, forecast, acf_pacf
+from cadw.viz import _ml_survival_plots as _ml_survival_plots  # registers confusion_matrix, lift_gain, learning_curve, kaplan_meier

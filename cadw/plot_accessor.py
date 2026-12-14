@@ -112,6 +112,22 @@ class _MatplotlibAccessor:
         from cadw.viz._business_ts_plots import acf_pacf_mpl
         return acf_pacf_mpl(self._df, column, nlags=nlags, max_rows=max_rows, **kw)
 
+    def confusion_matrix(self, y_true_col: str, y_pred_col: str, *, labels=None, normalize: bool = True, **kw):
+        from cadw.viz._ml_survival_plots import confusion_matrix_mpl
+        return confusion_matrix_mpl(self._df, y_true_col, y_pred_col, labels=labels, normalize=normalize, **kw)
+
+    def lift_gain(self, y_true_col: str, y_score_col: str, *, bins: int = 20, **kw):
+        from cadw.viz._ml_survival_plots import lift_gain_mpl
+        return lift_gain_mpl(self._df, y_true_col, y_score_col, bins=bins, **kw)
+
+    def learning_curve(self, *, train_sizes=None, train_scores=None, val_scores=None, data=None, **kw):
+        from cadw.viz._ml_survival_plots import learning_curve_mpl
+        return learning_curve_mpl(self._df, train_sizes=train_sizes, train_scores=train_scores, val_scores=val_scores, data=data, **kw)
+
+    def kaplan_meier(self, time_col: str, event_col: str, *, group_col: str | None = None, **kw):
+        from cadw.viz._ml_survival_plots import kaplan_meier_mpl
+        return kaplan_meier_mpl(self._df, time_col, event_col, group_col=group_col, **kw)
+
     def __getattr__(self, name: str):
         import cadw.viz  # ensure built-in extensions are registered
         from cadw.viz._base import get_registered_plot
@@ -212,6 +228,22 @@ class _PlotlyAccessor:
     def acf_pacf(self, column: str, *, nlags: int = 30, max_rows: int = 50_000, **kw):
         from cadw.viz._business_ts_plots import acf_pacf_plotly
         return acf_pacf_plotly(self._df, column, nlags=nlags, max_rows=max_rows, **kw)
+
+    def confusion_matrix(self, y_true_col: str, y_pred_col: str, *, labels=None, normalize: bool = True, **kw):
+        from cadw.viz._ml_survival_plots import confusion_matrix_plotly
+        return confusion_matrix_plotly(self._df, y_true_col, y_pred_col, labels=labels, normalize=normalize, **kw)
+
+    def lift_gain(self, y_true_col: str, y_score_col: str, *, bins: int = 20, **kw):
+        from cadw.viz._ml_survival_plots import lift_gain_plotly
+        return lift_gain_plotly(self._df, y_true_col, y_score_col, bins=bins, **kw)
+
+    def learning_curve(self, *, train_sizes=None, train_scores=None, val_scores=None, data=None, **kw):
+        from cadw.viz._ml_survival_plots import learning_curve_plotly
+        return learning_curve_plotly(self._df, train_sizes=train_sizes, train_scores=train_scores, val_scores=val_scores, data=data, **kw)
+
+    def kaplan_meier(self, time_col: str, event_col: str, *, group_col: str | None = None, **kw):
+        from cadw.viz._ml_survival_plots import kaplan_meier_plotly
+        return kaplan_meier_plotly(self._df, time_col, event_col, group_col=group_col, **kw)
 
     def __getattr__(self, name: str):
         import cadw.viz  # ensure built-in extensions are registered
