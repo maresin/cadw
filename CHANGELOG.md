@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-14 (Business Analytics & Time-Series Visualization: Waterfall, Funnel, Pareto, Forecast & ACF/PACF)
+
+### Added
+- **Business & Structural Charts (`cadw/viz/_business_ts_plots.py`):**
+  - Added streaming `waterfall` (contribution bridge with cumulative bases and total bar), `funnel` (stage conversion with initial/step percentages), and `pareto` (dual-axis bars + cumulative percentage curve and 80% threshold line) across Matplotlib and Plotly.
+- **Time-Series & Forecasting Charts (`cadw/viz/_business_ts_plots.py`):**
+  - Added `forecast` (actual series, forecast curve, shaded prediction intervals, and automatic LTTB decimation) and `acf_pacf` (Levinson-Durbin PACF + ACF dual panel with 95% confidence bands).
+
 ## — 2026-12-14 (Extensible Plot Registry & Streaming KDE, Violin, ECDF, Parallel Coordinates)
 
 ### Added
