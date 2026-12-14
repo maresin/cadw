@@ -223,3 +223,13 @@ def install():
             if ml_pkg is not None and f"cadw.ml.{family}" not in sys.modules and not hasattr(ml_pkg, family):
                 sys.modules[f"cadw.ml.{family}"] = mod
                 setattr(ml_pkg, family, mod)
+
+from cadw.ml.optimization import (
+    BayesianOptimizer,
+    CMAESOptimizer,
+    NelderMeadOptimizer,
+    SMACOptimizer,
+    TPEOptimizer,
+    TableOptimizer,
+)
+from cadw.ml.opt_step import OptimizationStep
