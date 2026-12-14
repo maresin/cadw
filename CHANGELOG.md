@@ -1,5 +1,16 @@
 ## [Unreleased]
 
+## — 2026-12-14 (Jupyter Single-Render Matplotlib, Nbformat-Free Plotly HTML & Demo Notebook)
+
+### Fixed
+- **Jupyter Display Hooks (`cadw/viz/_jupyter.py`, `cadw/viz/plotly_adapter.py`):**
+  - Closed Matplotlib figures in `plt`'s global manager inside `CadwFigure` so Jupyter renders each figure once via `_repr_png_()` instead of twice.
+  - Blocked dunder/IPython display attribute delegation (`_ipython_display_`, `_repr_mimebundle_`) in `CadwFigure.__getattr__` and wrapped all Plotly adapter outputs in `CadwFigure` so Jupyter renders Plotly interactively via `_repr_html_()` without requiring `nbformat`.
+
+### Added
+- **Interactive Demo Notebook (`examples/ooc_pipeline_and_viz_demo.ipynb`):**
+  - Added an end-to-end Jupyter notebook demonstrating 500k-row OOC visualization (Matplotlib & Plotly + LTTB downsampling), residual diagnostics, and `LinearOptimizer` budget allocation.
+
 ## — 2026-12-14 (Move LTTB Downsampling to cadw.ops.resample, End-to-End Line Decimation & Verified O_eda Card)
 
 ### Changed
