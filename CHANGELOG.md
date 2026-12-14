@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## — 2026-12-14 (Clean Separation of Search Engines in cadw.ops.optim & Linear/Quadratic/MILP Models in cadw.ml.optimization)
+
+### Changed
+- **Search & Black-Box Solvers (`cadw/ops/optim.py`):**
+  - Moved `BayesianOptimizer`, `NelderMeadOptimizer`, `CMAESOptimizer`, `TPEOptimizer`, `SMACOptimizer`, and `solve_milp_highs` into `cadw/ops/optim.py` alongside `GridSearch`, `RandomSearch`, `solve_lp_simplex`, and `solve_qp_admm`.
+- **Task-Specific Optimization Models (`cadw/ml/optimization.py`):**
+  - Replaced `TableOptimizer` and `OptimizationStep` with a clean `TabularOptimizer(Model)` hierarchy specialized by mathematical formulation: `LinearOptimizer`, `QuadraticOptimizer`, and `MILPOptimizer` (with zero `scipy` imports in `cadw/ml/optimization.py`).
+- **Updated Imports & Catalog Metadata (`cadw/_family_imports.py`, `docs/ml_tools/T_optimization.yaml`):**
+  - Updated all module paths and verified `T1`–`T3` cards across the repository.
+
 ## — 2026-12-14 (Complete T_optimization Suite: CMA-ES, TPE, SMAC, Nelder-Mead & Verified RAM Metadata)
 
 ### Added
