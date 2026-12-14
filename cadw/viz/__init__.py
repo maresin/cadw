@@ -31,3 +31,5 @@ __all__ = [
 from cadw.viz._theme import CADW_DARK, CADW_LIGHT, CadwPlotTheme, get_theme, set_theme
 from cadw.viz._base import BasePlotBuilder
 from cadw.viz._jupyter import CadwFigure
+from cadw.viz._base import get_registered_plot, register_plot
+from cadw.viz import _eda_plots as _eda_plots  # registers kde, violin, ecdf, parallel_coords

@@ -76,6 +76,30 @@ class _MatplotlibAccessor:
         from cadw.viz.matplotlib_adapter import grouped_box_plot
         return grouped_box_plot(self._df, category_col, value_col, top_n=top_n, **kw)
 
+    def kde(self, column: str, *, by: str | None = None, bw: float | None = None, grid_size: int = 128, **kw):
+        from cadw.viz._eda_plots import kde_mpl
+        return kde_mpl(self._df, column, by=by, bw=bw, grid_size=grid_size, **kw)
+
+    def violin(self, category_col: str, value_col: str, *, top_n: int = 10, **kw):
+        from cadw.viz._eda_plots import violin_mpl
+        return violin_mpl(self._df, category_col, value_col, top_n=top_n, **kw)
+
+    def ecdf(self, column: str, *, by: str | None = None, n_quantiles: int = 100, **kw):
+        from cadw.viz._eda_plots import ecdf_mpl
+        return ecdf_mpl(self._df, column, by=by, n_quantiles=n_quantiles, **kw)
+
+    def parallel_coords(self, columns, *, color_col: str | None = None, n_sample: int = 500, **kw):
+        from cadw.viz._eda_plots import parallel_coords_mpl
+        return parallel_coords_mpl(self._df, columns, color_col=color_col, n_sample=n_sample, **kw)
+
+    def __getattr__(self, name: str):
+        import cadw.viz  # ensure built-in extensions are registered
+        from cadw.viz._base import get_registered_plot
+        fn = get_registered_plot(name, "matplotlib")
+        if fn is None:
+            raise AttributeError(f"Plot accessor has no plot {name!r}")
+        return lambda *args, **kwargs: fn(self._df, *args, **kwargs)
+
 
 class _PlotlyAccessor:
     """`df.plot.plotly.*` — plotly backend."""
@@ -132,6 +156,30 @@ class _PlotlyAccessor:
     def grouped_box(self, category_col: str, value_col: str, *, top_n: int = 12, **kw):
         from cadw.viz.plotly_adapter import grouped_box_plot
         return grouped_box_plot(self._df, category_col, value_col, top_n=top_n, **kw)
+
+    def kde(self, column: str, *, by: str | None = None, bw: float | None = None, grid_size: int = 128, **kw):
+        from cadw.viz._eda_plots import kde_plotly
+        return kde_plotly(self._df, column, by=by, bw=bw, grid_size=grid_size, **kw)
+
+    def violin(self, category_col: str, value_col: str, *, top_n: int = 10, **kw):
+        from cadw.viz._eda_plots import violin_plotly
+        return violin_plotly(self._df, category_col, value_col, top_n=top_n, **kw)
+
+    def ecdf(self, column: str, *, by: str | None = None, n_quantiles: int = 100, **kw):
+        from cadw.viz._eda_plots import ecdf_plotly
+        return ecdf_plotly(self._df, column, by=by, n_quantiles=n_quantiles, **kw)
+
+    def parallel_coords(self, columns, *, color_col: str | None = None, n_sample: int = 500, **kw):
+        from cadw.viz._eda_plots import parallel_coords_plotly
+        return parallel_coords_plotly(self._df, columns, color_col=color_col, n_sample=n_sample, **kw)
+
+    def __getattr__(self, name: str):
+        import cadw.viz  # ensure built-in extensions are registered
+        from cadw.viz._base import get_registered_plot
+        fn = get_registered_plot(name, "plotly")
+        if fn is None:
+            raise AttributeError(f"Plotly accessor has no plot {name!r}")
+        return lambda *args, **kwargs: fn(self._df, *args, **kwargs)
 
 
 class _SeabornAccessor:

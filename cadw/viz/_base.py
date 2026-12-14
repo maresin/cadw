@@ -87,3 +87,21 @@ class BasePlotBuilder:
             layout_kw.update(extra_layout)
         fig.update_layout(**layout_kw)
         return CadwFigure(backend="plotly", fig=fig)
+
+_PLOT_REGISTRY: dict[str, dict[str, Any]] = {}
+
+def register_plot(
+    name: str,
+    *,
+    matplotlib_fn: Optional[Any] = None,
+    plotly_fn: Optional[Any] = None,
+) -> None:
+    """Register a custom plot renderer accessible via df.plot.<name>() and df.plot.plotly.<name>()."""
+    entry = _PLOT_REGISTRY.setdefault(str(name), {})
+    if matplotlib_fn is not None:
+        entry["matplotlib"] = matplotlib_fn
+    if plotly_fn is not None:
+        entry["plotly"] = plotly_fn
+
+def get_registered_plot(name: str, backend: str) -> Optional[Any]:
+    return _PLOT_REGISTRY.get(str(name), {}).get(str(backend))
