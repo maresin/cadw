@@ -1,7 +1,7 @@
 import numpy as np
 
 from cadw.core.memory_guard import MemoryGuard, measure_peak
-from cadw.ml.optimization import (
+from cadw.ops.optim import (
     CMAESOptimizer,
     NelderMeadOptimizer,
     SMACOptimizer,

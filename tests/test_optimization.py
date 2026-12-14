@@ -6,7 +6,8 @@ import pyarrow as pa
 import pytest
 
 from cadw import CadwDataFrame
-from cadw.ml.optimization import BayesianOptimizer, TableOptimizer
+from cadw.ml.optimization import MILPOptimizer
+from cadw.ops.optim import BayesianOptimizer
 from cadw.core.memory_guard import MemoryGuard, MemoryLimitExceeded
 
 def _collect_table(df: CadwDataFrame) -> pa.Table:
@@ -21,7 +22,7 @@ def test_table_optimizer_knapsack_and_group_quotas():
     })
     df = CadwDataFrame.from_table(tbl, memory_guard=MemoryGuard(max_memory_mb=64.0))
 
-    opt = TableOptimizer(
+    opt = MILPOptimizer(
         objective_col="profit",
         sense="maximize",
         constraints=[("cost", "<=", 11.0)],

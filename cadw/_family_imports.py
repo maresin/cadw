@@ -125,8 +125,10 @@ SCHEME["uncertainty"] = [
 ]
 
 SCHEME["optimization"] = [
-    ("cadw.ml.optimization", "TableOptimizer", "TableOptimizer"),
-    ("cadw.ml.optimization", "BayesianOptimizer", "BayesianOptimizer"),
+    ("cadw.ml.optimization", "LinearOptimizer", "LinearOptimizer"),
+    ("cadw.ml.optimization", "QuadraticOptimizer", "QuadraticOptimizer"),
+    ("cadw.ml.optimization", "MILPOptimizer", "MILPOptimizer"),
+    ("cadw.ops.optim", "BayesianOptimizer", "BayesianOptimizer"),
 ]
 
 SCHEME["probabilistic"] = [
@@ -225,11 +227,15 @@ def install():
                 setattr(ml_pkg, family, mod)
 
 from cadw.ml.optimization import (
+    LinearOptimizer,
+    MILPOptimizer,
+    QuadraticOptimizer,
+    TabularOptimizer,
+)
+from cadw.ops.optim import (
     BayesianOptimizer,
     CMAESOptimizer,
     NelderMeadOptimizer,
     SMACOptimizer,
     TPEOptimizer,
-    TableOptimizer,
 )
-from cadw.ml.opt_step import OptimizationStep

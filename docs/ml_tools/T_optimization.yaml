@@ -70,12 +70,12 @@ subtypes:
     fit_batched: false
     predict_batched: false
     step_class: BayesianOptimizer
-    step_module: cadw.ml.optimization
+    step_module: cadw.ops.optim
     bounded_state_dims:
       n_initial: 1
       n_iter: 1
       d: 1
-    cadw_module: cadw.ml.optimization
+    cadw_module: cadw.ops.optim
   - name: TPE
     tier: sota
     depends_on: []
@@ -123,12 +123,12 @@ subtypes:
     fit_batched: false
     predict_batched: false
     step_class: TPEOptimizer
-    step_module: cadw.ml.optimization
+    step_module: cadw.ops.optim
     bounded_state_dims:
       n_initial: 1
       n_iter: 1
       d: 1
-    cadw_module: cadw.ml.optimization
+    cadw_module: cadw.ops.optim
   - name: SMAC
     tier: sota
     depends_on:
@@ -177,12 +177,12 @@ subtypes:
     fit_batched: false
     predict_batched: false
     step_class: SMACOptimizer
-    step_module: cadw.ml.optimization
+    step_module: cadw.ops.optim
     bounded_state_dims: &id001
       n_initial: 1
       n_iter: 1
       d: 1
-    cadw_module: cadw.ml.optimization
+    cadw_module: cadw.ops.optim
   metrics:
   - name: best_found_value
     combination: anchor
@@ -260,10 +260,10 @@ subtypes:
     fit_batched: false
     predict_batched: false
     step_class: NelderMeadOptimizer
-    step_module: cadw.ml.optimization
+    step_module: cadw.ops.optim
     bounded_state_dims:
       d: 1
-    cadw_module: cadw.ml.optimization
+    cadw_module: cadw.ops.optim
   - name: CMA-ES
     tier: sota
     depends_on: []
@@ -310,10 +310,10 @@ subtypes:
     fit_batched: false
     predict_batched: false
     step_class: CMAESOptimizer
-    step_module: cadw.ml.optimization
+    step_module: cadw.ops.optim
     bounded_state_dims:
       d: 1
-    cadw_module: cadw.ml.optimization
+    cadw_module: cadw.ops.optim
   - name: BayesianOpt_GP
     tier: sota
     depends_on:
@@ -361,12 +361,12 @@ subtypes:
     fit_batched: false
     predict_batched: false
     step_class: BayesianOptimizer
-    step_module: cadw.ml.optimization
+    step_module: cadw.ops.optim
     bounded_state_dims:
       n_initial: 1
       n_iter: 1
       d: 1
-    cadw_module: cadw.ml.optimization
+    cadw_module: cadw.ops.optim
   - name: SMAC
     tier: sota
     depends_on:
@@ -416,9 +416,9 @@ subtypes:
     fit_batched: false
     predict_batched: false
     step_class: SMACOptimizer
-    step_module: cadw.ml.optimization
+    step_module: cadw.ops.optim
     bounded_state_dims: *id001
-    cadw_module: cadw.ml.optimization
+    cadw_module: cadw.ops.optim
   metrics:
   - name: best_found_value
     combination: anchor
@@ -442,72 +442,6 @@ subtypes:
     note: Hans Mittelmann open-source LP/MILP benchmark suite; HiGHS leads open-source
       simplex/MIP solvers.
   models:
-  - name: TableOptimizer
-    display_name: TableOptimizer (LP / MILP / Knapsack via HiGHS)
-    aliases: []
-    tier: baseline
-    tier_level: tier2_wrapper
-    implementation_status:
-      verified_in_cadw: true
-      status: verified
-    architecture_pattern: A
-    step_class: TableOptimizer
-    step_module: cadw.ml.optimization
-    roles:
-    - linear_signal
-    purpose: 'Huangfu & Hall 2018 (Math. Prog. Comp.) — HiGHS dual revised simplex
-      and branch-and-cut MILP solver over CadwDataFrame columns. Inductive bias: exact
-      global optimum under linear objective and linear/integer constraints; best choice
-      for post-ML prescriptive decisions (uplift allocation, quotas, knapsack selection),
-      unsuitable for non-convex nonlinear objectives.
-
-      '
-    real_life_examples:
-    - Uplift-driven promo budget allocation with segment quotas
-    - Warehouse-to-store shipment and capacity assignment
-    - Loan approval optimization under portfolio risk caps
-    config:
-      objective_col: str
-      integrality: str
-    cadw_function: TableOptimizer
-    cadw_module: cadw.ml.optimization
-    input_api: df
-    fit_batched: true
-    predict_batched: true
-    depends_on: []
-    benchmark_results:
-    - benchmark: Mittelmann_LP_MILP
-      benchmark_url: https://asu.edu
-      algorithm: HiGHS (Huangfu & Hall 2018, scipy.optimize.milp)
-      algorithm_source_url: https://highs.dev
-      algorithm_source_kind: code
-      attribution: literature
-      task_type: optimization
-      n_datasets: null
-      metric: objective_value
-      value: null
-      note: 'no_public_benchmark: HiGHS is the #1 open-source LP/MILP solver on Mittelmann
-        benchmarks.'
-    ram_formula: 5 * n * 8 + 4096
-    formula_evidence:
-      alloc: optimization.py -- c, lb, ub, cost, group decision vectors guarded by
-        MemoryGuard
-    min_ram_formula: 5 * 1 * 8 + 4096
-    min_ram_evidence:
-      derived_from: ram_formula (minimal dims)
-    state_type: aggregation
-    state_class: O(n)
-    bounded_state_dims: {}
-    bounded_state: false
-    n_scalability: linear
-    streaming_strategy:
-      fit: streaming vector extraction guarded by 4x MemoryGuard.check_state + C++
-        HiGHS solver.
-      predict: streaming decision column emission via Dataset.from_batches.
-    primitive_reuse: []
-    ooc_status: achieved
-    ooc_strategy: Pattern
-    status: verified
   - name: BayesianOptimizer
     display_name: BayesianOptimizer (GP-EI Surrogate Search)
     aliases: []
@@ -518,7 +452,7 @@ subtypes:
       status: verified
     architecture_pattern: A
     step_class: BayesianOptimizer
-    step_module: cadw.ml.optimization
+    step_module: cadw.ops.optim
     roles:
     - probabilistic
     purpose: 'Mockus 1975 / Jones et al. 1998 (J. Global Optimization) — RBF Gaussian-Process
@@ -535,7 +469,7 @@ subtypes:
       n_initial: int
       n_iter: int
     cadw_function: BayesianOptimizer
-    cadw_module: cadw.ml.optimization
+    cadw_module: cadw.ops.optim
     input_api: df
     fit_batched: true
     predict_batched: true
@@ -575,8 +509,8 @@ subtypes:
     ooc_status: achieved
     ooc_strategy: O(1) relative to dataset rows; stores only HPO trial history.
     status: verified
-  - name: OptimizationStep
-    display_name: OptimizationStep (Declarative LP / ADMM QP / MILP Model Step)
+  - name: LinearOptimizer
+    display_name: LinearOptimizer (Native Two-Phase Simplex LP)
     aliases: []
     tier: baseline
     tier_level: tier2_wrapper
@@ -584,12 +518,12 @@ subtypes:
       verified_in_cadw: true
       status: verified
     architecture_pattern: A
-    step_class: OptimizationStep
-    step_module: cadw.ml.opt_step
+    step_class: LinearOptimizer
+    step_module: cadw.ml.optimization
     roles:
     - linear_signal
-    purpose: Universal Model-stage declarative optimization step supporting native
-      two-phase simplex LP, native ADMM QP, MILP, and embedded predictor estimators.
+    purpose: Linear programming predictor model over CadwDataFrame columns or embedded
+      estimator.
     real_life_examples:
     - Uplift-driven promo budget allocation with segment quotas
     - Warehouse-to-store shipment and capacity assignment
@@ -597,8 +531,8 @@ subtypes:
     config:
       objective_col: str
       integrality: str
-    cadw_function: OptimizationStep
-    cadw_module: cadw.ml.opt_step
+    cadw_function: LinearOptimizer
+    cadw_module: cadw.ml.optimization
     input_api: df
     fit_batched: true
     predict_batched: true
@@ -618,7 +552,129 @@ subtypes:
         benchmarks.'
     ram_formula: n * (n_constraints + 4) * 8 + 4096
     formula_evidence:
-      alloc: opt_step.py -- declarative LP/QP/MILP column buffers guarded by MemoryGuard
+      alloc: optimization.py -- LinearOptimizer column vectors guarded by MemoryGuard
+    min_ram_formula: 1 * (1 + 4) * 8 + 4096
+    min_ram_evidence:
+      derived_from: ram_formula (n=1, n_constraints=1)
+    state_type: aggregation
+    state_class: O(n)
+    bounded_state_dims:
+      n_constraints: 1
+    bounded_state: false
+    n_scalability: linear
+    streaming_strategy:
+      fit: streaming vector extraction guarded by 4x MemoryGuard.check_state + C++
+        HiGHS solver.
+      predict: streaming decision column emission via Dataset.from_batches.
+    primitive_reuse: []
+    ooc_status: achieved
+    ooc_strategy: Pattern
+    status: verified
+  - name: QuadraticOptimizer
+    display_name: QuadraticOptimizer (Native ADMM Convex QP)
+    aliases: []
+    tier: baseline
+    tier_level: tier2_wrapper
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: QuadraticOptimizer
+    step_module: cadw.ml.optimization
+    roles:
+    - linear_signal
+    purpose: Quadratic programming predictor model with diagonal/matrix risk penalties
+      and linear constraints.
+    real_life_examples:
+    - Uplift-driven promo budget allocation with segment quotas
+    - Warehouse-to-store shipment and capacity assignment
+    - Loan approval optimization under portfolio risk caps
+    config:
+      objective_col: str
+      integrality: str
+    cadw_function: QuadraticOptimizer
+    cadw_module: cadw.ml.optimization
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on: []
+    benchmark_results:
+    - benchmark: Mittelmann_LP_MILP
+      benchmark_url: https://asu.edu
+      algorithm: HiGHS (Huangfu & Hall 2018, scipy.optimize.milp)
+      algorithm_source_url: https://highs.dev
+      algorithm_source_kind: code
+      attribution: literature
+      task_type: optimization
+      n_datasets: null
+      metric: objective_value
+      value: null
+      note: 'no_public_benchmark: HiGHS is the #1 open-source LP/MILP solver on Mittelmann
+        benchmarks.'
+    ram_formula: n * (n_constraints + 4) * 8 + 4096
+    formula_evidence:
+      alloc: optimization.py -- QuadraticOptimizer column vectors guarded by MemoryGuard
+    min_ram_formula: 1 * (1 + 4) * 8 + 4096
+    min_ram_evidence:
+      derived_from: ram_formula (n=1, n_constraints=1)
+    state_type: aggregation
+    state_class: O(n)
+    bounded_state_dims:
+      n_constraints: 1
+    bounded_state: false
+    n_scalability: linear
+    streaming_strategy:
+      fit: streaming vector extraction guarded by 4x MemoryGuard.check_state + C++
+        HiGHS solver.
+      predict: streaming decision column emission via Dataset.from_batches.
+    primitive_reuse: []
+    ooc_status: achieved
+    ooc_strategy: Pattern
+    status: verified
+  - name: MILPOptimizer
+    display_name: MILPOptimizer (Mixed-Integer Linear Programming)
+    aliases: []
+    tier: baseline
+    tier_level: tier2_wrapper
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: A
+    step_class: MILPOptimizer
+    step_module: cadw.ml.optimization
+    roles:
+    - linear_signal
+    purpose: Mixed-integer and binary programming predictor model with group quotas
+      and knapsack bounds.
+    real_life_examples:
+    - Uplift-driven promo budget allocation with segment quotas
+    - Warehouse-to-store shipment and capacity assignment
+    - Loan approval optimization under portfolio risk caps
+    config:
+      objective_col: str
+      integrality: str
+    cadw_function: MILPOptimizer
+    cadw_module: cadw.ml.optimization
+    input_api: df
+    fit_batched: true
+    predict_batched: true
+    depends_on: []
+    benchmark_results:
+    - benchmark: Mittelmann_LP_MILP
+      benchmark_url: https://asu.edu
+      algorithm: HiGHS (Huangfu & Hall 2018, scipy.optimize.milp)
+      algorithm_source_url: https://highs.dev
+      algorithm_source_kind: code
+      attribution: literature
+      task_type: optimization
+      n_datasets: null
+      metric: objective_value
+      value: null
+      note: 'no_public_benchmark: HiGHS is the #1 open-source LP/MILP solver on Mittelmann
+        benchmarks.'
+    ram_formula: n * (n_constraints + 4) * 8 + 4096
+    formula_evidence:
+      alloc: optimization.py -- MILPOptimizer column vectors guarded by MemoryGuard
     min_ram_formula: 1 * (1 + 4) * 8 + 4096
     min_ram_evidence:
       derived_from: ram_formula (n=1, n_constraints=1)

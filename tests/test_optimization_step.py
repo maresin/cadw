@@ -3,7 +3,7 @@ import pyarrow as pa
 
 from cadw import CadwDataFrame
 from cadw.core.memory_guard import MemoryGuard
-from cadw.ml.opt_step import OptimizationStep
+from cadw.ml.optimization import LinearOptimizer, QuadraticOptimizer
 from cadw.ml.linear import LinearRegressor
 from cadw.pipeline import Pipeline
 
@@ -21,7 +21,7 @@ def test_universal_optimization_step_pipeline_and_embedded_estimator():
     df = CadwDataFrame.from_table(tbl, memory_guard=mg)
 
     # 1. Final Model stage inside Pipeline via pipe.add_step(...) and pipe.solve(df)
-    step_lp = OptimizationStep(
+    step_lp = LinearOptimizer(
         objective_col="expected_return",
         sense="maximize",
         constraints=[
@@ -34,7 +34,6 @@ def test_universal_optimization_step_pipeline_and_embedded_estimator():
         ],
         lower=0.0,
         upper="cap",
-        solver="lp",
         output_col="x_lp",
     )
     pipe_lp = Pipeline(memory_guard=mg)
@@ -48,7 +47,7 @@ def test_universal_optimization_step_pipeline_and_embedded_estimator():
 
     # 2. Embedded predictor estimator inside OptimizationStep (sklearn meta-estimator style) + QP
     base_est = LinearRegressor(["x1"], "expected_return")
-    opt_with_est = OptimizationStep(
+    opt_with_est = QuadraticOptimizer(
         objective_col="y_pred",
         estimator=base_est,
         sense="maximize",
@@ -59,11 +58,10 @@ def test_universal_optimization_step_pipeline_and_embedded_estimator():
         ],
         lower=0.0,
         upper=1.5,
-        solver="qp",
         output_col="x_qp",
     )
     opt_with_est.fit(df, target="expected_return")
-    opt_rt = OptimizationStep.from_dict(opt_with_est.to_dict())
+    opt_rt = QuadraticOptimizer.from_dict(opt_with_est.to_dict())
     out_qp = opt_rt.solve(df)
     x_qp = out_qp["x_qp"].to_numpy()
     assert abs(float(np.sum(x_qp)) - 3.0) < 1e-4
