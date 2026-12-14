@@ -92,6 +92,26 @@ class _MatplotlibAccessor:
         from cadw.viz._eda_plots import parallel_coords_mpl
         return parallel_coords_mpl(self._df, columns, color_col=color_col, n_sample=n_sample, **kw)
 
+    def waterfall(self, category_col: str, value_col: str, *, agg: str = "sum", top_n: int = 12, total_label: str = "Total", **kw):
+        from cadw.viz._business_ts_plots import waterfall_mpl
+        return waterfall_mpl(self._df, category_col, value_col, agg=agg, top_n=top_n, total_label=total_label, **kw)
+
+    def funnel(self, stage_col: str, value_col: str | None = None, *, agg: str = "count", stages=None, **kw):
+        from cadw.viz._business_ts_plots import funnel_mpl
+        return funnel_mpl(self._df, stage_col, value_col=value_col, agg=agg, stages=stages, **kw)
+
+    def pareto(self, category_col: str, value_col: str | None = None, *, agg: str = "sum", top_n: int = 20, **kw):
+        from cadw.viz._business_ts_plots import pareto_mpl
+        return pareto_mpl(self._df, category_col, value_col=value_col, agg=agg, top_n=top_n, **kw)
+
+    def forecast(self, time_col: str, *, actual_col: str | None = None, pred_col: str = "y_pred", lower_col: str | None = None, upper_col: str | None = None, max_points: int = 2000, **kw):
+        from cadw.viz._business_ts_plots import forecast_mpl
+        return forecast_mpl(self._df, time_col, actual_col=actual_col, pred_col=pred_col, lower_col=lower_col, upper_col=upper_col, max_points=max_points, **kw)
+
+    def acf_pacf(self, column: str, *, nlags: int = 30, max_rows: int = 50_000, **kw):
+        from cadw.viz._business_ts_plots import acf_pacf_mpl
+        return acf_pacf_mpl(self._df, column, nlags=nlags, max_rows=max_rows, **kw)
+
     def __getattr__(self, name: str):
         import cadw.viz  # ensure built-in extensions are registered
         from cadw.viz._base import get_registered_plot
@@ -172,6 +192,26 @@ class _PlotlyAccessor:
     def parallel_coords(self, columns, *, color_col: str | None = None, n_sample: int = 500, **kw):
         from cadw.viz._eda_plots import parallel_coords_plotly
         return parallel_coords_plotly(self._df, columns, color_col=color_col, n_sample=n_sample, **kw)
+
+    def waterfall(self, category_col: str, value_col: str, *, agg: str = "sum", top_n: int = 12, total_label: str = "Total", **kw):
+        from cadw.viz._business_ts_plots import waterfall_plotly
+        return waterfall_plotly(self._df, category_col, value_col, agg=agg, top_n=top_n, total_label=total_label, **kw)
+
+    def funnel(self, stage_col: str, value_col: str | None = None, *, agg: str = "count", stages=None, **kw):
+        from cadw.viz._business_ts_plots import funnel_plotly
+        return funnel_plotly(self._df, stage_col, value_col=value_col, agg=agg, stages=stages, **kw)
+
+    def pareto(self, category_col: str, value_col: str | None = None, *, agg: str = "sum", top_n: int = 20, **kw):
+        from cadw.viz._business_ts_plots import pareto_plotly
+        return pareto_plotly(self._df, category_col, value_col=value_col, agg=agg, top_n=top_n, **kw)
+
+    def forecast(self, time_col: str, *, actual_col: str | None = None, pred_col: str = "y_pred", lower_col: str | None = None, upper_col: str | None = None, max_points: int = 2000, **kw):
+        from cadw.viz._business_ts_plots import forecast_plotly
+        return forecast_plotly(self._df, time_col, actual_col=actual_col, pred_col=pred_col, lower_col=lower_col, upper_col=upper_col, max_points=max_points, **kw)
+
+    def acf_pacf(self, column: str, *, nlags: int = 30, max_rows: int = 50_000, **kw):
+        from cadw.viz._business_ts_plots import acf_pacf_plotly
+        return acf_pacf_plotly(self._df, column, nlags=nlags, max_rows=max_rows, **kw)
 
     def __getattr__(self, name: str):
         import cadw.viz  # ensure built-in extensions are registered
