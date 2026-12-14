@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-14 (Unified Visualization Theme, BasePlotBuilder & Streaming ROC/PR/Calibration/GroupedBox Plots)
+
+### Added
+- **Unified Styling & Theme System (`cadw/viz/_theme.py`, `cadw/viz/_base.py`):**
+  - Added `CadwPlotTheme` (`CADW_LIGHT`, `CADW_DARK`, `set_theme()`, `get_theme()`), automatic snake_case label formatting (`format_label`), and `BasePlotBuilder` unifying typography, palettes, grid styling, and `CadwFigure` wrapping across Matplotlib and Plotly.
+- **Streaming Classification & Grouped Distribution Plots (`cadw/viz/_aggregate.py`, `cadw/plot_accessor.py`):**
+  - Added single-pass `O(bins)` `roc_pr_agg` (with exact trapezoid `ROC-AUC` and `PR-AUC`), `calibration_agg` (with Expected Calibration Error `ECE`), and `grouped_box_agg`, exposed via `.roc()`, `.pr()`, `.calibration()`, and `.grouped_box()` on both `df.plot.*` and `df.plot.plotly.*`.
+
 ## — 2026-12-14 (Jupyter Single-Render Matplotlib, Nbformat-Free Plotly HTML & Demo Notebook)
 
 ### Fixed
