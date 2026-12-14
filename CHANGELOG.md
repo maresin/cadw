@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-14 (Move LTTB Downsampling to cadw.ops.resample, End-to-End Line Decimation & Verified O_eda Card)
+
+### Changed
+- **LTTB Primitive Extraction (`cadw/ops/resample.py`, `cadw/viz/_aggregate.py`):**
+  - Moved `lttb_downsample` into `cadw/ops/resample.py` with `MemoryGuard` validation and wired `max_points` (default `2000`) directly into `line_agg` and both Matplotlib and Plotly `line_plot` adapters.
+- **Catalog Registration (`docs/ml_tools/O_eda.yaml` `O6`):**
+  - Added and verified the `LTTBDownsample` primitive card with calibrated `ram_formula` and `formula_evidence`.
+
 ## — 2026-12-14 (OOC Visualization Expansion: LTTB Downsampling, Bar/Corr/Residuals Plots & Jupyter CadwFigure)
 
 ### Added
