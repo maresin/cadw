@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## — 2026-12-14 (LP/QP/Nelder-Mead SciPy Numerical Parity & Enriched T_optimization Cards)
+
+### Added
+- **Numerical Parity Verification (`tests/test_scipy_parity.py`):**
+  - Verified `solve_lp_simplex` against HiGHS `linprog`, `solve_qp_admm` against `SLSQP`, and `minimize_nelder_mead` against `scipy.optimize.minimize(..., method="Nelder-Mead")` within `1e-5`..`1e-8` tolerance.
+
+### Changed
+- **Enriched Catalog Cards & RAM Formulas (`docs/ml_tools/T_optimization.yaml` `T3`):**
+  - Replaced inherited template descriptions/configs with algorithm-specific `purpose`, `real_life_examples`, `config`, and calibrated `ram_formula` / `formula_evidence` for `LinearOptimizer`, `QuadraticOptimizer`, and `MILPOptimizer`.
+
 ## — 2026-12-14 (Clean Separation of Search Engines in cadw.ops.optim & Linear/Quadratic/MILP Models in cadw.ml.optimization)
 
 ### Changed
