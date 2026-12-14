@@ -151,3 +151,10 @@ Deferred enhancements for core optimization and evaluation modules (`cadw/ops/me
   - `MCC` (Matthews Correlation Coefficient) — balanced binary/multiclass metric under severe class imbalance.
   - `BrierScore` / `ECE` (Expected Calibration Error) — probability calibration diagnostics.
   - `Gini` / `KS` statistic — rank-ordering separation metrics for credit and risk scoring.
+
+## Cross-Library Reference Parity Suite (Pre-v1.0.0 Finalization)
+
+Systematically verify numerical and statistical equivalence of all native CADW primitives (`cadw/ops/`), preprocessors (`cadw/prep/`), and end-to-end predictors (`cadw/ml/`, `cadw/ts/`) against established reference implementations (`scipy`, `scikit-learn`, `statsmodels`):
+- **Math & Linear Algebra Primitives (`cadw/ops/`):** SVD/QR/Cholesky/eigh, FFT/Welch PSD, KDE, distance metrics, special functions, and statistical tests (`tests/test_scipy_parity.py` baseline).
+- **Preprocessing & Decomposition (`cadw/prep/`):** Scalers, power transforms, spline/PCHIP imputers, PCA/TruncatedSVD, encoders, and resampling.
+- **ML & Time-Series Predictors (`cadw/ml/`, `cadw/ts/`):** Linear/GLM/Ordinal models, GBDT (`CADWBoost`), KMeans/Agglomerative/Spectral/GMM clustering, ARIMA/ETS/Kalman/GP forecasters, and Survival estimators.
