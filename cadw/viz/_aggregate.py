@@ -129,6 +129,8 @@ def line_agg(
     by: str,
     agg_col: str,
     agg: str = "mean",
+    *,
+    max_points: int | None = 2000,
 ) -> pa.Table:
     """Groupby aggregate for line plot, SORTED by `by` ascending.
 
@@ -151,6 +153,12 @@ def line_agg(
     table = pa.Table.from_batches(batches)
     # Sort by `by` ascending (K rows — small, safe in-memory sort)
     order = table.sort_by([(by, "ascending")])
+    if max_points is not None and order.num_rows > int(max_points):
+        val_col = order.column_names[-1]
+        x_np = order.column(by).to_numpy(zero_copy_only=False)
+        y_np = order.column(val_col).to_numpy(zero_copy_only=False)
+        xd, yd = lttb_downsample(x_np, y_np, max_points=int(max_points), memory_guard=df._memory_guard)
+        return pa.table({by: pa.array(xd), val_col: pa.array(yd)})
     return order
 
 
@@ -190,51 +198,7 @@ def sample(df, n: int = 10_000, *, random: bool = False):
         spill_dir=df._spill_dir,
     )
 
-def lttb_downsample(x: np.ndarray, y: np.ndarray, max_points: int = 2000) -> tuple[np.ndarray, np.ndarray]:
-    """Largest-Triangle-Three-Buckets (Steinarsson 2013) visual downsampling in O(N) time."""
-    x_arr = np.asarray(x)
-    y_arr = np.asarray(y, dtype=np.float64)
-    n = y_arr.size
-    m = int(max_points)
-    if m < 3 or n <= m:
-        return x_arr, y_arr
-
-    # Numeric x coordinate for triangle area calculation
-    if np.issubdtype(x_arr.dtype, np.number):
-        x_num = x_arr.astype(np.float64, copy=False)
-    else:
-        x_num = np.arange(n, dtype=np.float64)
-
-    sampled_idx = np.empty(m, dtype=np.int64)
-    sampled_idx[0] = 0
-    sampled_idx[m - 1] = n - 1
-    bucket_size = (n - 2) / float(m - 2)
-    a_idx = 0
-
-    for i in range(m - 2):
-        avg_start = int(np.floor((i + 1) * bucket_size)) + 1
-        avg_end = min(n, int(np.floor((i + 2) * bucket_size)) + 1)
-        if avg_start >= avg_end:
-            avg_start = min(n - 1, avg_end - 1)
-            avg_end = avg_start + 1
-        avg_x = float(np.mean(x_num[avg_start:avg_end]))
-        avg_y = float(np.mean(y_arr[avg_start:avg_end]))
-
-        range_start = int(np.floor(i * bucket_size)) + 1
-        range_end = min(n - 1, int(np.floor((i + 1) * bucket_size)) + 1)
-        if range_start >= range_end:
-            range_end = range_start + 1
-
-        ax_v = float(x_num[a_idx])
-        ay_v = float(y_arr[a_idx])
-        bx = x_num[range_start:range_end]
-        by = y_arr[range_start:range_end]
-        areas = np.abs((ax_v - avg_x) * (by - ay_v) - (ax_v - bx) * (avg_y - ay_v))
-        best_offset = int(np.argmax(areas))
-        a_idx = range_start + best_offset
-        sampled_idx[i + 1] = a_idx
-
-    return x_arr[sampled_idx], y_arr[sampled_idx]
+from cadw.ops.resample import lttb_downsample
 
 def bar_agg(
     df,

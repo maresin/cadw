@@ -21,6 +21,7 @@ import re
 from pathlib import Path
 from typing import Any, cast, Iterable, Sequence
 
+import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
@@ -295,3 +296,58 @@ def resample_to_disk(
         writer.close()
 
     return out_schema, out_path
+
+
+def lttb_downsample(
+    x: np.ndarray,
+    y: np.ndarray,
+    max_points: int = 2000,
+    *,
+    memory_guard: MemoryGuard | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Largest-Triangle-Three-Buckets (Steinarsson 2013) visual downsampling in O(N) time."""
+    x_arr = np.asarray(x)
+    y_arr = np.asarray(y, dtype=np.float64)
+    n = y_arr.size
+    m = int(max_points)
+    if m < 3 or n <= m:
+        return x_arr, y_arr
+
+    if memory_guard is not None:
+        memory_guard.check_state(m * 8 + 1024, name="resample.lttb_downsample")
+
+    if np.issubdtype(x_arr.dtype, np.number):
+        x_num = x_arr.astype(np.float64, copy=False)
+    else:
+        x_num = np.arange(n, dtype=np.float64)
+
+    sampled_idx = np.empty(m, dtype=np.int64)
+    sampled_idx[0] = 0
+    sampled_idx[m - 1] = n - 1
+    bucket_size = (n - 2) / float(m - 2)
+    a_idx = 0
+
+    for i in range(m - 2):
+        avg_start = int(np.floor((i + 1) * bucket_size)) + 1
+        avg_end = min(n, int(np.floor((i + 2) * bucket_size)) + 1)
+        if avg_start >= avg_end:
+            avg_start = min(n - 1, avg_end - 1)
+            avg_end = avg_start + 1
+        avg_x = float(np.mean(x_num[avg_start:avg_end]))
+        avg_y = float(np.mean(y_arr[avg_start:avg_end]))
+
+        range_start = int(np.floor(i * bucket_size)) + 1
+        range_end = min(n - 1, int(np.floor((i + 1) * bucket_size)) + 1)
+        if range_start >= range_end:
+            range_end = range_start + 1
+
+        ax_v = float(x_num[a_idx])
+        ay_v = float(y_arr[a_idx])
+        bx = x_num[range_start:range_end]
+        by = y_arr[range_start:range_end]
+        areas = np.abs((ax_v - avg_x) * (by - ay_v) - (ax_v - bx) * (avg_y - ay_v))
+        best_offset = int(np.argmax(areas))
+        a_idx = range_start + best_offset
+        sampled_idx[i + 1] = a_idx
+
+    return x_arr[sampled_idx], y_arr[sampled_idx]

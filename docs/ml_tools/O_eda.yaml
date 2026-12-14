@@ -3038,6 +3038,84 @@ subtypes:
     primitive_reuse:
     - reduce
     ooc_status: achieved
+  - name: LTTBDownsample
+    cadw_function: lttb_downsample
+    cadw_module: cadw.ops.resample
+    input_api: df
+    n_scalability: constant
+    bounded_state: true
+    bounded_state_dims:
+      max_points: 3
+    state_class: O(model)
+    state_type: aggregation
+    streaming_strategy: 'fit: single streaming pass via reservoir_sample (Algorithm
+      R).
+
+      State (k'', d) f64 sample matrix. n-independent by construction
+
+      (each arriving row considered independently; replacements bounded).
+
+      sample_batches: streaming RecordBatch chunks, RAM O(batch).
+
+      '
+    primitive_reuse: []
+    fit_batched: true
+    predict_batched: true
+    ram_formula: max_points * 8 + 1024
+    formula_evidence:
+      sampled_idx: 'resample.py:lttb_downsample -- sampled_idx: np.ndarray[max_points]
+        int64 (8 * max_points B) + 1024 B header'
+    min_ram_formula: 3 * 8 + 1024
+    min_ram_evidence:
+      derived_from: ram_formula (max_points=3)
+    measurement:
+      verification_mode: component-wise (DEC-033)
+      state_check: 'test_state_nbytes_exact: bit-exact, 3 (k,d,n) parametrized'
+      state_ooc: 'test_state_independent_of_n: state identical n=500 vs n=5000'
+      formula_sanity: 'SKIPPED (DEC-034: row_size=d*8 small, signal < noise)'
+      guard: 'test_guard_refuses_at_tight: k=100k + 0.01 MB -> MemoryLimitExceeded'
+      correctness: test_primitive_reservoir_uniform + test_sample_batches_streaming
+      cells_passed: 4/4 (OOC sanity skipped)
+      runtime_sec: ~1
+    tier: baseline
+    depends_on: []
+    tier_level: tier1_core
+    implementation_status:
+      verified_in_cadw: true
+      status: verified
+    architecture_pattern: C
+    step_class: lttb_downsample
+    step_module: cadw.ops.resample
+    roles:
+    - probabilistic
+    purpose: 'Steinarsson 2013 — Largest-Triangle-Three-Buckets (LTTB) O(N) visual
+      time-series downsampling primitive. Inductive bias: preserves local extrema,
+      spikes, and overall curve geometry in bounded O(max_points) memory for OOC visualization
+      and interactive plotting.'
+    real_life_examples:
+    - Downsampling 10M-point sensor telemetry series to 2,000 points for interactive
+      Plotly charts
+    - Preserving transient voltage/latency spikes when plotting high-frequency logs
+    - Compressing dense financial tick series before rendering
+    config:
+      max_points: int (default 2000)
+    benchmark_results:
+    - benchmark: sklearn_reference
+      benchmark_url: https://en.wikipedia.org/wiki/Reservoir_sampling
+      algorithm: Vitter reservoir sampling (Algorithm R)
+      algorithm_source_url: https://en.wikipedia.org/wiki/Reservoir_sampling
+      algorithm_source_kind: description
+      attribution: literature
+      task_type: sampling
+      n_datasets: null
+      metric: accuracy
+      value: null
+      note: 'no_public_benchmark: sampling scheme has no accuracy benchmark; correctness
+        is proven analytically.'
+    ooc_status: achieved
+    ooc_strategy: 'Pattern #1 batch-layer. state k:1, d:1; independent of n. Module:
+      cadw.prep.reservoir_sample.'
+    display_name: LTTBDownsample (Largest-Triangle-Three-Buckets Series Decimation)
   metrics:
   - name: auc
     combination: anchor

@@ -133,12 +133,12 @@ def box_plot(df, column: str, *, ax=None, **kwargs):
 
 
 def line_plot(
-    df, by: str, agg_col: str, agg: str = "mean",
+    df, by: str, agg_col: str, agg: str = "mean", max_points: int | None = 2000,
     *, ax=None, **kwargs,
 ):
     """Line plot from groupby aggregate. Returns (fig, ax)."""
     plt = _plt()
-    t = _aggregate.line_agg(df, by, agg_col, agg=agg)
+    t = _aggregate.line_agg(df, by, agg_col, agg=agg, max_points=max_points)
     if ax is None:
         fig, ax = plt.subplots(figsize=(6, 3))
     else:

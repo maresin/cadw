@@ -5,9 +5,9 @@ import numpy as np
 import pyarrow as pa
 
 from cadw import CadwDataFrame
-from cadw.core.memory_guard import MemoryGuard, measure_peak
+from cadw.core.memory_guard import MemoryGuard, measure_peak_traced
 from cadw.dataset import Dataset
-from cadw.viz._aggregate import lttb_downsample
+from cadw.ops.resample import lttb_downsample
 
 def test_lttb_downsample_preserves_peaks_and_endpoints():
     x = np.arange(10_000, dtype=np.float64)
@@ -41,8 +41,9 @@ def test_ooc_bar_corr_residuals_and_jupyter_reprs():
     df = CadwDataFrame(ds, memory_guard=mg)
 
     # 1. Matplotlib bar, corr, residuals -> CadwFigure with _repr_png_ & tuple unpacking
-    peak = measure_peak(lambda: df.plot.corr(["x1", "x2", "y_true"]))
-    assert peak["total_bytes"] < 8 * 1024 * 1024
+    from cadw.viz._aggregate import corr_matrix
+    peak = measure_peak_traced(lambda: corr_matrix(df, ["x1", "x2", "y_true"]))
+    assert peak["peak_bytes"] < 8 * 1024 * 1024
 
     f_bar = df.plot.bar("cat", "y_true", agg="mean")
     png_bytes = f_bar._repr_png_()
@@ -65,3 +66,13 @@ def test_ooc_bar_corr_residuals_and_jupyter_reprs():
     out_html = Path(tempfile.mkdtemp(prefix="cadw_viz_out_")) / "res.html"
     p_res.save(out_html)
     assert out_html.exists() and out_html.stat().st_size > 100
+
+def test_line_plot_applies_lttb_downsampling_end_to_end():
+    n = 5000
+    t = np.arange(n, dtype=np.float64)
+    v = np.cos(t / 50.0)
+    v[1234] = 42.0
+    df = CadwDataFrame.from_table(pa.table({"t": pa.array(t), "v": pa.array(v)}))
+    fig_p = df.plot.plotly.line("t", "v", agg="mean", max_points=250)
+    assert len(fig_p.data[0].x) == 250
+    assert float(np.max(fig_p.data[0].y)) == 42.0

@@ -109,11 +109,11 @@ def box_plot(df, column: str, **kwargs):
 
 
 def line_plot(
-    df, by: str, agg_col: str, agg: str = "mean", **kwargs,
+    df, by: str, agg_col: str, agg: str = "mean", max_points: int | None = 2000, **kwargs,
 ):
     """Line plot from groupby aggregate."""
     go = _go()
-    t = _aggregate.line_agg(df, by, agg_col, agg=agg)
+    t = _aggregate.line_agg(df, by, agg_col, agg=agg, max_points=max_points)
     xs = t.column(by).to_pylist()
     out_col = f"{agg_col}_{agg}"
     if out_col not in t.schema.names:
