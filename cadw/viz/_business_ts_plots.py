@@ -109,7 +109,11 @@ def funnel_plotly(df, stage_col: str, value_col: Optional[str] = None, *, agg: s
 def pareto_mpl(df, category_col: str, value_col: Optional[str] = None, *, agg: str = "sum", top_n: int = 20, ax=None, **kwargs):
     builder = BasePlotBuilder()
     meta = builder.pop_common_kwargs(kwargs, default_title=f"Pareto Chart: {category_col}", default_xlabel=category_col, default_ylabel=value_col or "Count")
-    labels, vals = _aggregate.bar_agg(df, category_col, value_col=value_col, agg=agg, top_n=top_n)
+    labels, raw_vals = _aggregate.bar_agg(df, category_col, value_col=value_col, agg=agg, top_n=top_n)
+    vals = np.abs(raw_vals)
+    order = np.argsort(-vals)
+    vals = vals[order]
+    labels = [labels[i] for i in order]
     tot = max(1e-12, float(np.sum(vals)))
     cum_pct = 100.0 * np.cumsum(vals) / tot
 
@@ -119,30 +123,63 @@ def pareto_mpl(df, category_col: str, value_col: Optional[str] = None, *, agg: s
     else:
         fig = ax.figure
     xs = np.arange(len(labels))
-    ax.bar(xs, vals, color=meta["color"], width=0.62, label=meta["ylabel"])
+    bars = ax.bar(xs, vals, color=meta["color"], width=0.58, label=meta["ylabel"])
     ax2 = ax.twinx()
-    ax2.plot(xs, cum_pct, color=builder.theme.accent, marker="o", linewidth=2.0, label="Cumulative %")
-    ax2.axhline(80.0, color=builder.theme.danger, linestyle="--", linewidth=1.0)
-    ax2.set_ylim(0.0, 108.0)
+    line = ax2.plot(xs, cum_pct, color=builder.theme.accent, marker="o", markersize=6, linewidth=2.2, label="Cumulative %")
+    ax2.axhline(80.0, color=builder.theme.danger, linestyle="--", linewidth=1.1)
+    if len(xs) > 0:
+        ax2.text(len(xs) - 0.5, 81.5, "80%", color=builder.theme.danger, fontsize=builder.theme.tick_size, fontweight="bold", ha="right")
+    for x_i, pct_v in zip(xs, cum_pct):
+        ax2.annotate(
+            f"{pct_v:.0f}%",
+            (x_i, pct_v),
+            textcoords="offset points",
+            xytext=(0, 7),
+            ha="center",
+            fontsize=max(8, builder.theme.tick_size - 1),
+            color=builder.theme.text_color,
+            fontweight="bold",
+        )
+    ax2.set_ylim(0.0, 114.0)
     ax2.set_ylabel("Cumulative %", fontsize=builder.theme.label_size, color=builder.theme.text_color)
+    ax2.tick_params(colors=builder.theme.text_color, labelsize=builder.theme.tick_size)
+    if "top" in ax2.spines:
+        ax2.spines["top"].set_visible(False)
     ax.set_xticks(xs)
-    ax.set_xticklabels(labels, rotation=30, ha="right")
+    ax.set_xticklabels(labels, rotation=25, ha="right")
+    handles = [bars, line[0]]
+    ax.legend(handles, [h.get_label() for h in handles], loc="center right")
     return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
 
 def pareto_plotly(df, category_col: str, value_col: Optional[str] = None, *, agg: str = "sum", top_n: int = 20, **kwargs):
     builder = BasePlotBuilder()
     meta = builder.pop_common_kwargs(kwargs, default_title=f"Pareto Chart: {category_col}", default_xlabel=category_col, default_ylabel=value_col or "Count")
-    labels, vals = _aggregate.bar_agg(df, category_col, value_col=value_col, agg=agg, top_n=top_n)
+    labels, raw_vals = _aggregate.bar_agg(df, category_col, value_col=value_col, agg=agg, top_n=top_n)
+    vals = np.abs(raw_vals)
+    order = np.argsort(-vals)
+    vals = vals[order]
+    labels = [labels[i] for i in order]
     tot = max(1e-12, float(np.sum(vals)))
     cum_pct = 100.0 * np.cumsum(vals) / tot
 
     go = _go()
     fig = go.Figure()
     fig.add_trace(go.Bar(x=labels, y=vals, name=meta["ylabel"], marker_color=meta["color"]))
-    fig.add_trace(go.Scatter(x=labels, y=cum_pct, name="Cumulative %", yaxis="y2", mode="lines+markers", line=dict(color=builder.theme.accent, width=2.4)))
-    extra = dict(
-        yaxis2=dict(title="Cumulative %", overlaying="y", side="right", range=[0, 108]),
+    fig.add_trace(go.Scatter(
+        x=labels,
+        y=cum_pct,
+        name="Cumulative %",
+        yaxis="y2",
+        mode="lines+markers+text",
+        text=[f"{p:.0f}%" for p in cum_pct],
+        textposition="top center",
+        marker=dict(size=8),
+        line=dict(color=builder.theme.accent, width=2.4),
+    ))
+    extra: dict[str, Any] = dict(
+        yaxis2=dict(title="Cumulative %", overlaying="y", side="right", range=[0, 114], showgrid=False),
         shapes=[dict(type="line", xref="paper", x0=0, x1=1, yref="y2", y0=80, y1=80, line=dict(color=builder.theme.danger, dash="dash"))],
+        annotations=[dict(xref="paper", x=0.99, yref="y2", y=82, text="80%", showarrow=False, font=dict(color=builder.theme.danger))],
     )
     extra.update(kwargs)
     return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=extra)
