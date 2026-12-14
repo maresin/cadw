@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-14 (Polished Pareto Chart Layout & Gallery Notebook)
+
+### Fixed
+- **Pareto Chart Aesthetics (`cadw/viz/_business_ts_plots.py`):**
+  - Sorted Pareto categories by descending contribution magnitude (`|value|`), added inline cumulative percentage labels on markers, an explicit `80%` threshold callout, unified dual-axis legend, and `[0, 114%]` y2 headroom so labels never clip.
+
 ## — 2026-12-14 (ML Diagnostics & Survival Visualization: Confusion Matrix, Lift/Gain, Learning Curve & Kaplan-Meier)
 
 ### Added
