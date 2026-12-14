@@ -14,7 +14,7 @@ Independent of N (for hist/hist2d), or O(n) small (for sample).
 """
 from __future__ import annotations
 
-from typing import Sequence
+from typing import Any, Sequence
 
 import numpy as np
 import pyarrow as pa
@@ -333,3 +333,129 @@ def residuals_agg(
     yp_arr = np.concatenate(yp_list) if yp_list else np.empty(0, dtype=np.float64)
     res_arr = np.concatenate(res_list) if res_list else np.empty(0, dtype=np.float64)
     return yp_arr, res_arr, {"rmse": rmse, "mae": mae, "n": float(n_tot)}
+
+def roc_pr_agg(
+    df,
+    y_true_col: str,
+    y_score_col: str,
+    *,
+    bins: int = 200,
+    memory_guard: MemoryGuard | None = None,
+) -> dict[str, np.ndarray | float]:
+    """Single-pass O(bins) binned ROC and Precision-Recall curves with exact trapezoid AUC."""
+    for c in (y_true_col, y_score_col):
+        if c not in df.columns:
+            raise KeyError(f"roc_pr_agg: column {c!r} not in df")
+    b_cnt = max(10, int(bins))
+    mg = memory_guard or df._memory_guard
+    mg.check_state(b_cnt * 4 * 8 + 1024, name="viz.roc_pr_agg")
+
+    pos_hist = np.zeros(b_cnt, dtype=np.int64)
+    neg_hist = np.zeros(b_cnt, dtype=np.int64)
+    edges = np.linspace(0.0, 1.0, b_cnt + 1)
+
+    for b in df.select([y_true_col, y_score_col])._iter_filtered_batches():
+        if b.num_rows == 0:
+            continue
+        yt = b.column(y_true_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+        ys = b.column(y_score_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+        mask = np.isfinite(yt) & np.isfinite(ys)
+        yt_v = yt[mask] > 0.5
+        ys_v = np.clip(ys[mask], 0.0, 1.0)
+        if yt_v.size == 0:
+            continue
+        if np.any(yt_v):
+            h_p, _ = np.histogram(ys_v[yt_v], bins=edges)
+            pos_hist += h_p
+        if np.any(~yt_v):
+            h_n, _ = np.histogram(ys_v[~yt_v], bins=edges)
+            neg_hist += h_n
+
+    tot_pos = int(np.sum(pos_hist))
+    tot_neg = int(np.sum(neg_hist))
+    if tot_pos == 0 or tot_neg == 0:
+        raise ValueError("roc_pr_agg: both positive and negative classes must be present")
+
+    # Sweep thresholds from 1.0 down to 0.0
+    tp = np.concatenate([[0], np.cumsum(pos_hist[::-1])])
+    fp = np.concatenate([[0], np.cumsum(neg_hist[::-1])])
+    tpr = tp / float(tot_pos)
+    fpr = fp / float(tot_neg)
+    roc_auc = float(np.trapezoid(tpr, fpr))
+
+    precision = np.where((tp + fp) > 0, tp / np.maximum(1, tp + fp), 1.0)
+    recall = tpr
+    pr_auc = float(np.trapezoid(precision, recall))
+    pos_rate = float(tot_pos) / float(tot_pos + tot_neg)
+
+    return {
+        "fpr": fpr,
+        "tpr": tpr,
+        "roc_auc": roc_auc,
+        "precision": precision,
+        "recall": recall,
+        "pr_auc": pr_auc,
+        "pos_rate": pos_rate,
+    }
+
+def calibration_agg(
+    df,
+    y_true_col: str,
+    y_prob_col: str,
+    *,
+    bins: int = 10,
+    memory_guard: MemoryGuard | None = None,
+) -> dict[str, np.ndarray | float]:
+    """Single-pass O(bins) probability calibration reliability curve + Expected Calibration Error (ECE)."""
+    for c in (y_true_col, y_prob_col):
+        if c not in df.columns:
+            raise KeyError(f"calibration_agg: column {c!r} not in df")
+    b_cnt = max(2, int(bins))
+    mg = memory_guard or df._memory_guard
+    mg.check_state(b_cnt * 4 * 8 + 1024, name="viz.calibration_agg")
+
+    bin_counts = np.zeros(b_cnt, dtype=np.int64)
+    bin_prob_sum = np.zeros(b_cnt, dtype=np.float64)
+    bin_pos_sum = np.zeros(b_cnt, dtype=np.float64)
+
+    for b in df.select([y_true_col, y_prob_col])._iter_filtered_batches():
+        if b.num_rows == 0:
+            continue
+        yt = b.column(y_true_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+        yp = b.column(y_prob_col).cast(pa.float64(), safe=False).to_numpy(zero_copy_only=False)
+        mask = np.isfinite(yt) & np.isfinite(yp)
+        yt_v = (yt[mask] > 0.5).astype(np.float64)
+        yp_v = np.clip(yp[mask], 0.0, 1.0)
+        if yp_v.size == 0:
+            continue
+        idx = np.minimum(b_cnt - 1, np.floor(yp_v * b_cnt).astype(np.int64))
+        bin_counts += np.bincount(idx, minlength=b_cnt)
+        bin_prob_sum += np.bincount(idx, weights=yp_v, minlength=b_cnt)
+        bin_pos_sum += np.bincount(idx, weights=yt_v, minlength=b_cnt)
+
+    non_empty = bin_counts > 0
+    mean_pred = bin_prob_sum[non_empty] / bin_counts[non_empty]
+    frac_pos = bin_pos_sum[non_empty] / bin_counts[non_empty]
+    weights = bin_counts[non_empty] / max(1.0, float(np.sum(bin_counts)))
+    ece = float(np.sum(weights * np.abs(frac_pos - mean_pred)))
+    return {"mean_pred": mean_pred, "frac_pos": frac_pos, "ece": ece}
+
+def grouped_box_agg(
+    df,
+    category_col: str,
+    value_col: str,
+    *,
+    top_n: int = 12,
+) -> list[dict[str, Any]]:
+    """Compute boxplot five-number summaries per top_n category."""
+    for c in (category_col, value_col):
+        if c not in df.columns:
+            raise KeyError(f"grouped_box_agg: column {c!r} not in df")
+    labels, _ = bar_agg(df, category_col, agg="count", top_n=top_n)
+    stats_list: list[dict[str, Any]] = []
+    for lbl in labels:
+        sub = df[df[category_col] == lbl]
+        st = box_stats(sub, value_col)
+        st["label"] = lbl
+        stats_list.append(st)
+    return stats_list

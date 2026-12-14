@@ -237,3 +237,60 @@ def residuals_plot(df, y_true_col: str, y_pred_col: str, *, n_sample: int = 5000
         **kwargs,
     )
     return CadwFigure(backend="plotly", fig=fig)
+
+def roc_plot(df, y_true_col: str, y_score_col: str, *, bins: int = 200, **kwargs):
+    """Plotly ROC curve with exact AUC via streaming O(bins) aggregation."""
+    from cadw.viz._base import BasePlotBuilder
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="ROC Curve", default_xlabel="False Positive Rate", default_ylabel="True Positive Rate")
+    res = _aggregate.roc_pr_agg(df, y_true_col, y_score_col, bins=bins)
+    go = _go()
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=res["fpr"], y=res["tpr"], mode="lines", line=dict(color=meta["color"], width=2.5), name=f"ROC (AUC={res['roc_auc']:.4f})"))
+    fig.add_trace(go.Scatter(x=[0.0, 1.0], y=[0.0, 1.0], mode="lines", line=dict(color=builder.theme.muted, dash="dash"), name="Random"))
+    return builder.style_plotly(fig, title=f"{meta['title']} (AUC={res['roc_auc']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+def pr_plot(df, y_true_col: str, y_score_col: str, *, bins: int = 200, **kwargs):
+    """Plotly Precision-Recall curve with PR-AUC via streaming O(bins) aggregation."""
+    from cadw.viz._base import BasePlotBuilder
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="Precision-Recall Curve", default_xlabel="Recall", default_ylabel="Precision")
+    res = _aggregate.roc_pr_agg(df, y_true_col, y_score_col, bins=bins)
+    go = _go()
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=res["recall"], y=res["precision"], mode="lines", line=dict(color=builder.theme.secondary, width=2.5), name=f"PR (AUC={res['pr_auc']:.4f})"))
+    fig.add_hline(y=float(res["pos_rate"]), line_dash="dash", line_color=builder.theme.muted)
+    return builder.style_plotly(fig, title=f"{meta['title']} (PR-AUC={res['pr_auc']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+def calibration_plot(df, y_true_col: str, y_prob_col: str, *, bins: int = 10, **kwargs):
+    """Plotly Reliability calibration curve + ECE via streaming O(bins) aggregation."""
+    from cadw.viz._base import BasePlotBuilder
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="Calibration Curve", default_xlabel="Mean Predicted Probability", default_ylabel="Fraction of Positives")
+    res = _aggregate.calibration_agg(df, y_true_col, y_prob_col, bins=bins)
+    go = _go()
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=[0.0, 1.0], y=[0.0, 1.0], mode="lines", line=dict(color=builder.theme.muted, dash="dash"), name="Perfect"))
+    fig.add_trace(go.Scatter(x=res["mean_pred"], y=res["frac_pos"], mode="lines+markers", line=dict(color=meta["color"], width=2.5), name=f"Model (ECE={res['ece']:.4f})"))
+    return builder.style_plotly(fig, title=f"{meta['title']} (ECE={res['ece']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+def grouped_box_plot(df, category_col: str, value_col: str, *, top_n: int = 12, **kwargs):
+    """Plotly grouped boxplot from streaming per-category five-number quantiles."""
+    from cadw.viz._base import BasePlotBuilder
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"{value_col} by {category_col}", default_xlabel=category_col, default_ylabel=value_col)
+    groups = _aggregate.grouped_box_agg(df, category_col, value_col, top_n=top_n)
+    go = _go()
+    fig = go.Figure()
+    for idx, g in enumerate(groups):
+        c = builder.theme.palette[idx % len(builder.theme.palette)]
+        fig.add_trace(go.Box(
+            name=g["label"],
+            lowerfence=[g["min"]],
+            q1=[g["q1"]],
+            median=[g["median"]],
+            q3=[g["q3"]],
+            upperfence=[g["max"]],
+            marker_color=c,
+        ))
+    return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)

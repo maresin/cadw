@@ -60,6 +60,22 @@ class _MatplotlibAccessor:
         from cadw.viz.matplotlib_adapter import residuals_plot
         return residuals_plot(self._df, y_true_col, y_pred_col, n_sample=n_sample, **kw)
 
+    def roc(self, y_true_col: str, y_score_col: str, *, bins: int = 200, **kw):
+        from cadw.viz.matplotlib_adapter import roc_plot
+        return roc_plot(self._df, y_true_col, y_score_col, bins=bins, **kw)
+
+    def pr(self, y_true_col: str, y_score_col: str, *, bins: int = 200, **kw):
+        from cadw.viz.matplotlib_adapter import pr_plot
+        return pr_plot(self._df, y_true_col, y_score_col, bins=bins, **kw)
+
+    def calibration(self, y_true_col: str, y_prob_col: str, *, bins: int = 10, **kw):
+        from cadw.viz.matplotlib_adapter import calibration_plot
+        return calibration_plot(self._df, y_true_col, y_prob_col, bins=bins, **kw)
+
+    def grouped_box(self, category_col: str, value_col: str, *, top_n: int = 12, **kw):
+        from cadw.viz.matplotlib_adapter import grouped_box_plot
+        return grouped_box_plot(self._df, category_col, value_col, top_n=top_n, **kw)
+
 
 class _PlotlyAccessor:
     """`df.plot.plotly.*` — plotly backend."""
@@ -100,6 +116,22 @@ class _PlotlyAccessor:
     def residuals(self, y_true_col: str, y_pred_col: str, *, n_sample: int = 5000, **kw):
         from cadw.viz.plotly_adapter import residuals_plot
         return residuals_plot(self._df, y_true_col, y_pred_col, n_sample=n_sample, **kw)
+
+    def roc(self, y_true_col: str, y_score_col: str, *, bins: int = 200, **kw):
+        from cadw.viz.plotly_adapter import roc_plot
+        return roc_plot(self._df, y_true_col, y_score_col, bins=bins, **kw)
+
+    def pr(self, y_true_col: str, y_score_col: str, *, bins: int = 200, **kw):
+        from cadw.viz.plotly_adapter import pr_plot
+        return pr_plot(self._df, y_true_col, y_score_col, bins=bins, **kw)
+
+    def calibration(self, y_true_col: str, y_prob_col: str, *, bins: int = 10, **kw):
+        from cadw.viz.plotly_adapter import calibration_plot
+        return calibration_plot(self._df, y_true_col, y_prob_col, bins=bins, **kw)
+
+    def grouped_box(self, category_col: str, value_col: str, *, top_n: int = 12, **kw):
+        from cadw.viz.plotly_adapter import grouped_box_plot
+        return grouped_box_plot(self._df, category_col, value_col, top_n=top_n, **kw)
 
 
 class _SeabornAccessor:

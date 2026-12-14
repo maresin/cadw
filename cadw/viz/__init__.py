@@ -27,3 +27,7 @@ from ._aggregate import (
 __all__ = [
     "hist", "hist2d", "box_stats", "line_agg", "sample",
 ]
+
+from cadw.viz._theme import CADW_DARK, CADW_LIGHT, CadwPlotTheme, get_theme, set_theme
+from cadw.viz._base import BasePlotBuilder
+from cadw.viz._jupyter import CadwFigure

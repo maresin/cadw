@@ -343,3 +343,67 @@ def residuals_plot(df, y_true_col: str, y_pred_col: str, *, n_sample: int = 5000
     ax.set_ylabel(f"{y_true_col} - {y_pred_col}")
     ax.set_title(f"Residuals (RMSE={stats['rmse']:.4g}, MAE={stats['mae']:.4g})")
     return CadwFigure(backend="matplotlib", fig=fig, ax=ax)
+
+def roc_plot(df, y_true_col: str, y_score_col: str, *, bins: int = 200, ax=None, **kwargs):
+    """ROC curve with exact AUC via streaming O(bins) aggregation."""
+    from cadw.viz._base import BasePlotBuilder
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="ROC Curve", default_xlabel="False Positive Rate", default_ylabel="True Positive Rate")
+    res = _aggregate.roc_pr_agg(df, y_true_col, y_score_col, bins=bins)
+    plt = _plt()
+    if ax is None:
+        fig, ax = plt.subplots(figsize=meta["figsize"])
+    else:
+        fig = ax.figure
+    ax.plot(res["fpr"], res["tpr"], color=meta["color"], linewidth=2.0, label=f"ROC (AUC = {res['roc_auc']:.4f})", **kwargs)
+    ax.plot([0.0, 1.0], [0.0, 1.0], linestyle="--", color=builder.theme.muted, linewidth=1.0, label="Random")
+    ax.legend(loc="lower right")
+    return builder.style_matplotlib(fig, ax, title=f"{meta['title']} (AUC={res['roc_auc']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"])
+
+def pr_plot(df, y_true_col: str, y_score_col: str, *, bins: int = 200, ax=None, **kwargs):
+    """Precision-Recall curve with PR-AUC via streaming O(bins) aggregation."""
+    from cadw.viz._base import BasePlotBuilder
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="Precision-Recall Curve", default_xlabel="Recall", default_ylabel="Precision")
+    res = _aggregate.roc_pr_agg(df, y_true_col, y_score_col, bins=bins)
+    plt = _plt()
+    if ax is None:
+        fig, ax = plt.subplots(figsize=meta["figsize"])
+    else:
+        fig = ax.figure
+    ax.plot(res["recall"], res["precision"], color=builder.theme.secondary, linewidth=2.0, label=f"PR (AUC = {res['pr_auc']:.4f})", **kwargs)
+    ax.axhline(float(res["pos_rate"]), linestyle="--", color=builder.theme.muted, linewidth=1.0, label=f"Baseline ({res['pos_rate']:.3f})")
+    ax.legend(loc="lower left")
+    return builder.style_matplotlib(fig, ax, title=f"{meta['title']} (PR-AUC={res['pr_auc']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"])
+
+def calibration_plot(df, y_true_col: str, y_prob_col: str, *, bins: int = 10, ax=None, **kwargs):
+    """Reliability calibration curve + ECE via streaming O(bins) aggregation."""
+    from cadw.viz._base import BasePlotBuilder
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="Calibration Curve", default_xlabel="Mean Predicted Probability", default_ylabel="Fraction of Positives")
+    res = _aggregate.calibration_agg(df, y_true_col, y_prob_col, bins=bins)
+    plt = _plt()
+    if ax is None:
+        fig, ax = plt.subplots(figsize=meta["figsize"])
+    else:
+        fig = ax.figure
+    ax.plot([0.0, 1.0], [0.0, 1.0], linestyle="--", color=builder.theme.muted, linewidth=1.0, label="Perfectly calibrated")
+    ax.plot(res["mean_pred"], res["frac_pos"], marker="o", color=meta["color"], linewidth=2.0, label=f"Model (ECE = {res['ece']:.4f})", **kwargs)
+    ax.legend(loc="upper left")
+    return builder.style_matplotlib(fig, ax, title=f"{meta['title']} (ECE={res['ece']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"])
+
+def grouped_box_plot(df, category_col: str, value_col: str, *, top_n: int = 12, ax=None, **kwargs):
+    """Grouped boxplot from streaming per-category five-number quantiles."""
+    from cadw.viz._base import BasePlotBuilder
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"{value_col} by {category_col}", default_xlabel=category_col, default_ylabel=value_col)
+    groups = _aggregate.grouped_box_agg(df, category_col, value_col, top_n=top_n)
+    plt = _plt()
+    if ax is None:
+        fig, ax = plt.subplots(figsize=meta["figsize"])
+    else:
+        fig = ax.figure
+    bxp_stats = [{"label": g["label"], "whislo": g["min"], "q1": g["q1"], "med": g["median"], "q3": g["q3"], "whishi": g["max"], "fliers": []} for g in groups]
+    ax.bxp(bxp_stats, showfliers=False)
+    ax.tick_params(axis="x", rotation=30)
+    return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
