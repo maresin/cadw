@@ -48,6 +48,18 @@ class _MatplotlibAccessor:
         from cadw.viz.matplotlib_adapter import hexbin_plot
         return hexbin_plot(self._df, x, y, gridsize=gridsize, n=n, **kw)
 
+    def bar(self, category_col: str, value_col: str | None = None, agg: str = "count", *, top_n: int = 25, **kw):
+        from cadw.viz.matplotlib_adapter import bar_plot
+        return bar_plot(self._df, category_col, value_col=value_col, agg=agg, top_n=top_n, **kw)
+
+    def corr(self, columns=None, **kw):
+        from cadw.viz.matplotlib_adapter import corr_plot
+        return corr_plot(self._df, columns=columns, **kw)
+
+    def residuals(self, y_true_col: str, y_pred_col: str, *, n_sample: int = 5000, **kw):
+        from cadw.viz.matplotlib_adapter import residuals_plot
+        return residuals_plot(self._df, y_true_col, y_pred_col, n_sample=n_sample, **kw)
+
 
 class _PlotlyAccessor:
     """`df.plot.plotly.*` — plotly backend."""
@@ -76,6 +88,18 @@ class _PlotlyAccessor:
     def scatter(self, x: str, y: str, n: int = 10_000, **kw):
         from cadw.viz.plotly_adapter import scatter
         return scatter(self._df, x, y, n=n, **kw)
+
+    def bar(self, category_col: str, value_col: str | None = None, agg: str = "count", *, top_n: int = 25, **kw):
+        from cadw.viz.plotly_adapter import bar_plot
+        return bar_plot(self._df, category_col, value_col=value_col, agg=agg, top_n=top_n, **kw)
+
+    def corr(self, columns=None, **kw):
+        from cadw.viz.plotly_adapter import corr_plot
+        return corr_plot(self._df, columns=columns, **kw)
+
+    def residuals(self, y_true_col: str, y_pred_col: str, *, n_sample: int = 5000, **kw):
+        from cadw.viz.plotly_adapter import residuals_plot
+        return residuals_plot(self._df, y_true_col, y_pred_col, n_sample=n_sample, **kw)
 
 
 class _SeabornAccessor:

@@ -292,3 +292,54 @@ def feature_importance(
     ax.set_xlabel(importance_type)
     ax.set_title(f"feature importance ({importance_type})")
     return fig, ax
+
+def bar_plot(df, category_col: str, value_col: str | None = None, agg: str = "count", *, top_n: int = 25, ax=None, **kwargs):
+    """Categorical bar chart via streaming bar_agg. Returns CadwFigure (fig, ax)."""
+    from cadw.viz._jupyter import CadwFigure
+    plt = _plt()
+    labels, vals = _aggregate.bar_agg(df, category_col, value_col=value_col, agg=agg, top_n=top_n)
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(7, 3.5))
+    else:
+        fig = ax.figure
+    ax.bar(range(len(labels)), vals, color=kwargs.pop("color", "steelblue"), **kwargs)
+    ax.set_xticks(range(len(labels)))
+    ax.set_xticklabels(labels, rotation=35, ha="right")
+    ax.set_xlabel(category_col)
+    ax.set_ylabel(f"{agg}({value_col})" if value_col else "count")
+    ax.set_title(f"bar({category_col}, agg={agg})")
+    return CadwFigure(backend="matplotlib", fig=fig, ax=ax)
+
+def corr_plot(df, columns=None, *, ax=None, **kwargs):
+    """Correlation heatmap via single-pass O(d^2) corr_matrix. Returns CadwFigure (fig, ax)."""
+    from cadw.viz._jupyter import CadwFigure
+    plt = _plt()
+    cols, mat = _aggregate.corr_matrix(df, columns=columns)
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(6, 5))
+    else:
+        fig = ax.figure
+    im = ax.imshow(mat, cmap=kwargs.pop("cmap", "coolwarm"), vmin=-1.0, vmax=1.0, **kwargs)
+    fig.colorbar(im, ax=ax)
+    ax.set_xticks(range(len(cols)))
+    ax.set_xticklabels(cols, rotation=45, ha="right")
+    ax.set_yticks(range(len(cols)))
+    ax.set_yticklabels(cols)
+    ax.set_title("Correlation Matrix")
+    return CadwFigure(backend="matplotlib", fig=fig, ax=ax)
+
+def residuals_plot(df, y_true_col: str, y_pred_col: str, *, n_sample: int = 5000, ax=None, **kwargs):
+    """Regression residuals diagnostic scatter (y_true - y_pred vs y_pred). Returns CadwFigure (fig, ax)."""
+    from cadw.viz._jupyter import CadwFigure
+    plt = _plt()
+    yp, res, stats = _aggregate.residuals_agg(df, y_true_col, y_pred_col, n_sample=n_sample)
+    if ax is None:
+        fig, ax = plt.subplots(figsize=(6.5, 3.8))
+    else:
+        fig = ax.figure
+    ax.scatter(yp, res, s=kwargs.pop("s", 8), alpha=kwargs.pop("alpha", 0.5), **kwargs)
+    ax.axhline(0.0, color="crimson", linestyle="--", linewidth=1.0)
+    ax.set_xlabel(y_pred_col)
+    ax.set_ylabel(f"{y_true_col} - {y_pred_col}")
+    ax.set_title(f"Residuals (RMSE={stats['rmse']:.4g}, MAE={stats['mae']:.4g})")
+    return CadwFigure(backend="matplotlib", fig=fig, ax=ax)

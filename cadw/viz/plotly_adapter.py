@@ -194,3 +194,48 @@ def feature_importance(
         **kwargs,
     )
     return fig
+
+def bar_plot(df, category_col: str, value_col: str | None = None, agg: str = "count", *, top_n: int = 25, **kwargs):
+    """Categorical bar chart as Jupyter-ready CadwFigure (Plotly Bar)."""
+    from cadw.viz._jupyter import CadwFigure
+    go = _go()
+    labels, vals = _aggregate.bar_agg(df, category_col, value_col=value_col, agg=agg, top_n=top_n)
+    fig = go.Figure(go.Bar(x=labels, y=vals, marker_color=kwargs.pop("color", "steelblue"), name=category_col))
+    fig.update_layout(
+        title=f"bar({category_col}, agg={agg})",
+        xaxis_title=category_col,
+        yaxis_title=f"{agg}({value_col})" if value_col else "count",
+        **kwargs,
+    )
+    return CadwFigure(backend="plotly", fig=fig)
+
+def corr_plot(df, columns=None, **kwargs):
+    """Correlation heatmap as Jupyter-ready CadwFigure (Plotly Heatmap)."""
+    from cadw.viz._jupyter import CadwFigure
+    go = _go()
+    cols, mat = _aggregate.corr_matrix(df, columns=columns)
+    fig = go.Figure(go.Heatmap(
+        z=mat, x=cols, y=cols, zmin=-1.0, zmax=1.0,
+        colorscale=kwargs.pop("colorscale", "RdBu_r"),
+    ))
+    fig.update_layout(title="Correlation Matrix", **kwargs)
+    return CadwFigure(backend="plotly", fig=fig)
+
+def residuals_plot(df, y_true_col: str, y_pred_col: str, *, n_sample: int = 5000, **kwargs):
+    """Regression residuals scatter as Jupyter-ready CadwFigure (Plotly Scattergl)."""
+    from cadw.viz._jupyter import CadwFigure
+    go = _go()
+    yp, res, stats = _aggregate.residuals_agg(df, y_true_col, y_pred_col, n_sample=n_sample)
+    fig = go.Figure(go.Scattergl(
+        x=yp, y=res, mode="markers",
+        marker=dict(size=kwargs.pop("size", 5), opacity=kwargs.pop("opacity", 0.55)),
+        name="residuals",
+    ))
+    fig.add_hline(y=0.0, line_dash="dash", line_color="crimson")
+    fig.update_layout(
+        title=f"Residuals (RMSE={stats['rmse']:.4g}, MAE={stats['mae']:.4g})",
+        xaxis_title=y_pred_col,
+        yaxis_title=f"{y_true_col} - {y_pred_col}",
+        **kwargs,
+    )
+    return CadwFigure(backend="plotly", fig=fig)
