@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-15 (RunLog Telemetry Integration for Learning Curve, Loss Curve & Step Profiling)
+
+### Added
+- **Execution & Training Telemetry (`cadw/core/run_log.py`, `cadw/steps/base.py`, `cadw/dataframe/_ml_bindings.py`):**
+  - Automatically captures step timings, state memory, feature importances, and training/validation iteration history into `RunLog` (`model.run_log_` and `df._last_run_log`) across `Step` subclasses and `df.fit_*` bindings.
+- **Zero-Config Training Diagnostic Plots (`cadw/viz/_ml_survival_plots.py`, `cadw/plot_accessor.py`):**
+  - Updated `df.plot.learning_curve()` to read saved telemetry directly from an estimator or `df` without manual `data={...}`, and added `loss_curve` and `pipeline_profile` for Matplotlib and Plotly.
+
 ## — 2026-12-15 (Design System Tokens, Smart Legend Placement & Offline Complex ECharts SVG)
 
 ### Improved
