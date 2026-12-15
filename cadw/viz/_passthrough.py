@@ -116,8 +116,10 @@ def dispatch_matplotlib_passthrough(df, method_name: str, *args: Any, **kwargs: 
             ax.fill(angles_closed, vals_norm + [vals_norm[0]], color=col_hex, alpha=0.18)
         ax.set_xticks(angles)
         ax.set_xticklabels([ind["name"] for ind in rad["indicators"]])
-        ax.legend(loc="upper right")
-        return builder.style_matplotlib(fig, ax, title=meta["title"], grid=True)
+        ax.tick_params(axis="x", pad=14)
+        ax.set_ylim(0.0, 1.05)
+        ax.legend(loc="upper left")
+        return builder.style_matplotlib(fig, ax, title=meta["title"], grid=True, legend_outside=True)
 
     if not hasattr(Axes, method_name):
         raise AttributeError(f"Plot accessor and matplotlib.axes.Axes have no method {method_name!r}")

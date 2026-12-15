@@ -34,6 +34,110 @@ window.__cadwRenderEChartsSVG = function(el, opt) {
   }
 
   var series = opt.series || [];
+
+  if (series.length > 0 && series[0].type === "radar") {
+    var inds = (opt.radar && opt.radar.indicator) || [];
+    var profs = series[0].data || [];
+    var cx = W * 0.44, cy = H * 0.55, radR = Math.min(W, H) * 0.31;
+    var k = Math.max(3, inds.length);
+    for (var ring = 1; ring <= 4; ring++) {
+      var rr = radR * (ring / 4);
+      var rPts = [];
+      for (var i = 0; i < k; i++) {
+        var ang = -Math.PI / 2 + (2 * Math.PI * i) / k;
+        rPts.push((cx + rr * Math.cos(ang)).toFixed(1) + "," + (cy + rr * Math.sin(ang)).toFixed(1));
+      }
+      parts.push('<polygon fill="none" stroke="' + gridCol + '" stroke-dasharray="3,3" points="' + rPts.join(" ") + '"/>');
+    }
+    inds.forEach(function(ind, i) {
+      var ang = -Math.PI / 2 + (2 * Math.PI * i) / k;
+      var axX = cx + radR * Math.cos(ang), axY = cy + radR * Math.sin(ang);
+      var lx = cx + (radR + 18) * Math.cos(ang), ly = cy + (radR + 16) * Math.sin(ang);
+      parts.push('<line x1="' + cx.toFixed(1) + '" y1="' + cy.toFixed(1) + '" x2="' + axX.toFixed(1) + '" y2="' + axY.toFixed(1) + '" stroke="' + gridCol + '"/>');
+      parts.push('<text x="' + lx.toFixed(1) + '" y="' + (ly + 4).toFixed(1) + '" text-anchor="middle" fill="' + txtCol + '" font-size="11" font-weight="600">' + esc(ind.name) + '</text>');
+    });
+    profs.forEach(function(p, pIdx) {
+      var col = palette[pIdx % palette.length];
+      var poly = [];
+      (p.value || []).forEach(function(v, i) {
+        var mx = Math.max(1e-6, Number(inds[i] && inds[i].max) || 1);
+        var ratio = Math.min(1.0, Math.max(0.0, Number(v) / mx));
+        var ang = -Math.PI / 2 + (2 * Math.PI * i) / k;
+        poly.push((cx + radR * ratio * Math.cos(ang)).toFixed(1) + "," + (cy + radR * ratio * Math.sin(ang)).toFixed(1));
+      });
+      if (poly.length > 2) {
+        parts.push('<polygon fill="' + col + '" fill-opacity="0.18" stroke="' + col + '" stroke-width="2.2" points="' + poly.join(" ") + '"><title>' + esc(p.name) + '</title></polygon>');
+      }
+      var lyLeg = 72 + pIdx * 20;
+      parts.push('<rect x="' + (W - 145) + '" y="' + (lyLeg - 9) + '" width="12" height="12" rx="3" fill="' + col + '"/>');
+      parts.push('<text x="' + (W - 127) + '" y="' + lyLeg + '" fill="' + txtCol + '" font-size="11">' + esc(p.name) + '</text>');
+    });
+    parts.push('</svg>');
+    el.innerHTML = parts.join("");
+    return;
+  }
+
+  if (series.length > 0 && series[0].type === "treemap") {
+    var nodes = series[0].data || [];
+    var totT = 0;
+    nodes.forEach(function(nd) { totT += Math.max(0, Number(nd.value) || 0); });
+    totT = Math.max(1e-6, totT);
+    var curX = padL;
+    nodes.forEach(function(nd, idx) {
+      var wNode = plotW * (Math.max(0, Number(nd.value) || 0) / totT);
+      var col = palette[idx % palette.length];
+      parts.push('<rect x="' + curX.toFixed(1) + '" y="' + padT + '" width="' + Math.max(2, wNode - 4).toFixed(1) + '" height="' + plotH + '" rx="6" fill="' + col + '" opacity="0.88"><title>' + esc(nd.name) + ': ' + nd.value + '</title></rect>');
+      if (wNode > 44) {
+        parts.push('<text x="' + (curX + 8).toFixed(1) + '" y="' + (padT + 20) + '" fill="#FFFFFF" font-size="12" font-weight="600">' + esc(nd.name) + '</text>');
+      }
+      var kids = nd.children || [];
+      var curY = padT + 28;
+      var remH = Math.max(10, plotH - 32);
+      var kTot = Math.max(1e-6, Number(nd.value) || 1);
+      kids.forEach(function(ch) {
+        var kh = remH * (Math.max(0, Number(ch.value) || 0) / kTot);
+        if (kh > 14 && wNode > 36) {
+          parts.push('<rect x="' + (curX + 5).toFixed(1) + '" y="' + curY.toFixed(1) + '" width="' + Math.max(2, wNode - 14).toFixed(1) + '" height="' + Math.max(2, kh - 3).toFixed(1) + '" rx="4" fill="#FFFFFF" fill-opacity="0.18" stroke="#FFFFFF" stroke-opacity="0.5"><title>' + esc(nd.name) + ' / ' + esc(ch.name) + ': ' + ch.value + '</title></rect>');
+          parts.push('<text x="' + (curX + 10).toFixed(1) + '" y="' + (curY + 14).toFixed(1) + '" fill="#FFFFFF" font-size="10">' + esc(ch.name) + '</text>');
+        }
+        curY += kh;
+      });
+      curX += wNode;
+    });
+    parts.push('</svg>');
+    el.innerHTML = parts.join("");
+    return;
+  }
+
+  if (series.length > 0 && series[0].type === "sankey") {
+    var sNodes = series[0].data || [];
+    var sLinks = series[0].links || [];
+    var posMap = {};
+    var nCnt = Math.max(1, sNodes.length);
+    sNodes.forEach(function(nd, idx) {
+      var colIdx = idx % 3;
+      var rowIdx = Math.floor(idx / 3);
+      var nx = padL + (plotW - 90) * (colIdx / 2);
+      var ny = padT + 24 + ((plotH - 50) / Math.max(1, Math.ceil(nCnt / 3))) * rowIdx;
+      posMap[nd.name] = {x: nx, y: ny, c: palette[idx % palette.length]};
+    });
+    sLinks.forEach(function(lk) {
+      var p1 = posMap[lk.source], p2 = posMap[lk.target];
+      if (!p1 || !p2) return;
+      var x1 = p1.x + 16, y1 = p1.y + 14, x2 = p2.x, y2 = p2.y + 14;
+      var mx = (x1 + x2) / 2;
+      parts.push('<path d="M ' + x1 + ' ' + y1 + ' C ' + mx + ' ' + y1 + ', ' + mx + ' ' + y2 + ', ' + x2 + ' ' + y2 + '" fill="none" stroke="' + p1.c + '" stroke-opacity="0.35" stroke-width="5"><title>' + esc(lk.source) + ' -> ' + esc(lk.target) + ': ' + lk.value + '</title></path>');
+    });
+    sNodes.forEach(function(nd) {
+      var p = posMap[nd.name];
+      parts.push('<rect x="' + p.x + '" y="' + p.y + '" width="16" height="28" rx="3" fill="' + p.c + '"/>');
+      parts.push('<text x="' + (p.x + 21) + '" y="' + (p.y + 18) + '" fill="' + txtCol + '" font-size="11" font-weight="600">' + esc(nd.name) + '</text>');
+    });
+    parts.push('</svg>');
+    el.innerHTML = parts.join("");
+    return;
+  }
+
   if (series.length > 0 && series[0].type === "funnel") {
     var fItems = series[0].data || [];
     var maxF = 1;
