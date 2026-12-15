@@ -22,7 +22,7 @@ def _base_option(
 ) -> dict[str, Any]:
     th = builder.theme
     opt: dict[str, Any] = {
-        "backgroundColor": th.bg_color,
+        "backgroundColor": ("rgba(0,0,0,0)" if getattr(th, "transparent_bg", False) else th.bg_color),
         "color": list(th.palette),
         "textStyle": {"fontFamily": th.font_family, "color": th.text_color, "fontSize": th.label_size + 1},
         "title": {

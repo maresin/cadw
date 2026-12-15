@@ -1,7 +1,7 @@
-"""Base plot builder enforcing consistent styling, formatters, smart legends, and CadwFigure wrapping."""
+"""Base plot builder enforcing unified geometry, transparent canvas, left-aligned titles, and smart legends."""
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from cadw.viz._jupyter import CadwFigure
 from cadw.viz._theme import CadwPlotTheme, format_label, format_number, get_theme
@@ -42,28 +42,36 @@ class BasePlotBuilder:
         xlabel: str = "",
         ylabel: str = "",
         grid: bool = True,
+        grid_axis: Literal["y", "x", "both"] = "y",
         legend_outside: bool = False,
     ) -> CadwFigure:
         from matplotlib.ticker import FuncFormatter
 
         th = self.theme
-        fig.patch.set_facecolor(th.bg_color)
-        ax.set_facecolor(th.bg_color)
-        ax.set_title(title, fontsize=th.title_size, fontweight="bold", color=th.text_color, pad=14)
+        is_transparent = bool(th.transparent_bg) or str(th.bg_color).lower() in ("transparent", "none", "rgba(0,0,0,0)")
+        fig.patch.set_alpha(0.0 if is_transparent else 1.0)
+        if not is_transparent:
+            fig.patch.set_facecolor(th.bg_color)
+        ax.set_facecolor("none" if is_transparent else th.bg_color)
+
+        # Left-aligned title matching modern VS Code / Observable / ECharts aesthetic
+        if title:
+            t_obj = ax.set_title(title, fontsize=th.title_size, fontweight="bold", color=th.text_color, pad=18)
+            t_obj.set_x(0.0)
+            t_obj.set_horizontalalignment("left")
         if xlabel:
             ax.set_xlabel(xlabel, fontsize=th.label_size, color=th.subtext_color, labelpad=6)
         if ylabel:
             ax.set_ylabel(ylabel, fontsize=th.label_size, color=th.subtext_color, labelpad=6)
 
-        ax.tick_params(colors=th.subtext_color, labelsize=th.tick_size, pad=th.tick_pad)
-        # Auto-rotate crowded categorical x-tick labels
+        # Clean tick styling with zero-length tick marks
+        ax.tick_params(colors=th.subtext_color, labelsize=th.tick_size, pad=th.tick_pad, length=0)
         xtick_texts = [t.get_text() for t in ax.get_xticklabels() if t.get_text()]
         if len(xtick_texts) > 6 or any(len(t) > 10 for t in xtick_texts):
             ax.tick_params(axis="x", rotation=28)
             for lbl in ax.get_xticklabels():
                 lbl.set_horizontalalignment("right")
 
-        # Compact SI number formatting on standard linear y-axes
         if getattr(ax, "name", "") != "polar" and ax.get_yscale() == "linear":
             ymin, ymax = ax.get_ylim()
             if max(abs(ymin), abs(ymax)) >= 10_000:
@@ -75,22 +83,45 @@ class BasePlotBuilder:
         for spine_name in ("bottom", "left"):
             if spine_name in ax.spines:
                 ax.spines[spine_name].set_color(th.grid_color)
-                ax.spines[spine_name].set_linewidth(1.0)
+                ax.spines[spine_name].set_alpha(min(1.0, th.grid_alpha + 0.15))
+                ax.spines[spine_name].set_linewidth(th.grid_width)
 
         if grid:
-            ax.grid(True, linestyle="--", alpha=th.grid_alpha, color=th.grid_color)
+            ax.grid(
+                True,
+                axis=grid_axis,
+                linestyle="--",
+                linewidth=th.grid_width,
+                alpha=th.grid_alpha,
+                color=th.grid_color,
+            )
             ax.set_axisbelow(True)
+        else:
+            ax.grid(False)
 
+        # Horizontal top-left legend below title (or hidden if only 1 series)
+        handles, labels = ax.get_legend_handles_labels()
         leg = ax.get_legend()
-        if leg is not None:
-            leg.get_frame().set_facecolor(th.card_color)
-            leg.get_frame().set_edgecolor(th.grid_color)
-            for txt in leg.get_texts():
-                txt.set_color(th.text_color)
-                txt.set_fontsize(th.legend_size)
+        if len(handles) <= 1 and leg is not None and not legend_outside:
+            leg.remove()
+        elif len(handles) > 1:
             if legend_outside:
-                leg.set_bbox_to_anchor((1.04, 1.0))
-                leg._loc = 2  # upper left outside plot
+                ax.legend(
+                    loc="upper left",
+                    bbox_to_anchor=(1.03, 1.0),
+                    frameon=False,
+                    fontsize=th.legend_size,
+                    labelcolor=th.subtext_color,
+                )
+            else:
+                ax.legend(
+                    loc="lower left",
+                    bbox_to_anchor=(0.0, 1.01),
+                    ncol=min(len(handles), 4),
+                    frameon=False,
+                    fontsize=th.legend_size,
+                    labelcolor=th.subtext_color,
+                )
 
         return CadwFigure(backend="matplotlib", fig=fig, ax=ax)
 
@@ -104,14 +135,34 @@ class BasePlotBuilder:
         extra_layout: Optional[dict[str, Any]] = None,
     ) -> CadwFigure:
         th = self.theme
+        is_transparent = bool(th.transparent_bg) or str(th.bg_color).lower() in ("transparent", "none", "rgba(0,0,0,0)")
+        bg_val = "rgba(0,0,0,0)" if is_transparent else th.bg_color
+        n_traces = len(getattr(fig, "data", []))
         layout_kw: dict[str, Any] = {
             "template": th.plotly_template,
-            "paper_bgcolor": th.bg_color,
-            "plot_bgcolor": th.bg_color,
-            "title": {"text": title, "font": {"size": th.title_size + 2, "family": th.font_family, "color": th.text_color}},
-            "font": {"family": th.font_family, "size": th.label_size, "color": th.text_color},
-            "margin": {"l": 60, "r": 28, "t": 56, "b": 52},
-            "legend": {"bgcolor": "rgba(0,0,0,0)", "font": {"size": th.legend_size + 1}},
+            "colorway": list(th.palette),
+            "paper_bgcolor": bg_val,
+            "plot_bgcolor": bg_val,
+            "title": {
+                "text": title,
+                "x": 0.01,
+                "xanchor": "left",
+                "font": {"size": th.title_size + 2, "family": th.font_family, "color": th.text_color},
+            },
+            "font": {"family": th.font_family, "size": th.label_size, "color": th.subtext_color},
+            "xaxis": {"gridcolor": th.grid_color, "showgrid": False, "zeroline": False},
+            "yaxis": {"gridcolor": th.grid_color, "gridwidth": th.grid_width, "griddash": "dash", "zeroline": False},
+            "margin": {"l": 58, "r": 24, "t": 64, "b": 48},
+            "showlegend": n_traces > 1,
+            "legend": {
+                "orientation": "h",
+                "yanchor": "bottom",
+                "y": 1.01,
+                "xanchor": "left",
+                "x": 0.0,
+                "bgcolor": "rgba(0,0,0,0)",
+                "font": {"size": th.legend_size + 1, "color": th.subtext_color},
+            },
         }
         if xlabel:
             layout_kw["xaxis_title"] = xlabel
@@ -131,7 +182,6 @@ def register_plot(
     plotly_fn: Optional[Any] = None,
     echarts_fn: Optional[Any] = None,
 ) -> None:
-    """Register a custom plot renderer accessible via df.plot.<name>(), df.plot.plotly.<name>(), and df.plot.echarts.<name>()."""
     entry = _PLOT_REGISTRY.setdefault(str(name), {})
     if matplotlib_fn is not None:
         entry["matplotlib"] = matplotlib_fn

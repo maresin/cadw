@@ -116,7 +116,7 @@ def cohort_heatmap_mpl(df, cohort_col: Any, period_col: Any, value_col: Any = No
         fig, ax = plt.subplots(figsize=meta["figsize"])
     else:
         fig = ax.figure
-    im = ax.imshow(ch["matrix"], aspect="auto", cmap="Blues")
+    im = ax.imshow(ch["matrix"], aspect="auto", cmap=builder.theme.mpl_sequential_cmap())
     fig.colorbar(im, ax=ax)
     ax.set_xticks(range(len(ch["periods"])))
     ax.set_xticklabels(ch["periods"])
@@ -132,7 +132,7 @@ def cohort_heatmap_plotly(df, cohort_col: Any, period_col: Any, value_col: Any =
     meta = builder.pop_common_kwargs(kwargs, default_title=f"Cohort Analysis: {vl}", default_xlabel=pl, default_ylabel=cl)
     ch = prep.prepare_cohort(df, cc, pc, value_col=vc, agg=agg)
     go = _go()
-    fig = go.Figure(go.Heatmap(x=ch["periods"], y=ch["cohorts"], z=ch["matrix"], colorscale="Blues"))
+    fig = go.Figure(go.Heatmap(x=ch["periods"], y=ch["cohorts"], z=ch["matrix"], colorscale=builder.theme.plotly_sequential_scale()))
     return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
 
 def cohort_heatmap_echarts(df, cohort_col: Any, period_col: Any, value_col: Any = None, *, agg: str = "mean", **kwargs) -> CadwFigure:

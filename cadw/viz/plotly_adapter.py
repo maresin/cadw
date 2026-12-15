@@ -32,7 +32,7 @@ def hist2d_plot(df, x: Any, y: Any, bins: int | tuple[int, int] = 40, **kwargs) 
     b_tup = (int(bins), int(bins)) if isinstance(bins, int) else (int(bins[0]), int(bins[1]))
     H, xe, ye = prep.prepare_hist2d(df, xc, yc, bins=b_tup)
     go = _go()
-    fig = go.Figure(go.Heatmap(x=0.5 * (xe[:-1] + xe[1:]), y=0.5 * (ye[:-1] + ye[1:]), z=H.T, colorscale="Blues"))
+    fig = go.Figure(go.Heatmap(x=0.5 * (xe[:-1] + xe[1:]), y=0.5 * (ye[:-1] + ye[1:]), z=H.T, colorscale=builder.theme.plotly_sequential_scale()))
     return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
 
 def line_plot(df, by: Any, agg_col: Any, agg: str = "mean", max_points: int | None = 2000, **kwargs) -> CadwFigure:
@@ -110,7 +110,7 @@ def corr_plot(df, columns: Any = None, **kwargs) -> CadwFigure:
     cols, mat = prep.prepare_corr(df, columns=raw_cols)
     disp_cols = [aliases.get(c, c) for c in cols]
     go = _go()
-    fig = go.Figure(go.Heatmap(x=disp_cols, y=disp_cols, z=mat, zmin=-1, zmax=1, colorscale="RdBu"))
+    fig = go.Figure(go.Heatmap(x=disp_cols, y=disp_cols, z=mat, zmin=-1, zmax=1, colorscale=builder.theme.plotly_diverging_scale()))
     return builder.style_plotly(fig, title=meta["title"], extra_layout=kwargs)
 
 def scatter_plot(df, x: Any, y: Any, n: int = 5000, **kwargs) -> CadwFigure:

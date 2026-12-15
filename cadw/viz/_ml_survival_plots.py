@@ -495,7 +495,7 @@ def pipeline_profile_mpl(df=None, source=None, *, ax=None, **kwargs):
     else:
         fig = ax.figure
     ax.barh(labels, times, color=meta["color"], height=0.58)
-    return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
+    return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], grid_axis="x")
 
 def pipeline_profile_plotly(df=None, source=None, **kwargs):
     from cadw.core.run_log import RunLog
