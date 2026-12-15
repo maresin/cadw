@@ -129,12 +129,13 @@ class _MatplotlibAccessor:
         return kaplan_meier_mpl(self._df, time_col, event_col, group_col=group_col, **kw)
 
     def __getattr__(self, name: str):
-        import cadw.viz  # ensure built-in extensions are registered
+        import cadw.viz
         from cadw.viz._base import get_registered_plot
+        from cadw.viz._passthrough import dispatch_matplotlib_passthrough
         fn = get_registered_plot(name, "matplotlib")
-        if fn is None:
-            raise AttributeError(f"Plot accessor has no plot {name!r}")
-        return lambda *args, **kwargs: fn(self._df, *args, **kwargs)
+        if fn is not None:
+            return lambda *args, **kwargs: fn(self._df, *args, **kwargs)
+        return lambda *args, **kwargs: dispatch_matplotlib_passthrough(self._df, name, *args, **kwargs)
 
 
 class _PlotlyAccessor:
@@ -246,12 +247,13 @@ class _PlotlyAccessor:
         return kaplan_meier_plotly(self._df, time_col, event_col, group_col=group_col, **kw)
 
     def __getattr__(self, name: str):
-        import cadw.viz  # ensure built-in extensions are registered
+        import cadw.viz
         from cadw.viz._base import get_registered_plot
+        from cadw.viz._passthrough import dispatch_plotly_passthrough
         fn = get_registered_plot(name, "plotly")
-        if fn is None:
-            raise AttributeError(f"Plotly accessor has no plot {name!r}")
-        return lambda *args, **kwargs: fn(self._df, *args, **kwargs)
+        if fn is not None:
+            return lambda *args, **kwargs: fn(self._df, *args, **kwargs)
+        return lambda *args, **kwargs: dispatch_plotly_passthrough(self._df, name, *args, **kwargs)
 
 
 class _SeabornAccessor:
@@ -364,10 +366,11 @@ class _EChartsAccessor:
     def __getattr__(self, name: str):
         import cadw.viz
         from cadw.viz._base import get_registered_plot
+        from cadw.viz._passthrough import dispatch_echarts_passthrough
         fn = get_registered_plot(name, "echarts")
-        if fn is None:
-            raise AttributeError(f"ECharts accessor has no plot {name!r}")
-        return lambda *args, **kwargs: fn(self._df, *args, **kwargs)
+        if fn is not None:
+            return lambda *args, **kwargs: fn(self._df, *args, **kwargs)
+        return lambda *args, **kwargs: dispatch_echarts_passthrough(self._df, name, *args, **kwargs)
 
 
 class _PlotAccessor(_MatplotlibAccessor):
