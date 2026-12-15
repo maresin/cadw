@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-15 (Offline-First Zero-Dependency SVG Renderer for ECharts Options)
+
+### Fixed
+- **Offline ECharts Rendering (`cadw/viz/_jupyter.py`):**
+  - Added an embedded, zero-dependency vector SVG renderer (`__cadwRenderEChartsSVG`) inside `CadwFigure._render_echarts_html` that immediately draws bar, line, scatter, funnel, heatmap, dual-axis Pareto, and step curves from ECharts `option` dicts in offline VS Code/Jupyter environments without requiring CDN access, seamlessly upgrading to full Apache ECharts 5 when CDN is reachable.
+
 ## — 2026-12-15 (Apache ECharts 5 Interactive Backend & Refined CadwPlotTheme)
 
 ### Added
