@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-15 (Unified Plot Preprocessors Facade, Dict Aliases Across Built-in Plots & Upgraded Violin)
+
+### Refactored & Improved
+- **Centralized Plot Preprocessors (`cadw/viz/_preprocessors.py`):**
+  - Consolidated all out-of-core plot data reducers, structural shape builders, and `RunLog` telemetry extractors into a single decoupled preprocessing facade.
+- **Unified Adapter Styling & Dict Aliases (`cadw/viz/matplotlib_adapter.py`, `cadw/viz/plotly_adapter.py`, `cadw/viz/_eda_plots.py`):**
+  - Standardized all built-in Matplotlib and Plotly adapters onto `BasePlotBuilder` with `{"col": "Display Label"}` alias support and added inner Q1-Q3 / median markers to `violin_plotly`.
+
 ## — 2026-12-15 (RunLog Telemetry Integration for Learning Curve, Loss Curve & Step Profiling)
 
 ### Added
