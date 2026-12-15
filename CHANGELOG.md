@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-15 (Structural Shape Registry: Automatic Flow, Pivot Grid, Tree, Radar & Vector Field Preparation)
+
+### Added
+- **Structural Shape Registry (`cadw/viz/_shapes.py`, `cadw/viz/_passthrough.py`):**
+  - Automatically infers complex chart topologies by method name (`flow_graph` for `sankey`/`chord`, `pivot_grid` for `contour`/`contourf`/`surface`/`imshow`, `hierarchy_tree` for `sunburst`/`treemap`/`icicle`, `polar_radar` for `radar`/`line_polar`, `vector_field` for `quiver`/`streamplot`, and `prebuilt` for manual `data=`) and transforms flat `CadwDataFrame` columns into library-native structures within `MemoryGuard`.
+
 ## — 2026-12-15 (Canonical Passthrough Schema, Dict Column Aliases & Full Offline Plotly/ECharts JS)
 
 ### Improved
