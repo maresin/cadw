@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-15 (Design System Tokens, Smart Legend Placement & Offline Complex ECharts SVG)
+
+### Improved
+- **Design System & Formatters (`cadw/viz/_theme.py`, `cadw/viz/_base.py`):**
+  - Expanded `CadwPlotTheme` with geometry tokens (`line_width`, `bar_radius`, `tick_pad`), `CADW_SCIENTIFIC` (Okabe-Ito) palette, SI number/percent formatters (`format_number`, `format_pct`), automatic x-tick rotation, and out-of-plot legend positioning (`legend_outside=True`).
+- **Radar Polish & Offline Complex ECharts SVG (`cadw/viz/_passthrough.py`, `cadw/viz/_jupyter.py`):**
+  - Moved Radar legend outside the polar circle with padded axis labels and added native offline SVG rendering for `radar`, `treemap`, and `sankey` in ECharts.
+
 ## — 2026-12-15 (Structural Shape Registry: Automatic Flow, Pivot Grid, Tree, Radar & Vector Field Preparation)
 
 ### Added
