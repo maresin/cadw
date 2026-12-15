@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-15 (Universal Passthrough Dispatcher for Native Matplotlib, Plotly & ECharts Methods)
+
+### Added
+- **Universal Library Passthrough (`cadw/viz/_passthrough.py`, `cadw/plot_accessor.py`):**
+  - Enabled direct invocation of any unimplemented `matplotlib.axes.Axes` method (`df.plot.stem(...)`, `df.plot.step(...)`), `plotly.express` / `plotly.graph_objects` chart (`df.plot.plotly.sunburst(...)`, `df.plot.plotly.treemap(...)`), or Apache ECharts series type (`df.plot.echarts.effectScatter(...)`, `df.plot.echarts.radar(...)`) with automatic `MemoryGuard`-safe column extraction, optional `agg=`, `CadwPlotTheme` styling, and `CadwFigure` Jupyter rendering.
+
 ## — 2026-12-15 (Offline-First Zero-Dependency SVG Renderer for ECharts Options)
 
 ### Fixed
