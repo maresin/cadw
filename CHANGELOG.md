@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-15 (Advanced Analytical Plots: Joint Plot, Missing Matrix, Cohort Heatmap & Q-Q Plot)
+
+### Added
+- **Advanced Out-of-Core Plots (`cadw/viz/_advanced_plots.py`, `cadw/viz/_preprocessors.py`, `cadw/plot_accessor.py`):**
+  - Added `joint_plot` (2D scatter + marginal histograms), `missing_matrix` (streaming block-wise completeness heatmap), `cohort_heatmap` (cohort × period retention/metric grid), and `qq_plot` (normal Q-Q diagnostic) across Matplotlib, Plotly, and ECharts.
+
 ## — 2026-12-15 (Unified Plot Preprocessors Facade, Dict Aliases Across Built-in Plots & Upgraded Violin)
 
 ### Refactored & Improved
