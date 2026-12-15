@@ -71,6 +71,32 @@ class RunLog:
             if found is not None:
                 return found
 
+        # Pipeline with _step_names and _steps: merge step telemetry in execution order
+        step_names = getattr(obj, "_step_names", None)
+        steps_list = getattr(obj, "_steps", None)
+        if isinstance(step_names, list) and isinstance(steps_list, list) and steps_list:
+            merged = cls(estimator_name=type(obj).__name__)
+            for s_name, st in zip(step_names, steps_list):
+                st_rl = getattr(st, "run_log_", None)
+                if isinstance(st_rl, cls):
+                    for entry in st_rl.steps:
+                        merged.record_step(StepLogEntry(
+                            step_name=str(s_name),
+                            step_type=entry.step_type,
+                            phase=entry.phase,
+                            elapsed_ms=entry.elapsed_ms,
+                            state_bytes=entry.state_bytes,
+                            rows_in=entry.rows_in,
+                            rows_out=entry.rows_out,
+                            metrics=dict(entry.metrics),
+                        ))
+                    if st_rl.feature_importances and not merged.feature_importances:
+                        merged.feature_importances = dict(st_rl.feature_importances)
+                    if st_rl.iterations and not merged.iterations:
+                        merged.iterations = list(st_rl.iterations)
+            if merged.steps:
+                return merged
+
         direct = getattr(obj, "run_log_", None)
         if isinstance(direct, cls):
             # Enrich feature importances if populated after fit
