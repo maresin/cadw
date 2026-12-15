@@ -1,4 +1,4 @@
-"""Jupyter-compatible figure wrapper for Matplotlib, Plotly, and Apache ECharts."""
+"""Jupyter-compatible figure wrapper for Matplotlib, Plotly, and Offline-First Apache ECharts."""
 from __future__ import annotations
 
 import base64
@@ -10,10 +10,192 @@ from typing import Any, Optional
 
 _ECHARTS_CDN = "https://jsdelivr.net"
 
+_OFFLINE_SVG_PART1 = r"""
+window.__cadwRenderEChartsSVG = function(el, opt) {
+  var W = Math.max(540, el.clientWidth || 720);
+  var H = Math.max(320, el.clientHeight || 400);
+  var bg = opt.backgroundColor || "#FFFFFF";
+  var palette = opt.color || ["#3B82F6", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#06B6D4"];
+  var txtCol = (opt.textStyle && opt.textStyle.color) || "#1E293B";
+  var subCol = "#64748B";
+  var gridCol = "#E2E8F0";
+  var titleText = (opt.title && opt.title.text) || "";
+  var padL = 68, padR = 64, padT = 62, padB = 54;
+  var plotW = W - padL - padR;
+  var plotH = H - padT - padB;
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+
+  var parts = ['<svg xmlns="http://w3.org" viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;height:100%;background:' + bg + ';font-family:Inter,system-ui,sans-serif;">'];
+  if (titleText) {
+    parts.push('<text x="24" y="30" fill="' + txtCol + '" font-size="15" font-weight="600">' + esc(titleText) + '</text>');
+  }
+
+  var series = opt.series || [];
+  if (series.length > 0 && series[0].type === "funnel") {
+    var fItems = series[0].data || [];
+    var maxF = 1;
+    fItems.forEach(function(it) { maxF = Math.max(maxF, Number(it.value) || 0); });
+    var rowH = Math.max(26, (plotH - 12) / Math.max(1, fItems.length));
+    fItems.forEach(function(it, idx) {
+      var val = Number(it.value) || 0;
+      var bw = Math.max(40, plotW * 0.85 * (val / maxF));
+      var bx = padL + (plotW - bw) / 2;
+      var by = padT + idx * rowH;
+      var col = palette[idx % palette.length];
+      parts.push('<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + (rowH - 5).toFixed(1) + '" rx="6" fill="' + col + '" opacity="0.9"><title>' + esc(it.name) + ': ' + val + '</title></rect>');
+      parts.push('<text x="' + (W / 2).toFixed(1) + '" y="' + (by + rowH * 0.56).toFixed(1) + '" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="600">' + esc(it.name) + '</text>');
+    });
+    parts.push('</svg>');
+    el.innerHTML = parts.join("");
+    return;
+  }
+
+  if (series.length > 0 && series[0].type === "heatmap") {
+    var xCats = (opt.xAxis && opt.xAxis.data) || [];
+    var yCats = (opt.yAxis && opt.yAxis.data) || [];
+    var nx = Math.max(1, xCats.length), ny = Math.max(1, yCats.length);
+    var cw = plotW / nx, ch = plotH / ny;
+    (series[0].data || []).forEach(function(cell) {
+      var j = cell[0], i = cell[1], v = Number(cell[2]) || 0;
+      var alpha = Math.min(0.95, Math.max(0.12, Math.abs(v)));
+      var fill = v >= 0 ? "#3B82F6" : "#EF4444";
+      var cx = padL + j * cw, cy = padT + i * ch;
+      parts.push('<rect x="' + cx.toFixed(1) + '" y="' + cy.toFixed(1) + '" width="' + (cw - 2).toFixed(1) + '" height="' + (ch - 2).toFixed(1) + '" rx="4" fill="' + fill + '" fill-opacity="' + alpha.toFixed(2) + '"><title>' + esc(yCats[i]) + ' / ' + esc(xCats[j]) + ': ' + v + '</title></rect>');
+      parts.push('<text x="' + (cx + cw / 2).toFixed(1) + '" y="' + (cy + ch / 2 + 4).toFixed(1) + '" text-anchor="middle" fill="' + txtCol + '" font-size="11" font-weight="600">' + v + '</text>');
+    });
+    xCats.forEach(function(lbl, j) {
+      parts.push('<text x="' + (padL + (j + 0.5) * cw).toFixed(1) + '" y="' + (padT + plotH + 18).toFixed(1) + '" text-anchor="middle" fill="' + subCol + '" font-size="11">' + esc(lbl) + '</text>');
+    });
+    yCats.forEach(function(lbl, i) {
+      parts.push('<text x="' + (padL - 8).toFixed(1) + '" y="' + (padT + (i + 0.5) * ch + 4).toFixed(1) + '" text-anchor="end" fill="' + subCol + '" font-size="11">' + esc(lbl) + '</text>');
+    });
+    parts.push('</svg>');
+    el.innerHTML = parts.join("");
+    return;
+  }
+"""
+
+_OFFLINE_SVG_PART2 = r"""
+  var xAxis = Array.isArray(opt.xAxis) ? opt.xAxis[0] : (opt.xAxis || {});
+  var yAxes = Array.isArray(opt.yAxis) ? opt.yAxis : [opt.yAxis || {}];
+  var xCats = xAxis.data || [];
+  var isCatX = xAxis.type === "category" || xCats.length > 0;
+
+  var minY0 = 0, maxY0 = 1e-9, minX = 0, maxX = Math.max(1, xCats.length - 1);
+  var hasY0 = false, hasX = isCatX;
+  series.forEach(function(s) {
+    if ((s.yAxisIndex || 0) !== 0 || s.name === "Base") return;
+    (s.data || []).forEach(function(d) {
+      var val = (d && typeof d === "object" && !Array.isArray(d)) ? Number(d.value) : (Array.isArray(d) ? Number(d[1]) : Number(d));
+      if (!isNaN(val)) {
+        if (!hasY0) { minY0 = Math.min(0, val); maxY0 = val; hasY0 = true; }
+        else { minY0 = Math.min(minY0, val); maxY0 = Math.max(maxY0, val); }
+      }
+      if (!isCatX && Array.isArray(d)) {
+        var xv = Number(d[0]);
+        if (!isNaN(xv)) {
+          if (!hasX) { minX = xv; maxX = xv; hasX = true; }
+          else { minX = Math.min(minX, xv); maxX = Math.max(maxX, xv); }
+        }
+      }
+    });
+  });
+  if (maxY0 <= minY0) maxY0 = minY0 + 1;
+  maxY0 = maxY0 * 1.12;
+  if (maxX <= minX) maxX = minX + 1;
+
+  for (var g = 0; g <= 4; g++) {
+    var gy = padT + plotH * (1 - g / 4);
+    var gv = minY0 + (maxY0 - minY0) * (g / 4);
+    parts.push('<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (padL + plotW) + '" y2="' + gy.toFixed(1) + '" stroke="' + gridCol + '" stroke-dasharray="4,4"/>');
+    parts.push('<text x="' + (padL - 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" fill="' + subCol + '" font-size="10">' + gv.toFixed(1) + '</text>');
+    if (yAxes.length > 1) {
+      var gv2 = (yAxes[1].max || 100) * (g / 4);
+      parts.push('<text x="' + (padL + plotW + 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="start" fill="' + subCol + '" font-size="10">' + gv2.toFixed(0) + '%</text>');
+    }
+  }
+
+  function mapX(idx, xv) {
+    if (isCatX) return padL + (plotW / Math.max(1, xCats.length)) * (idx + 0.5);
+    return padL + plotW * ((xv - minX) / (maxX - minX));
+  }
+  function mapY(val, yIdx) {
+    if (yIdx === 1 && yAxes.length > 1) {
+      var mx2 = Number(yAxes[1].max) || 110;
+      return padT + plotH * (1 - Math.max(0, Math.min(mx2, val)) / mx2);
+    }
+    return padT + plotH * (1 - (val - minY0) / (maxY0 - minY0));
+  }
+
+  series.forEach(function(s, sIdx) {
+    if (s.name === "Base") return;
+    var yIdx = s.yAxisIndex || 0;
+    var sCol = (s.lineStyle && s.lineStyle.color) || (s.itemStyle && s.itemStyle.color) || palette[sIdx % palette.length];
+    var data = s.data || [];
+    if (s.type === "bar") {
+      var slotW = plotW / Math.max(1, data.length);
+      var barW = Math.min(44, slotW * 0.62);
+      var yZero = mapY(0, yIdx);
+      data.forEach(function(d, idx) {
+        if (d === "-" || d == null) return;
+        var val = (typeof d === "object") ? Number(d.value) : Number(d);
+        var cItem = (typeof d === "object" && d.itemStyle && d.itemStyle.color) || sCol;
+        var cx = mapX(idx, idx) - barW / 2;
+        var cy = mapY(val, yIdx);
+        var bh = Math.max(2, Math.abs(yZero - cy));
+        parts.push('<rect x="' + cx.toFixed(1) + '" y="' + Math.min(cy, yZero).toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="5" fill="' + cItem + '"><title>' + esc(xCats[idx] || idx) + ': ' + val + '</title></rect>');
+      });
+    } else if (s.type === "line") {
+      var pts = [];
+      data.forEach(function(d, idx) {
+        var xv = Array.isArray(d) ? Number(d[0]) : idx;
+        var yv = Array.isArray(d) ? Number(d[1]) : Number(d);
+        if (isNaN(yv)) return;
+        var px = mapX(idx, xv), py = mapY(yv, yIdx);
+        pts.push(px.toFixed(1) + "," + py.toFixed(1));
+        if (s.label && s.label.show) {
+          parts.push('<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="4" fill="' + sCol + '"/>');
+          parts.push('<text x="' + px.toFixed(1) + '" y="' + (py - 8).toFixed(1) + '" text-anchor="middle" fill="' + txtCol + '" font-size="10" font-weight="600">' + yv + '%</text>');
+        }
+      });
+      if (pts.length > 1) {
+        parts.push('<polyline fill="none" stroke="' + sCol + '" stroke-width="2.4" points="' + pts.join(" ") + '"/>');
+      }
+      if (s.markLine && s.markLine.data) {
+        s.markLine.data.forEach(function(ml) {
+          if (ml.yAxis != null) {
+            var my = mapY(Number(ml.yAxis), yIdx);
+            parts.push('<line x1="' + padL + '" y1="' + my.toFixed(1) + '" x2="' + (padL + plotW) + '" y2="' + my.toFixed(1) + '" stroke="#EF4444" stroke-dasharray="5,4"/>');
+          }
+        });
+      }
+    } else if (s.type === "scatter") {
+      data.slice(0, 1500).forEach(function(d) {
+        if (!Array.isArray(d)) return;
+        var px = mapX(0, Number(d[0])), py = mapY(Number(d[1]), yIdx);
+        parts.push('<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="3" fill="' + sCol + '" opacity="0.6"/>');
+      });
+    }
+  });
+
+  if (isCatX && xCats.length > 0) {
+    var step = Math.max(1, Math.ceil(xCats.length / 10));
+    for (var i = 0; i < xCats.length; i += step) {
+      parts.push('<text x="' + mapX(i, i).toFixed(1) + '" y="' + (padT + plotH + 20).toFixed(1) + '" text-anchor="middle" fill="' + subCol + '" font-size="11">' + esc(xCats[i]) + '</text>');
+    }
+  }
+  parts.push('</svg>');
+  el.innerHTML = parts.join("");
+};
+"""
+
 class CadwFigure:
     """Unified Jupyter-ready figure wrapper supporting _repr_png_, _repr_html_, and tuple unpacking."""
 
-    def __init__(self, *, backend: str, fig: Any, ax: Any = None, height: int = 400) -> None:
+    def __init__(self, *, backend: str, fig: Any, ax: Any = None, height: int = 410) -> None:
         self.backend = str(backend)
         self.fig = fig
         self.ax = ax
@@ -58,29 +240,31 @@ class CadwFigure:
     def _render_echarts_html(self, *, full_html: bool = False) -> str:
         dom_id = f"cadw_ec_{uuid.uuid4().hex[:12]}"
         opt_json = json.dumps(self.fig, ensure_ascii=False)
-        snippet = f"""<div id="{dom_id}" style="width:100%;height:{self.height}px;border-radius:10px;overflow:hidden;"></div>
+        snippet = f"""<div id="{dom_id}" style="width:100%;min-width:520px;height:{self.height}px;border-radius:10px;overflow:hidden;"></div>
 <script>
 (function() {{
-  function initChart() {{
+  var opt = {opt_json};
+  {_OFFLINE_SVG_PART1}
+  {_OFFLINE_SVG_PART2}
+  function renderNow() {{
     var el = document.getElementById("{dom_id}");
-    if (!el || !window.echarts) return;
-    var chart = window.echarts.init(el);
-    chart.setOption({opt_json});
-    window.addEventListener("resize", function() {{ chart.resize(); }});
-  }}
-  if (window.echarts) {{
-    initChart();
-  }} else {{
-    var existing = document.querySelector('script[data-cadw-echarts="1"]');
-    if (existing) {{
-      existing.addEventListener("load", initChart);
+    if (!el) return;
+    if (window.echarts) {{
+      var existing = window.echarts.getInstanceByDom(el);
+      if (existing) existing.dispose();
+      var chart = window.echarts.init(el);
+      chart.setOption(opt);
     }} else {{
-      var s = document.createElement("script");
-      s.src = "{_ECHARTS_CDN}";
-      s.setAttribute("data-cadw-echarts", "1");
-      s.onload = initChart;
-      document.head.appendChild(s);
+      window.__cadwRenderEChartsSVG(el, opt);
     }}
+  }}
+  renderNow();
+  if (!window.echarts && !document.querySelector('script[data-cadw-echarts="1"]')) {{
+    var s = document.createElement("script");
+    s.src = "{_ECHARTS_CDN}";
+    s.setAttribute("data-cadw-echarts", "1");
+    s.onload = renderNow;
+    document.head.appendChild(s);
   }}
 }})();
 </script>"""
