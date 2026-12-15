@@ -113,3 +113,111 @@ __all__ = [
     "prepare_vector_field",
     "prepare_training_telemetry",
 ]
+
+def prepare_joint(df, x_col: str, y_col: str, *, bins: int = 30, sample_n: int = 4000) -> dict[str, Any]:
+    """Compute 2D sample/grid + 1D marginal histograms for joint_plot in O(bins) RAM."""
+    hx, ex = prepare_hist(df, x_col, bins=bins)
+    hy, ey = prepare_hist(df, y_col, bins=bins)
+    smp = prepare_sample(df.select([x_col, y_col]), n=sample_n, random=False)
+    xs: list[float] = []
+    ys: list[float] = []
+    for b in smp._iter_filtered_batches():
+        for vx, vy in zip(b.column(x_col).to_pylist(), b.column(y_col).to_pylist()):
+            if vx is not None and vy is not None:
+                xs.append(float(vx))
+                ys.append(float(vy))
+    return {
+        "x": np.asarray(xs, dtype=np.float64),
+        "y": np.asarray(ys, dtype=np.float64),
+        "hist_x": hx,
+        "edges_x": ex,
+        "hist_y": hy,
+        "edges_y": ey,
+    }
+
+def prepare_missing_matrix(df, columns: Optional[Sequence[str]] = None, *, n_segments: int = 40) -> dict[str, Any]:
+    """Compute streaming block-wise completeness matrix [n_segments, n_cols] in O(1) memory."""
+    cols = list(columns) if columns is not None else list(df.columns)
+    for c in cols:
+        if c not in df.columns:
+            raise KeyError(f"missing_matrix: column {c!r} not in df")
+    total_rows = max(1, int(df.count()))
+    segs = max(4, min(int(n_segments), total_rows))
+    seg_size = max(1, (total_rows + segs - 1) // segs)
+
+    valid_counts = np.zeros((segs, len(cols)), dtype=np.float64)
+    total_counts = np.zeros(segs, dtype=np.float64)
+    row_offset = 0
+
+    for b in df.select(cols)._iter_filtered_batches():
+        n = b.num_rows
+        if n == 0:
+            continue
+        seg_idx = np.minimum(segs - 1, (np.arange(row_offset, row_offset + n) // seg_size))
+        np.add.at(total_counts, seg_idx, 1.0)
+        for j, c in enumerate(cols):
+            arr = b.column(c)
+            is_valid = np.asarray(arr.is_valid().to_pylist(), dtype=np.float64)
+            np.add.at(valid_counts[:, j], seg_idx, is_valid)
+        row_offset += n
+
+    completeness = np.where(total_counts[:, None] > 0, valid_counts / np.maximum(1.0, total_counts[:, None]), 1.0)
+    missing_pct = [round(float((1.0 - np.mean(completeness[:, j])) * 100.0), 2) for j in range(len(cols))]
+    return {
+        "columns": cols,
+        "completeness": completeness,
+        "missing_pct": missing_pct,
+        "segments": [f"B{i + 1}" for i in range(segs)],
+    }
+
+def prepare_cohort(
+    df,
+    cohort_col: str,
+    period_col: str,
+    value_col: Optional[str] = None,
+    *,
+    agg: str = "mean",
+    max_cohorts: int = 12,
+    max_periods: int = 12,
+) -> dict[str, Any]:
+    """Aggregate cohort x period matrix via streaming groupby."""
+    import pyarrow as pa
+    if value_col is None:
+        res_df = df.groupby([cohort_col, period_col]).agg(cohort_col, "count")
+    else:
+        res_df = df.groupby([cohort_col, period_col]).agg(value_col, agg)
+    tbl = pa.Table.from_batches(list(res_df._iter_filtered_batches()))
+    if tbl.num_rows == 0:
+        return {"cohorts": [], "periods": [], "matrix": np.zeros((0, 0))}
+
+    cs = [str(v) for v in tbl.column(cohort_col).to_pylist()]
+    ps = [str(v) for v in tbl.column(period_col).to_pylist()]
+    vs = [float(v) if v is not None else np.nan for v in tbl.column(tbl.column_names[-1]).to_pylist()]
+
+    cohorts = sorted(set(cs))[:max_cohorts]
+    periods = sorted(set(ps), key=lambda s: (0, float(s)) if s.replace(".", "", 1).isdigit() else (1, s))[:max_periods]
+    c_idx = {c: i for i, c in enumerate(cohorts)}
+    p_idx = {p: j for j, p in enumerate(periods)}
+
+    mat = np.full((len(cohorts), len(periods)), np.nan, dtype=np.float64)
+    for c_v, p_v, val in zip(cs, ps, vs):
+        if c_v in c_idx and p_v in p_idx:
+            mat[c_idx[c_v], p_idx[p_v]] = val
+    return {"cohorts": cohorts, "periods": periods, "matrix": mat}
+
+def prepare_qq(df, column: str, *, n_quantiles: int = 100) -> dict[str, Any]:
+    """Compute theoretical normal quantiles vs empirical quantiles via streaming reservoir."""
+    from scipy.stats import norm
+    q_grid = np.linspace(0.01, 0.99, max(20, int(n_quantiles)))
+    smp = prepare_sample(df.select([column]), n=50_000, random=False)
+    vals: list[float] = []
+    for b in smp._iter_filtered_batches():
+        vals.extend(float(v) for v in b.column(column).to_pylist() if v is not None and np.isfinite(float(v)))
+    if not vals:
+        return {"theoretical": np.zeros(0), "empirical": np.zeros(0), "slope": 1.0, "intercept": 0.0}
+    arr = np.asarray(vals, dtype=np.float64)
+    emp_q = np.quantile(arr, q_grid)
+    theo_q = norm.ppf(q_grid)
+    slope = float(np.std(arr)) or 1.0
+    intercept = float(np.mean(arr))
+    return {"theoretical": theo_q, "empirical": emp_q, "slope": slope, "intercept": intercept}

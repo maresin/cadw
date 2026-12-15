@@ -128,6 +128,30 @@ class _MatplotlibAccessor:
         from cadw.viz._ml_survival_plots import kaplan_meier_mpl
         return kaplan_meier_mpl(self._df, time_col, event_col, group_col=group_col, **kw)
 
+    def joint_plot(self, x, y, *, bins: int = 28, sample_n: int = 3000, **kw):
+        from cadw.viz._advanced_plots import joint_plot_mpl
+        return joint_plot_mpl(self._df, x, y, bins=bins, sample_n=sample_n, **kw)
+
+    def missing_matrix(self, columns=None, *, n_segments: int = 40, **kw):
+        from cadw.viz._advanced_plots import missing_matrix_mpl
+        return missing_matrix_mpl(self._df, columns=columns, n_segments=n_segments, **kw)
+
+    def cohort_heatmap(self, cohort_col, period_col, value_col=None, *, agg: str = "mean", **kw):
+        from cadw.viz._advanced_plots import cohort_heatmap_mpl
+        return cohort_heatmap_mpl(self._df, cohort_col, period_col, value_col=value_col, agg=agg, **kw)
+
+    def qq_plot(self, column, *, n_quantiles: int = 100, **kw):
+        from cadw.viz._advanced_plots import qq_plot_mpl
+        return qq_plot_mpl(self._df, column, n_quantiles=n_quantiles, **kw)
+
+    def loss_curve(self, estimator=None, **kw):
+        from cadw.viz._ml_survival_plots import loss_curve_mpl
+        return loss_curve_mpl(self._df, estimator=estimator, **kw)
+
+    def pipeline_profile(self, source=None, **kw):
+        from cadw.viz._ml_survival_plots import pipeline_profile_mpl
+        return pipeline_profile_mpl(self._df, source=source, **kw)
+
     def __getattr__(self, name: str):
         import cadw.viz
         from cadw.viz._base import get_registered_plot
@@ -246,6 +270,30 @@ class _PlotlyAccessor:
         from cadw.viz._ml_survival_plots import kaplan_meier_plotly
         return kaplan_meier_plotly(self._df, time_col, event_col, group_col=group_col, **kw)
 
+    def joint_plot(self, x, y, *, bins: int = 28, sample_n: int = 3000, **kw):
+        from cadw.viz._advanced_plots import joint_plot_plotly
+        return joint_plot_plotly(self._df, x, y, bins=bins, sample_n=sample_n, **kw)
+
+    def missing_matrix(self, columns=None, *, n_segments: int = 40, **kw):
+        from cadw.viz._advanced_plots import missing_matrix_plotly
+        return missing_matrix_plotly(self._df, columns=columns, n_segments=n_segments, **kw)
+
+    def cohort_heatmap(self, cohort_col, period_col, value_col=None, *, agg: str = "mean", **kw):
+        from cadw.viz._advanced_plots import cohort_heatmap_plotly
+        return cohort_heatmap_plotly(self._df, cohort_col, period_col, value_col=value_col, agg=agg, **kw)
+
+    def qq_plot(self, column, *, n_quantiles: int = 100, **kw):
+        from cadw.viz._advanced_plots import qq_plot_plotly
+        return qq_plot_plotly(self._df, column, n_quantiles=n_quantiles, **kw)
+
+    def loss_curve(self, estimator=None, **kw):
+        from cadw.viz._ml_survival_plots import loss_curve_plotly
+        return loss_curve_plotly(self._df, estimator=estimator, **kw)
+
+    def pipeline_profile(self, source=None, **kw):
+        from cadw.viz._ml_survival_plots import pipeline_profile_plotly
+        return pipeline_profile_plotly(self._df, source=source, **kw)
+
     def __getattr__(self, name: str):
         import cadw.viz
         from cadw.viz._base import get_registered_plot
@@ -362,6 +410,22 @@ class _EChartsAccessor:
     def kaplan_meier(self, time_col: str, event_col: str, *, group_col: str | None = None, **kw):
         from cadw.viz.echarts_adapter import kaplan_meier_plot
         return kaplan_meier_plot(self._df, time_col, event_col, group_col=group_col, **kw)
+
+    def joint_plot(self, x, y, *, bins: int = 28, sample_n: int = 3000, **kw):
+        from cadw.viz._advanced_plots import joint_plot_echarts
+        return joint_plot_echarts(self._df, x, y, bins=bins, sample_n=sample_n, **kw)
+
+    def missing_matrix(self, columns=None, *, n_segments: int = 40, **kw):
+        from cadw.viz._advanced_plots import missing_matrix_echarts
+        return missing_matrix_echarts(self._df, columns=columns, n_segments=n_segments, **kw)
+
+    def cohort_heatmap(self, cohort_col, period_col, value_col=None, *, agg: str = "mean", **kw):
+        from cadw.viz._advanced_plots import cohort_heatmap_echarts
+        return cohort_heatmap_echarts(self._df, cohort_col, period_col, value_col=value_col, agg=agg, **kw)
+
+    def qq_plot(self, column, *, n_quantiles: int = 100, **kw):
+        from cadw.viz._advanced_plots import qq_plot_echarts
+        return qq_plot_echarts(self._df, column, n_quantiles=n_quantiles, **kw)
 
     def __getattr__(self, name: str):
         import cadw.viz
