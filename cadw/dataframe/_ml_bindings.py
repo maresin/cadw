@@ -16,6 +16,39 @@ from cadw.dataset import Dataset
 
 class _MLBindingsMixin(_DataFrameMixinBase):
     """ML fit_* bindings + metrics + encode (v0.9.26v)."""
+    def __getattribute__(self, name: str):
+        attr = super().__getattribute__(name)
+        if name.startswith("fit_") and callable(attr):
+            import functools, time
+            from cadw.core.run_log import RunLog, StepLogEntry
+
+            @functools.wraps(attr)
+            def _fit_tracked(*args, **kwargs):
+                t0 = time.perf_counter()
+                model = attr(*args, **kwargs)
+                dt_ms = (time.perf_counter() - t0) * 1000.0
+                rl = RunLog.from_object(model) or RunLog(estimator_name=type(model).__name__)
+                if args and isinstance(args[0], (list, tuple)) and not rl.feature_names:
+                    rl.feature_names = [str(c) for c in args[0]]
+                if len(args) >= 2 and isinstance(args[1], str) and rl.target_name is None:
+                    rl.target_name = args[1]
+                rl.record_step(StepLogEntry(
+                    step_name=name,
+                    step_type=type(model).__name__,
+                    phase="fit",
+                    elapsed_ms=round(dt_ms, 3),
+                ))
+                try:
+                    setattr(model, "run_log_", rl)
+                except Exception:
+                    pass
+                object.__setattr__(self, "_last_model", model)
+                object.__setattr__(self, "_last_run_log", rl)
+                return model
+
+            return _fit_tracked
+        return attr
+
     def encode_categorical(
         self,
         columns: "str | Sequence[str]",

@@ -120,9 +120,9 @@ class _MatplotlibAccessor:
         from cadw.viz._ml_survival_plots import lift_gain_mpl
         return lift_gain_mpl(self._df, y_true_col, y_score_col, bins=bins, **kw)
 
-    def learning_curve(self, *, train_sizes=None, train_scores=None, val_scores=None, data=None, **kw):
+    def learning_curve(self, estimator=None, *, train_sizes=None, train_scores=None, val_scores=None, data=None, **kw):
         from cadw.viz._ml_survival_plots import learning_curve_mpl
-        return learning_curve_mpl(self._df, train_sizes=train_sizes, train_scores=train_scores, val_scores=val_scores, data=data, **kw)
+        return learning_curve_mpl(self._df, estimator=estimator, train_sizes=train_sizes, train_scores=train_scores, val_scores=val_scores, data=data, **kw)
 
     def kaplan_meier(self, time_col: str, event_col: str, *, group_col: str | None = None, **kw):
         from cadw.viz._ml_survival_plots import kaplan_meier_mpl
@@ -238,9 +238,9 @@ class _PlotlyAccessor:
         from cadw.viz._ml_survival_plots import lift_gain_plotly
         return lift_gain_plotly(self._df, y_true_col, y_score_col, bins=bins, **kw)
 
-    def learning_curve(self, *, train_sizes=None, train_scores=None, val_scores=None, data=None, **kw):
+    def learning_curve(self, estimator=None, *, train_sizes=None, train_scores=None, val_scores=None, data=None, **kw):
         from cadw.viz._ml_survival_plots import learning_curve_plotly
-        return learning_curve_plotly(self._df, train_sizes=train_sizes, train_scores=train_scores, val_scores=val_scores, data=data, **kw)
+        return learning_curve_plotly(self._df, estimator=estimator, train_sizes=train_sizes, train_scores=train_scores, val_scores=val_scores, data=data, **kw)
 
     def kaplan_meier(self, time_col: str, event_col: str, *, group_col: str | None = None, **kw):
         from cadw.viz._ml_survival_plots import kaplan_meier_plotly

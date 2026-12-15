@@ -19,6 +19,59 @@ class Step(Fittable, ABC):
     is_barrier: bool = True
     cadw_function: Optional[str] = None
 
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        import functools, time
+        from cadw.core.run_log import RunLog, StepLogEntry
+
+        for phase in ("fit", "transform", "predict"):
+            orig = cls.__dict__.get(phase)
+            if orig is None or not callable(orig) or getattr(orig, "_cadw_logged", False):
+                continue
+
+            @functools.wraps(orig)
+            def _wrapped(self, *args, _orig=orig, _phase=phase, **kw):
+                t0 = time.perf_counter()
+                res = _orig(self, *args, **kw)
+                dt_ms = (time.perf_counter() - t0) * 1000.0
+                rl = getattr(self, "run_log_", None)
+                if rl is None:
+                    rl = RunLog(estimator_name=type(self).__name__)
+                    self.run_log_ = rl
+                df_in = args[0] if args else None
+                rows_in = getattr(df_in, "_cached_count", None)
+                rows_out = getattr(res, "_cached_count", None) if _phase in ("transform", "predict") else None
+                try:
+                    sb = int(self.state_bytes())
+                except Exception:
+                    sb = 0
+                rl.record_step(StepLogEntry(
+                    step_name=type(self).__name__,
+                    step_type=type(self).__name__,
+                    phase=_phase,
+                    elapsed_ms=round(dt_ms, 3),
+                    state_bytes=sb,
+                    rows_in=rows_in,
+                    rows_out=rows_out,
+                ))
+                if _phase == "fit" and df_in is not None:
+                    try:
+                        df_in._last_run_log = rl
+                        df_in._last_model = self
+                    except Exception:
+                        pass
+                if _phase in ("transform", "predict") and res is not None:
+                    try:
+                        res._last_run_log = rl
+                        res._last_model = self
+                    except Exception:
+                        pass
+                return res
+
+            _wrapped._cadw_logged = True  # type: ignore[attr-defined]
+            setattr(cls, phase, _wrapped)
+
     # ---- serialization (was StepMixin) ----
     def _get_params(self) -> dict:
         sig = inspect.signature(type(self).__init__)

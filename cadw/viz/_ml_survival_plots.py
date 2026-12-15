@@ -214,11 +214,25 @@ def lift_gain_plotly(df, y_true_col: str, y_score_col: str, *, bins: int = 20, *
     return builder.style_plotly(fig, title=meta["title"], extra_layout=kwargs)
 
 
-def _extract_learning_data(df, train_sizes, train_scores, val_scores, data):
+def _extract_learning_data(df, train_sizes, train_scores, val_scores, data, estimator=None):
+    from cadw.core.run_log import RunLog
+
     src = data if isinstance(data, dict) else {}
     ts = train_sizes if train_sizes is not None else src.get("train_sizes")
     tr = train_scores if train_scores is not None else src.get("train_scores")
     va = val_scores if val_scores is not None else src.get("val_scores")
+
+    if ts is None or tr is None or va is None:
+        rl = RunLog.from_object(estimator) or RunLog.from_object(data) or RunLog.from_object(df)
+        if rl is not None and rl.learning_curve:
+            ts = [r["train_size"] for r in rl.learning_curve]
+            tr = [r["train_score"] for r in rl.learning_curve]
+            va = [r.get("val_score", r["train_score"]) for r in rl.learning_curve]
+        elif rl is not None and rl.iterations:
+            ts = [r["iter"] for r in rl.iterations]
+            tr = [r.get("train_score", r.get("loss", 0.0)) for r in rl.iterations]
+            va = [r.get("val_score", tr[i]) for i, r in enumerate(rl.iterations)]
+
     if ts is None or tr is None or va is None:
         if df is not None and all(c in df.columns for c in ("train_size", "train_score", "val_score")):
             tbl = pa.Table.from_batches(
@@ -228,7 +242,7 @@ def _extract_learning_data(df, train_sizes, train_scores, val_scores, data):
             tr = tbl.column("train_score").to_numpy(zero_copy_only=False)
             va = tbl.column("val_score").to_numpy(zero_copy_only=False)
         else:
-            raise ValueError("learning_curve: provide train_sizes, train_scores, val_scores or data={...}")
+            raise ValueError("learning_curve: no RunLog history found on estimator/df and no train_sizes/scores passed")
     ts_a = np.asarray(ts, dtype=np.float64).ravel()
     tr_a = np.asarray(tr, dtype=np.float64)
     va_a = np.asarray(va, dtype=np.float64)
@@ -246,6 +260,7 @@ def learning_curve_mpl(
     train_scores=None,
     val_scores=None,
     data=None,
+    estimator=None,
     ax=None,
     **kwargs,
 ):
@@ -256,7 +271,7 @@ def learning_curve_mpl(
         default_xlabel="Training Examples",
         default_ylabel="Score",
     )
-    ts, tr_m, tr_s, va_m, va_s = _extract_learning_data(df, train_sizes, train_scores, val_scores, data)
+    ts, tr_m, tr_s, va_m, va_s = _extract_learning_data(df, train_sizes, train_scores, val_scores, data, estimator=estimator)
     plt = lazy_plt("cadw.viz._ml_survival_plots")
     if ax is None:
         fig, ax = plt.subplots(figsize=meta["figsize"])
@@ -277,6 +292,7 @@ def learning_curve_plotly(
     train_scores=None,
     val_scores=None,
     data=None,
+    estimator=None,
     **kwargs,
 ):
     builder = BasePlotBuilder()
@@ -286,7 +302,7 @@ def learning_curve_plotly(
         default_xlabel="Training Examples",
         default_ylabel="Score",
     )
-    ts, tr_m, tr_s, va_m, va_s = _extract_learning_data(df, train_sizes, train_scores, val_scores, data)
+    ts, tr_m, tr_s, va_m, va_s = _extract_learning_data(df, train_sizes, train_scores, val_scores, data, estimator=estimator)
     go = _go()
     fig = go.Figure()
     for name, m_arr, s_arr, col in [
@@ -427,3 +443,72 @@ for _name, _m_fn, _p_fn in [
     ("kaplan_meier", kaplan_meier_mpl, kaplan_meier_plotly),
 ]:
     register_plot(_name, matplotlib_fn=_m_fn, plotly_fn=_p_fn)
+
+def loss_curve_mpl(df=None, estimator=None, *, ax=None, **kwargs):
+    from cadw.core.run_log import RunLog
+    rl = RunLog.from_object(estimator) or RunLog.from_object(df)
+    if rl is None or not rl.iterations:
+        raise ValueError("loss_curve: no iteration loss/score history found on estimator or df")
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"Training Loss / Score: {rl.estimator_name}", default_xlabel="Iteration", default_ylabel="Value")
+    iters = [r["iter"] for r in rl.iterations]
+    plt = lazy_plt("cadw.viz._ml_survival_plots")
+    if ax is None:
+        fig, ax = plt.subplots(figsize=meta["figsize"])
+    else:
+        fig = ax.figure
+    for idx, key in enumerate(("loss", "train_score", "val_score")):
+        vals = [r[key] for r in rl.iterations if key in r]
+        if len(vals) == len(iters):
+            ax.plot(iters, vals, linewidth=builder.theme.line_width, color=builder.theme.palette[idx % len(builder.theme.palette)], label=key)
+    ax.legend(loc="best")
+    return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
+
+def loss_curve_plotly(df=None, estimator=None, **kwargs):
+    from cadw.core.run_log import RunLog
+    rl = RunLog.from_object(estimator) or RunLog.from_object(df)
+    if rl is None or not rl.iterations:
+        raise ValueError("loss_curve: no iteration loss/score history found on estimator or df")
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"Training Loss / Score: {rl.estimator_name}", default_xlabel="Iteration", default_ylabel="Value")
+    iters = [r["iter"] for r in rl.iterations]
+    go = _go()
+    fig = go.Figure()
+    for idx, key in enumerate(("loss", "train_score", "val_score")):
+        vals = [r[key] for r in rl.iterations if key in r]
+        if len(vals) == len(iters):
+            fig.add_trace(go.Scatter(x=iters, y=vals, mode="lines", line=dict(color=builder.theme.palette[idx % len(builder.theme.palette)], width=2.4), name=key))
+    return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+def pipeline_profile_mpl(df=None, source=None, *, ax=None, **kwargs):
+    from cadw.core.run_log import RunLog
+    rl = RunLog.from_object(source) or RunLog.from_object(df)
+    if rl is None or not rl.steps:
+        raise ValueError("pipeline_profile: no step execution logs found")
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="Step Execution Profile (ms)", default_xlabel="Elapsed Time (ms)", default_ylabel="Step")
+    labels = [f"{s.step_name}.{s.phase}" for s in rl.steps][::-1]
+    times = [s.elapsed_ms for s in rl.steps][::-1]
+    plt = lazy_plt("cadw.viz._ml_survival_plots")
+    if ax is None:
+        fig, ax = plt.subplots(figsize=meta["figsize"])
+    else:
+        fig = ax.figure
+    ax.barh(labels, times, color=meta["color"], height=0.58)
+    return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
+
+def pipeline_profile_plotly(df=None, source=None, **kwargs):
+    from cadw.core.run_log import RunLog
+    rl = RunLog.from_object(source) or RunLog.from_object(df)
+    if rl is None or not rl.steps:
+        raise ValueError("pipeline_profile: no step execution logs found")
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="Step Execution Profile (ms)", default_xlabel="Elapsed Time (ms)", default_ylabel="Step")
+    labels = [f"{s.step_name}.{s.phase}" for s in rl.steps][::-1]
+    times = [s.elapsed_ms for s in rl.steps][::-1]
+    go = _go()
+    fig = go.Figure(go.Bar(x=times, y=labels, orientation="h", marker_color=meta["color"]))
+    return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+register_plot("loss_curve", matplotlib_fn=loss_curve_mpl, plotly_fn=loss_curve_plotly)
+register_plot("pipeline_profile", matplotlib_fn=pipeline_profile_mpl, plotly_fn=pipeline_profile_plotly)
