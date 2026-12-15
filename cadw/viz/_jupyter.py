@@ -172,11 +172,18 @@ _OFFLINE_SVG_PART2 = r"""
           }
         });
       }
-    } else if (s.type === "scatter") {
-      data.slice(0, 1500).forEach(function(d) {
-        if (!Array.isArray(d)) return;
-        var px = mapX(0, Number(d[0])), py = mapY(Number(d[1]), yIdx);
-        parts.push('<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="3" fill="' + sCol + '" opacity="0.6"/>');
+    } else if (s.type === "scatter" || s.type === "effectScatter") {
+      data.slice(0, 1500).forEach(function(d, idx) {
+        var xv = Array.isArray(d) ? Number(d[0]) : idx;
+        var yv = Array.isArray(d) ? Number(d[1]) : Number(d);
+        if (isNaN(yv)) return;
+        var px = mapX(idx, xv), py = mapY(yv, yIdx);
+        if (s.type === "effectScatter") {
+          parts.push('<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="10" fill="' + sCol + '" opacity="0.22"/>');
+          parts.push('<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="5" fill="' + sCol + '"/>');
+        } else {
+          parts.push('<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="3" fill="' + sCol + '" opacity="0.6"/>');
+        }
       });
     }
   });
@@ -272,7 +279,7 @@ class CadwFigure:
             return f"<!DOCTYPE html><html><head><meta charset='utf-8'></head><body style='margin:16px;'>{snippet}</body></html>"
         return snippet
 
-    def to_html(self, *, include_plotlyjs: str | bool = "cdn") -> str:
+    def to_html(self, *, include_plotlyjs: str | bool = True) -> str:
         if self.backend == "echarts":
             return self._render_echarts_html(full_html=False)
         if self.backend == "plotly":
@@ -287,7 +294,7 @@ class CadwFigure:
 
     def _repr_html_(self) -> Optional[str]:
         if self.backend in ("plotly", "echarts"):
-            return self.to_html(include_plotlyjs="cdn")
+            return self.to_html(include_plotlyjs=True)
         return None
 
     def save(self, path: str | Path, *, dpi: int = 150) -> Path:
