@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-15 (Apache ECharts 5 Interactive Backend & Refined CadwPlotTheme)
+
+### Added
+- **Zero-Dependency Apache ECharts Backend (`cadw/viz/echarts_adapter.py`, `df.plot.echarts.*`):**
+  - Added full Apache ECharts 5 support across 18 chart types (`hist`, `bar`, `line`, `scatter`, `grouped_box`, `kde`, `ecdf`, `corr`, `waterfall`, `funnel`, `pareto`, `forecast`, `residuals`, `roc`, `pr`, `calibration`, `confusion_matrix`, `kaplan_meier`) with interactive tooltips, PNG export toolbox, `.option` dict access, and Jupyter `_repr_html_()` rendering.
+- **Refined Visual Theme (`cadw/viz/_theme.py`):**
+  - Updated `CADW_LIGHT` and `CADW_DARK` with a modern muted palette, crisp typography, and subtle grid lines across Matplotlib, Plotly, and ECharts.
+
 ## — 2026-12-14 (Polished Pareto Chart Layout & Gallery Notebook)
 
 ### Fixed
