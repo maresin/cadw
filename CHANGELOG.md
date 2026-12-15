@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-15 (VS Code / Catppuccin Design Tokens, Transparent Canvas & Directional Grids)
+
+### Improved
+- **Unified Visual Design Tokens (`cadw/viz/_theme.py`, `cadw/viz/_base.py`):**
+  - Adopted the 6-color VS Code Modern / Catppuccin discrete palette (`#3B82F6`, `#14B8A6`, `#F43F5E`, `#A855F7`, `#F59E0B`, `#64748B`), theme-matched sequential & diverging color scales, transparent canvas background (`transparent_bg=True`), left-aligned titles, zero-length tick marks, directional 0.8px dashed grids, and top-left horizontal legends across Matplotlib, Plotly, and ECharts.
+
 ## — 2026-12-15 (Advanced Analytical Plots: Joint Plot, Missing Matrix, Cohort Heatmap & Q-Q Plot)
 
 ### Added
