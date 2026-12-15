@@ -157,6 +157,7 @@ def violin_plotly(df, category_col: str, value_col: str, *, top_n: int = 10, **k
     builder = BasePlotBuilder()
     meta = builder.pop_common_kwargs(kwargs, default_title=f"{value_col} Distribution by {category_col}", default_xlabel=category_col, default_ylabel=value_col)
     curves = kde_agg(df, value_col, by=category_col, top_n=top_n, grid_size=96)
+    boxes = {b["label"]: b for b in _aggregate.grouped_box_agg(df, category_col, value_col, top_n=top_n)}
     go = _go()
     fig = go.Figure()
     for idx, c in enumerate(curves):
@@ -167,8 +168,19 @@ def violin_plotly(df, category_col: str, value_col: str, *, top_n: int = 10, **k
         x_poly = np.concatenate([idx + d_norm, (idx - d_norm)[::-1]])
         fig.add_trace(go.Scatter(
             x=x_poly, y=y_poly, fill="toself", mode="lines", name=c["label"],
-            line=dict(color=col_hex, width=1.5), fillcolor=_hex_to_rgba(col_hex, 0.45),
+            line=dict(color=col_hex, width=1.5), fillcolor=_hex_to_rgba(col_hex, 0.42),
         ))
+        b = boxes.get(c["label"])
+        if b is not None:
+            fig.add_trace(go.Scatter(
+                x=[idx, idx], y=[b["q1"], b["q3"]], mode="lines",
+                line=dict(color=builder.theme.text_color, width=5), showlegend=False,
+            ))
+            fig.add_trace(go.Scatter(
+                x=[idx], y=[b["median"]], mode="markers",
+                marker=dict(color=builder.theme.bg_color, size=8, line=dict(color=builder.theme.text_color, width=2)),
+                showlegend=False,
+            ))
     fig.update_xaxes(tickvals=list(range(len(curves))), ticktext=[c["label"] for c in curves])
     return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
 

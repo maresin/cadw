@@ -1,296 +1,218 @@
-"""Plotly adapter (v0.7.4b).
-
-Aggregate-first: hist/hist2d/line/box/feature_importance use precomputed
-aggregates. Scatter auto-mode: Scattergl (<=n, bounded) / Heatmap (>n).
-
-Requires: plotly>=5.18 (lazy import).
-"""
+"""Plotly adapter for CADW (unified BasePlotBuilder, dict column aliases, CadwFigure)."""
 from __future__ import annotations
 
+from typing import Any, Optional, Sequence
+
 import numpy as np
+
+from cadw.viz import _preprocessors as prep
+from cadw.viz._base import BasePlotBuilder
 from cadw.viz._jupyter import CadwFigure
-
-from cadw.viz import _aggregate
-
+from cadw.viz._theme import resolve_col_and_label
 
 def _go():
-    try:
-        import plotly.graph_objects as go
-    except ImportError as e:
-        raise ImportError(
-            "plotly is required for cadw.viz.plotly_adapter; "
-            "install with: uv sync --group viz"
-        ) from e
+    import plotly.graph_objects as go
     return go
 
-
-def _to_np(arr):
-    a = arr.to_numpy(zero_copy_only=False)
-    if a.dtype == object:
-        return np.array(
-            [np.nan if v is None else float(v) for v in a],
-            dtype=np.float64,
-        )
-    return a.astype(np.float64, copy=False)
-
-
-def _sample_pair(df, x: str, y: str, n: int):
-    """Pull (x, y) numpy arrays for at most n rows via _aggregate.sample."""
-    smp = _aggregate.sample(df, n=n)
-    xs: list[np.ndarray] = []
-    ys: list[np.ndarray] = []
-    for b in smp._iter_filtered_batches():
-        xs.append(_to_np(b.column(x)))
-        ys.append(_to_np(b.column(y)))
-    if not xs:
-        return np.empty(0), np.empty(0)
-    return np.concatenate(xs), np.concatenate(ys)
-
-
-def hist_plot(df, column: str, bins: int = 50, **kwargs):
-    """1D histogram as go.Figure (Bar)."""
+def hist_plot(df, column: Any, bins: int = 50, **kwargs) -> CadwFigure:
+    col, col_lbl = resolve_col_and_label(column)
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"Distribution: {col_lbl}", default_xlabel=col_lbl, default_ylabel="Count")
+    counts, edges = prep.prepare_hist(df, col, bins=bins)
+    centers = 0.5 * (edges[:-1] + edges[1:])
     go = _go()
-    counts, edges = _aggregate.hist(df, column, bins=bins)
-    widths = np.diff(edges)
-    fig = go.Figure(go.Bar(
-        x=edges[:-1], y=counts, width=widths,
-        marker_color=kwargs.pop("color", "steelblue"),
-        name=column,
-    ))
-    fig.update_layout(
-        title=f"hist({column}, bins={bins})",
-        xaxis_title=column, yaxis_title="count",
-        **kwargs,
-    )
-    return CadwFigure(backend="plotly", fig=fig)
+    fig = go.Figure(go.Bar(x=centers, y=counts, marker_color=meta["color"], name=col_lbl))
+    return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
 
-
-def hist2d_plot(
-    df, x: str, y: str,
-    bins: tuple[int, int] = (200, 200),
-    **kwargs,
-):
-    """2D histogram as go.Figure (Heatmap)."""
+def hist2d_plot(df, x: Any, y: Any, bins: int | tuple[int, int] = 40, **kwargs) -> CadwFigure:
+    xc, xl = resolve_col_and_label(x)
+    yc, yl = resolve_col_and_label(y)
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"{yl} vs {xl}", default_xlabel=xl, default_ylabel=yl)
+    b_tup = (int(bins), int(bins)) if isinstance(bins, int) else (int(bins[0]), int(bins[1]))
+    H, xe, ye = prep.prepare_hist2d(df, xc, yc, bins=b_tup)
     go = _go()
-    counts, x_edges, y_edges = _aggregate.hist2d(df, x, y, bins=bins)
-    fig = go.Figure(go.Heatmap(
-        z=counts.T,
-        x=x_edges, y=y_edges,
-        colorscale=kwargs.pop("colorscale", "Viridis"),
-        colorbar=dict(title="count"),
-    ))
-    fig.update_layout(
-        title=f"hist2d({x}, {y}, {bins[0]}x{bins[1]})",
-        xaxis_title=x, yaxis_title=y,
-        **kwargs,
-    )
-    return CadwFigure(backend="plotly", fig=fig)
+    fig = go.Figure(go.Heatmap(x=0.5 * (xe[:-1] + xe[1:]), y=0.5 * (ye[:-1] + ye[1:]), z=H.T, colorscale="Blues"))
+    return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
 
-
-def box_plot(df, column: str, **kwargs):
-    """Box plot using precomputed quartiles (no raw data)."""
+def line_plot(df, by: Any, agg_col: Any, agg: str = "mean", max_points: int | None = 2000, **kwargs) -> CadwFigure:
+    bc, bl = resolve_col_and_label(by)
+    ac, al = resolve_col_and_label(agg_col)
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"{agg.capitalize()}({al}) over {bl}", default_xlabel=bl, default_ylabel=al)
+    tbl = prep.prepare_line(df, bc, ac, agg=agg, max_points=max_points)
+    val_col = tbl.column_names[-1]
     go = _go()
-    stats = _aggregate.box_stats(df, column)
-    fig = go.Figure(go.Box(
-        q1=[stats["q1"]],
-        median=[stats["median"]],
-        q3=[stats["q3"]],
-        lowerfence=[stats["min"]],
-        upperfence=[stats["max"]],
-        name=column,
-        boxmean=False,
-    ))
-    fig.update_layout(
-        title=f"box({column})",
-        yaxis_title=column,
-        showlegend=False,
-        **kwargs,
-    )
-    return CadwFigure(backend="plotly", fig=fig)
+    fig = go.Figure(go.Scatter(x=tbl.column(bc).to_pylist(), y=tbl.column(val_col).to_pylist(), mode="lines", line=dict(color=meta["color"], width=2.4), name=al))
+    return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
 
-
-def line_plot(
-    df, by: str, agg_col: str, agg: str = "mean", max_points: int | None = 2000, **kwargs,
-):
-    """Line plot from groupby aggregate."""
+def box_plot(df, columns: Any = None, **kwargs) -> CadwFigure:
+    aliases: dict[str, str] = {}
+    raw_cols: Optional[list[str]] = None
+    if isinstance(columns, dict):
+        raw_cols = [str(k) for k in columns.keys()]
+        aliases = {str(k): str(v) for k, v in columns.items()}
+    elif columns is not None:
+        raw_cols = [columns] if isinstance(columns, str) else list(columns)
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="Box Summary", default_ylabel="Value")
+    target_cols = raw_cols if raw_cols is not None else [c for c in df.columns if df._dataset.schema.field(c).type.id in (2,3,4,5,6,7,8,9,11,12)]
+    stats = [dict(prep.prepare_box(df, c), col=c) for c in target_cols]
     go = _go()
-    t = _aggregate.line_agg(df, by, agg_col, agg=agg, max_points=max_points)
-    xs = t.column(by).to_pylist()
-    out_col = f"{agg_col}_{agg}"
-    if out_col not in t.schema.names:
-        raise KeyError(
-            f"line_plot: expected column {out_col!r}; got {t.schema.names}"
-        )
-    ys = t.column(out_col).to_pylist()
-    fig = go.Figure(go.Scatter(
-        x=xs, y=ys, mode="lines+markers",
-        name=out_col,
-    ))
-    fig.update_layout(
-        title=f"{out_col} by {by}",
-        xaxis_title=by, yaxis_title=out_col,
-        **kwargs,
-    )
-    return CadwFigure(backend="plotly", fig=fig)
-
-
-def scatter(
-    df, x: str, y: str,
-    *,
-    n: int = 10_000,
-    bins: tuple[int, int] = (200, 200),
-    **kwargs,
-):
-    """Scatter with auto-mode.
-
-    - count() <= n: go.Scattergl (WebGL, bounded n)
-    - count() >  n: go.Heatmap (from hist2d, O(pixels))
-    """
-    cnt = df.count()
-    if cnt <= n:
-        go = _go()
-        xs, ys = _sample_pair(df, x, y, n)
-        mask = ~(np.isnan(xs) | np.isnan(ys))
-        xs, ys = xs[mask], ys[mask]
-        fig = go.Figure(go.Scattergl(
-            x=xs, y=ys, mode="markers",
-            marker=dict(size=kwargs.pop("marker_size", 4)),
-            name=f"{y} vs {x}",
+    fig = go.Figure()
+    for idx, s in enumerate(stats):
+        lbl = aliases.get(s["col"], s["col"])
+        fig.add_trace(go.Box(
+            name=lbl,
+            q1=[s["q1"]], median=[s["median"]], q3=[s["q3"]],
+            lowerfence=[s["min"]], upperfence=[s["max"]],
+            marker_color=builder.theme.palette[idx % len(builder.theme.palette)],
         ))
-        fig.update_layout(
-            title=f"scatter({x}, {y}, n={len(xs)})",
-            xaxis_title=x, yaxis_title=y,
-            **kwargs,
-        )
-        return CadwFigure(backend="plotly", fig=fig)
-    return hist2d_plot(df, x, y, bins=bins, **kwargs)
+    return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
 
-
-def feature_importance(
-    model,
-    *,
-    importance_type: str = "gain",
-    top_k: int | None = None,
-    **kwargs,
-):
-    """Horizontal bar of gain (default) or split count per feature.
-
-    - importance_type='gain' (default): Σ gain per feature.
-    - importance_type='split': split count (v0.7.4a behavior).
-    """
-    go = _go()
-    from cadw.ml.gbdt import compute_feature_importance
-    importance = compute_feature_importance(
-        model, importance_type=importance_type, top_k=top_k,
-    )
-    names_list = list(importance.keys())
-    values = list(importance.values())
-    fig = go.Figure(go.Bar(
-        x=values, y=names_list, orientation="h",
-        marker_color=kwargs.pop("color", "steelblue"),
-    ))
-    fig.update_layout(
-        title=f"feature importance ({importance_type})",
-        xaxis_title=importance_type, yaxis_title="feature",
-        **kwargs,
-    )
-    return CadwFigure(backend="plotly", fig=fig)
-
-def bar_plot(df, category_col: str, value_col: str | None = None, agg: str = "count", *, top_n: int = 25, **kwargs):
-    """Categorical bar chart as Jupyter-ready CadwFigure (Plotly Bar)."""
-    go = _go()
-    labels, vals = _aggregate.bar_agg(df, category_col, value_col=value_col, agg=agg, top_n=top_n)
-    fig = go.Figure(go.Bar(x=labels, y=vals, marker_color=kwargs.pop("color", "steelblue"), name=category_col))
-    fig.update_layout(
-        title=f"bar({category_col}, agg={agg})",
-        xaxis_title=category_col,
-        yaxis_title=f"{agg}({value_col})" if value_col else "count",
-        **kwargs,
-    )
-    return CadwFigure(backend="plotly", fig=fig)
-
-def corr_plot(df, columns=None, **kwargs):
-    """Correlation heatmap as Jupyter-ready CadwFigure (Plotly Heatmap)."""
-    go = _go()
-    cols, mat = _aggregate.corr_matrix(df, columns=columns)
-    fig = go.Figure(go.Heatmap(
-        z=mat, x=cols, y=cols, zmin=-1.0, zmax=1.0,
-        colorscale=kwargs.pop("colorscale", "RdBu_r"),
-    ))
-    fig.update_layout(title="Correlation Matrix", **kwargs)
-    return CadwFigure(backend="plotly", fig=fig)
-
-def residuals_plot(df, y_true_col: str, y_pred_col: str, *, n_sample: int = 5000, **kwargs):
-    """Regression residuals scatter as Jupyter-ready CadwFigure (Plotly Scattergl)."""
-    go = _go()
-    yp, res, stats = _aggregate.residuals_agg(df, y_true_col, y_pred_col, n_sample=n_sample)
-    fig = go.Figure(go.Scattergl(
-        x=yp, y=res, mode="markers",
-        marker=dict(size=kwargs.pop("size", 5), opacity=kwargs.pop("opacity", 0.55)),
-        name="residuals",
-    ))
-    fig.add_hline(y=0.0, line_dash="dash", line_color="crimson")
-    fig.update_layout(
-        title=f"Residuals (RMSE={stats['rmse']:.4g}, MAE={stats['mae']:.4g})",
-        xaxis_title=y_pred_col,
-        yaxis_title=f"{y_true_col} - {y_pred_col}",
-        **kwargs,
-    )
-    return CadwFigure(backend="plotly", fig=fig)
-
-def roc_plot(df, y_true_col: str, y_score_col: str, *, bins: int = 200, **kwargs):
-    """Plotly ROC curve with exact AUC via streaming O(bins) aggregation."""
-    from cadw.viz._base import BasePlotBuilder
+def grouped_box_plot(df, category_col: Any, value_col: Any, *, top_n: int = 12, **kwargs) -> CadwFigure:
+    cc, cl = resolve_col_and_label(category_col)
+    vc, vl = resolve_col_and_label(value_col)
     builder = BasePlotBuilder()
-    meta = builder.pop_common_kwargs(kwargs, default_title="ROC Curve", default_xlabel="False Positive Rate", default_ylabel="True Positive Rate")
-    res = _aggregate.roc_pr_agg(df, y_true_col, y_score_col, bins=bins)
-    go = _go()
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(x=res["fpr"], y=res["tpr"], mode="lines", line=dict(color=meta["color"], width=2.5), name=f"ROC (AUC={res['roc_auc']:.4f})"))
-    fig.add_trace(go.Scatter(x=[0.0, 1.0], y=[0.0, 1.0], mode="lines", line=dict(color=builder.theme.muted, dash="dash"), name="Random"))
-    return builder.style_plotly(fig, title=f"{meta['title']} (AUC={res['roc_auc']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
-
-def pr_plot(df, y_true_col: str, y_score_col: str, *, bins: int = 200, **kwargs):
-    """Plotly Precision-Recall curve with PR-AUC via streaming O(bins) aggregation."""
-    from cadw.viz._base import BasePlotBuilder
-    builder = BasePlotBuilder()
-    meta = builder.pop_common_kwargs(kwargs, default_title="Precision-Recall Curve", default_xlabel="Recall", default_ylabel="Precision")
-    res = _aggregate.roc_pr_agg(df, y_true_col, y_score_col, bins=bins)
-    go = _go()
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(x=res["recall"], y=res["precision"], mode="lines", line=dict(color=builder.theme.secondary, width=2.5), name=f"PR (AUC={res['pr_auc']:.4f})"))
-    fig.add_hline(y=float(res["pos_rate"]), line_dash="dash", line_color=builder.theme.muted)
-    return builder.style_plotly(fig, title=f"{meta['title']} (PR-AUC={res['pr_auc']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
-
-def calibration_plot(df, y_true_col: str, y_prob_col: str, *, bins: int = 10, **kwargs):
-    """Plotly Reliability calibration curve + ECE via streaming O(bins) aggregation."""
-    from cadw.viz._base import BasePlotBuilder
-    builder = BasePlotBuilder()
-    meta = builder.pop_common_kwargs(kwargs, default_title="Calibration Curve", default_xlabel="Mean Predicted Probability", default_ylabel="Fraction of Positives")
-    res = _aggregate.calibration_agg(df, y_true_col, y_prob_col, bins=bins)
-    go = _go()
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(x=[0.0, 1.0], y=[0.0, 1.0], mode="lines", line=dict(color=builder.theme.muted, dash="dash"), name="Perfect"))
-    fig.add_trace(go.Scatter(x=res["mean_pred"], y=res["frac_pos"], mode="lines+markers", line=dict(color=meta["color"], width=2.5), name=f"Model (ECE={res['ece']:.4f})"))
-    return builder.style_plotly(fig, title=f"{meta['title']} (ECE={res['ece']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
-
-def grouped_box_plot(df, category_col: str, value_col: str, *, top_n: int = 12, **kwargs):
-    """Plotly grouped boxplot from streaming per-category five-number quantiles."""
-    from cadw.viz._base import BasePlotBuilder
-    builder = BasePlotBuilder()
-    meta = builder.pop_common_kwargs(kwargs, default_title=f"{value_col} by {category_col}", default_xlabel=category_col, default_ylabel=value_col)
-    groups = _aggregate.grouped_box_agg(df, category_col, value_col, top_n=top_n)
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"{vl} by {cl}", default_xlabel=cl, default_ylabel=vl)
+    groups = prep.prepare_grouped_box(df, cc, vc, top_n=top_n)
     go = _go()
     fig = go.Figure()
     for idx, g in enumerate(groups):
-        c = builder.theme.palette[idx % len(builder.theme.palette)]
         fig.add_trace(go.Box(
             name=g["label"],
-            lowerfence=[g["min"]],
-            q1=[g["q1"]],
-            median=[g["median"]],
-            q3=[g["q3"]],
-            upperfence=[g["max"]],
-            marker_color=c,
+            q1=[g["q1"]], median=[g["median"]], q3=[g["q3"]],
+            lowerfence=[g["min"]], upperfence=[g["max"]],
+            marker_color=builder.theme.palette[idx % len(builder.theme.palette)],
         ))
     return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+def bar_plot(df, category_col: Any, value_col: Any = None, agg: str = "count", *, top_n: int = 25, **kwargs) -> CadwFigure:
+    cc, cl = resolve_col_and_label(category_col)
+    vc, vl = resolve_col_and_label(value_col) if value_col is not None else (None, "Count")
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"{agg.capitalize()} by {cl}", default_xlabel=cl, default_ylabel=vl)
+    labels, vals = prep.prepare_bar(df, cc, value_col=vc, agg=agg, top_n=top_n)
+    go = _go()
+    fig = go.Figure(go.Bar(x=labels, y=vals, marker_color=meta["color"], name=vl))
+    return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+def corr_plot(df, columns: Any = None, **kwargs) -> CadwFigure:
+    aliases: dict[str, str] = {}
+    raw_cols: Optional[list[str]] = None
+    if isinstance(columns, dict):
+        raw_cols = [str(k) for k in columns.keys()]
+        aliases = {str(k): str(v) for k, v in columns.items()}
+    elif columns is not None:
+        raw_cols = list(columns)
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="Correlation Matrix")
+    cols, mat = prep.prepare_corr(df, columns=raw_cols)
+    disp_cols = [aliases.get(c, c) for c in cols]
+    go = _go()
+    fig = go.Figure(go.Heatmap(x=disp_cols, y=disp_cols, z=mat, zmin=-1, zmax=1, colorscale="RdBu"))
+    return builder.style_plotly(fig, title=meta["title"], extra_layout=kwargs)
+
+def scatter_plot(df, x: Any, y: Any, n: int = 5000, **kwargs) -> CadwFigure:
+    bins = kwargs.pop("bins", None)
+    if df.count() > int(n):
+        return hist2d_plot(df, x, y, bins=(bins if bins is not None else 50), **kwargs)
+    xc, xl = resolve_col_and_label(x)
+    yc, yl = resolve_col_and_label(y)
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"{yl} vs {xl}", default_xlabel=xl, default_ylabel=yl)
+    smp = prep.prepare_sample(df.select([xc, yc]), n=n, random=False)
+    xs: list[float] = []
+    ys: list[float] = []
+    for b in smp._iter_filtered_batches():
+        xs.extend(float(v) for v in b.column(xc).to_pylist() if v is not None)
+        ys.extend(float(v) for v in b.column(yc).to_pylist() if v is not None)
+    go = _go()
+    fig = go.Figure(go.Scattergl(x=xs, y=ys, mode="markers", marker=dict(size=5, opacity=0.6, color=meta["color"])))
+    return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+def residuals_plot(df, y_true_col: Any, y_pred_col: Any, *, n_sample: int = 5000, **kwargs) -> CadwFigure:
+    tc, tl = resolve_col_and_label(y_true_col)
+    pc, pl = resolve_col_and_label(y_pred_col)
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="Residuals Diagnostic", default_xlabel=pl, default_ylabel=f"{tl} - {pl}")
+    yp, res, stats = prep.prepare_residuals(df, tc, pc, n_sample=n_sample)
+    go = _go()
+    fig = go.Figure()
+    fig.add_trace(go.Scattergl(x=yp, y=res, mode="markers", marker=dict(size=5, opacity=0.55, color=meta["color"]), name="Residuals"))
+    fig.add_hline(y=0.0, line_dash="dash", line_color=builder.theme.danger)
+    full_t = f"{meta['title']} (RMSE={stats['rmse']:.4g}, MAE={stats['mae']:.4g})"
+    return builder.style_plotly(fig, title=full_t, xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+def roc_plot(df, y_true_col: Any, y_score_col: Any, *, bins: int = 200, **kwargs) -> CadwFigure:
+    tc, _ = resolve_col_and_label(y_true_col)
+    sc, _ = resolve_col_and_label(y_score_col)
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="ROC Curve", default_xlabel="False Positive Rate", default_ylabel="True Positive Rate")
+    res = prep.prepare_roc_pr(df, tc, sc, bins=bins)
+    go = _go()
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=res["fpr"], y=res["tpr"], mode="lines", line=dict(color=meta["color"], width=2.4), name=f"ROC (AUC={res['roc_auc']:.4f})"))
+    fig.add_trace(go.Scatter(x=[0.0, 1.0], y=[0.0, 1.0], mode="lines", line=dict(color=builder.theme.muted, dash="dash"), name="Random"))
+    return builder.style_plotly(fig, title=f"{meta['title']} (AUC={res['roc_auc']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+def pr_plot(df, y_true_col: Any, y_score_col: Any, *, bins: int = 200, **kwargs) -> CadwFigure:
+    tc, _ = resolve_col_and_label(y_true_col)
+    sc, _ = resolve_col_and_label(y_score_col)
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="Precision-Recall Curve", default_xlabel="Recall", default_ylabel="Precision")
+    res = prep.prepare_roc_pr(df, tc, sc, bins=bins)
+    go = _go()
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=res["recall"], y=res["precision"], mode="lines", line=dict(color=builder.theme.secondary, width=2.4), name=f"PR (AUC={res['pr_auc']:.4f})"))
+    fig.add_hline(y=float(res["pos_rate"]), line_dash="dash", line_color=builder.theme.muted)
+    return builder.style_plotly(fig, title=f"{meta['title']} (PR-AUC={res['pr_auc']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+def calibration_plot(df, y_true_col: Any, y_prob_col: Any, *, bins: int = 10, **kwargs) -> CadwFigure:
+    tc, _ = resolve_col_and_label(y_true_col)
+    pc, _ = resolve_col_and_label(y_prob_col)
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title="Calibration Curve", default_xlabel="Mean Predicted Probability", default_ylabel="Fraction of Positives")
+    res = prep.prepare_calibration(df, tc, pc, bins=bins)
+    go = _go()
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=res["mean_pred"], y=res["frac_pos"], mode="lines+markers", line=dict(color=meta["color"], width=2.4), name=f"Model (ECE={res['ece']:.4f})"))
+    fig.add_trace(go.Scatter(x=[0.0, 1.0], y=[0.0, 1.0], mode="lines", line=dict(color=builder.theme.muted, dash="dash"), name="Perfect"))
+    return builder.style_plotly(fig, title=f"{meta['title']} (ECE={res['ece']:.4f})", xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
+
+def feature_importance_plot(
+    names_or_model: Any,
+    values: Optional[Sequence[float]] = None,
+    *,
+    importance_type: str = "gain",
+    top_k: Optional[int] = None,
+    top_n: int = 20,
+    **kwargs,
+) -> CadwFigure:
+    from cadw.viz.matplotlib_adapter import _extract_fi_pairs
+    builder = BasePlotBuilder()
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"Feature Importance ({importance_type})", default_xlabel="Importance")
+    limit = top_k if top_k is not None else top_n
+    pairs = sorted(
+        _extract_fi_pairs(names_or_model, values, importance_type=importance_type, top_k=limit),
+        key=lambda kv: abs(kv[1]),
+        reverse=True,
+    )[:limit]
+    pairs = list(reversed(pairs))
+    go = _go()
+    fig = go.Figure(go.Bar(x=[p[1] for p in pairs], y=[p[0] for p in pairs], orientation="h", marker_color=meta["color"]))
+    return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], extra_layout=kwargs)
+
+hist = hist_plot
+hist2d = hist2d_plot
+line = line_plot
+box = box_plot
+grouped_box = grouped_box_plot
+bar = bar_plot
+corr = corr_plot
+scatter = scatter_plot
+residuals = residuals_plot
+roc = roc_plot
+pr = pr_plot
+calibration = calibration_plot
+feature_importance = feature_importance_plot
