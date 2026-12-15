@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-15 (Canonical Passthrough Schema, Dict Column Aliases & Full Offline Plotly/ECharts JS)
+
+### Improved
+- **Universal Passthrough Dispatcher & Offline Rendering (`cadw/viz/_passthrough.py`, `cadw/viz/_jupyter.py`):**
+  - Added canonical unified arguments (`x`, `y`, `by`/`color`, `values`, `path`, `agg`), automatic grouped/hierarchical data preparation, dictionary column renaming (`{"col": "Display Label"}`), `CadwPlotTheme` enforcement on native Matplotlib `Axes` methods (`stem`, `pie`, `step`), offline SVG rendering for `effectScatter` in ECharts, and embedded offline `plotly.js` (`include_plotlyjs=True`) in `CadwFigure`.
+
 ## — 2026-12-15 (Universal Passthrough Dispatcher for Native Matplotlib, Plotly & ECharts Methods)
 
 ### Added
