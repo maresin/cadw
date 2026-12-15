@@ -95,13 +95,16 @@ def register_plot(
     *,
     matplotlib_fn: Optional[Any] = None,
     plotly_fn: Optional[Any] = None,
+    echarts_fn: Optional[Any] = None,
 ) -> None:
-    """Register a custom plot renderer accessible via df.plot.<name>() and df.plot.plotly.<name>()."""
+    """Register a custom plot renderer accessible via df.plot.<name>(), df.plot.plotly.<name>(), and df.plot.echarts.<name>()."""
     entry = _PLOT_REGISTRY.setdefault(str(name), {})
     if matplotlib_fn is not None:
         entry["matplotlib"] = matplotlib_fn
     if plotly_fn is not None:
         entry["plotly"] = plotly_fn
+    if echarts_fn is not None:
+        entry["echarts"] = echarts_fn
 
 def get_registered_plot(name: str, backend: str) -> Optional[Any]:
     return _PLOT_REGISTRY.get(str(name), {}).get(str(backend))
