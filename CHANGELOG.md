@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-15 (Theme-Aware Colorbars for Light & Dark Themes)
+
+### Improved
+- **Unified Colorbar Styling (`cadw/viz/_base.py`, `cadw/viz/matplotlib_adapter.py`, `cadw/viz/_advanced_plots.py`, `cadw/viz/_passthrough.py`):**
+  - Added `BasePlotBuilder.style_colorbar` and automatic Plotly colorbar token styling so sequential and diverging colorbars blend cleanly into both Light and Dark themes.
+
 ## — 2026-12-15 (VS Code / Catppuccin Design Tokens, Transparent Canvas & Directional Grids)
 
 ### Improved
