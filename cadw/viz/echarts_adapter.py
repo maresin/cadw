@@ -103,7 +103,7 @@ def bar_plot(df, category_col: Any, value_col: Any = None, agg: str = "count", *
     }]
     return CadwFigure(backend="echarts", fig=opt)
 
-def line_plot(df, by: Any, agg_col: Any, agg: str = "mean", max_points: int | None = 2000, **kwargs) -> CadwFigure:
+def line_plot(df, by: Any, agg_col: Any, agg: str = "mean", max_points: int | None = 150, **kwargs) -> CadwFigure:
     bc, bl = resolve_col_and_label(by)
     ac, al = resolve_col_and_label(agg_col)
     builder = BasePlotBuilder()

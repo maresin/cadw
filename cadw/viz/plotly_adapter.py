@@ -35,7 +35,7 @@ def hist2d_plot(df, x: Any, y: Any, bins: int | tuple[int, int] = 40, **kwargs) 
     fig = go.Figure(go.Heatmap(x=0.5 * (xe[:-1] + xe[1:]), y=0.5 * (ye[:-1] + ye[1:]), z=H.T, colorscale=builder.theme.plotly_sequential_scale()))
     return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
 
-def line_plot(df, by: Any, agg_col: Any, agg: str = "mean", max_points: int | None = 2000, **kwargs) -> CadwFigure:
+def line_plot(df, by: Any, agg_col: Any, agg: str = "mean", max_points: int | None = 150, **kwargs) -> CadwFigure:
     bc, bl = resolve_col_and_label(by)
     ac, al = resolve_col_and_label(agg_col)
     builder = BasePlotBuilder()

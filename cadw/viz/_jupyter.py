@@ -293,10 +293,29 @@ _OFFLINE_SVG_PART2 = r"""
   });
 
   if (isCatX && xCats.length > 0) {
-    var step = Math.max(1, Math.ceil(xCats.length / 10));
+    var step = Math.max(1, Math.ceil(xCats.length / 8));
     for (var i = 0; i < xCats.length; i += step) {
-      parts.push('<text x="' + mapX(i, i).toFixed(1) + '" y="' + (padT + plotH + 20).toFixed(1) + '" text-anchor="middle" fill="' + subCol + '" font-size="11">' + esc(xCats[i]) + '</text>');
+      var lblX = String(xCats[i] == null ? "" : xCats[i]);
+      if (lblX.length > 14) lblX = lblX.slice(0, 13) + "…";
+      parts.push('<text x="' + mapX(i, i).toFixed(1) + '" y="' + (padT + plotH + 20).toFixed(1) + '" text-anchor="middle" fill="' + subCol + '" font-size="11.5">' + esc(lblX) + '</text>');
     }
+  } else if (!isCatX) {
+    for (var gx = 0; gx <= 4; gx++) {
+      var xvTick = minX + (maxX - minX) * (gx / 4);
+      var pxTick = padL + plotW * (gx / 4);
+      var xFmt = Math.abs(xvTick) >= 1e6 ? (xvTick / 1e6).toFixed(1) + "M" : (Math.abs(xvTick) >= 1e4 ? (xvTick / 1e3).toFixed(1) + "K" : (Number.isInteger(xvTick) ? String(xvTick) : xvTick.toFixed(1)));
+      parts.push('<text x="' + pxTick.toFixed(1) + '" y="' + (padT + plotH + 20).toFixed(1) + '" text-anchor="middle" fill="' + subCol + '" font-size="11.5">' + esc(xFmt) + '</text>');
+    }
+  }
+  if (series.length > 1) {
+    var legX = 24;
+    series.forEach(function(s, sIdx) {
+      if (!s.name || s.name === "Base") return;
+      var sCol = (s.lineStyle && s.lineStyle.color) || (s.itemStyle && s.itemStyle.color) || palette[sIdx % palette.length];
+      parts.push('<rect x="' + legX + '" y="38" width="12" height="4" rx="2" fill="' + sCol + '"/>');
+      parts.push('<text x="' + (legX + 16) + '" y="44" fill="' + subCol + '" font-size="11.5">' + esc(s.name) + '</text>');
+      legX += Math.min(180, 28 + String(s.name).length * 7);
+    });
   }
   parts.push('</svg>');
   el.innerHTML = parts.join("");

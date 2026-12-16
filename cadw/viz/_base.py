@@ -49,7 +49,8 @@ class BasePlotBuilder:
         legend_outside: bool = False,
     ) -> CadwFigure:
         import matplotlib as mpl
-        from matplotlib.ticker import FuncFormatter
+        import matplotlib.dates as mdates
+        from matplotlib.ticker import FuncFormatter, MaxNLocator
 
         mpl.rcParams["font.sans-serif"] = [
             "Noto Sans CJK SC", "Noto Sans CJK JP", "WenQuanYi Zen Hei",
@@ -69,19 +70,41 @@ class BasePlotBuilder:
         if ylabel:
             ax.set_ylabel(ylabel, fontsize=th.label_size, color=th.subtext_color, labelpad=8)
 
-        # Clean tick styling with zero-length tick marks and balanced X/Y padding
         ax.tick_params(axis="x", colors=th.subtext_color, labelsize=th.tick_size, pad=8, length=0)
         ax.tick_params(axis="y", colors=th.subtext_color, labelsize=th.tick_size, pad=6, length=0)
-        xtick_texts = [t.get_text() for t in ax.get_xticklabels() if t.get_text()]
-        if len(xtick_texts) > 6 or any(len(t) > 10 for t in xtick_texts):
-            ax.tick_params(axis="x", rotation=28)
-            for lbl in ax.get_xticklabels():
-                lbl.set_horizontalalignment("right")
 
-        if getattr(ax, "name", "") != "polar" and ax.get_yscale() == "linear":
-            ymin, ymax = ax.get_ylim()
-            if max(abs(ymin), abs(ymax)) >= 10_000:
-                ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _pos: format_number(v)))
+        is_polar = getattr(ax, "name", "") == "polar"
+        if not is_polar:
+            # Format large numbers (>= 10,000 -> 10K / 1.5M / 1B) & limit tick count so numbers stay horizontal
+            if ax.get_yscale() == "linear":
+                ymin, ymax = ax.get_ylim()
+                if max(abs(ymin), abs(ymax)) >= 10_000:
+                    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _pos: format_number(v)))
+            # Detect categorical vs numeric/date X-axis
+            xtick_texts = [t.get_text() for t in ax.get_xticklabels() if t.get_text()]
+            is_numeric_x = all(
+                t.replace("−", "-").replace(".", "", 1).replace("e+", "").replace("e-", "").lstrip("-").isdigit()
+                for t in xtick_texts
+            ) if xtick_texts else True
+            if isinstance(ax.xaxis.get_major_formatter(), mdates.DateFormatter):
+                locator = mdates.AutoDateLocator(minticks=4, maxticks=7)
+                ax.xaxis.set_major_locator(locator)
+                ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+            elif is_numeric_x and ax.get_xscale() == "linear":
+                ax.xaxis.set_major_locator(MaxNLocator(nbins=6))
+                xmin, xmax = ax.get_xlim()
+                if max(abs(xmin), abs(xmax)) >= 10_000:
+                    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _pos: format_number(v)))
+                ax.tick_params(axis="x", rotation=0)
+            elif xtick_texts:
+                # Truncate overly long category names to 14 chars so horizontal labels fit cleanly
+                short_lbls = [t if len(t) <= 14 else (t[:13] + "…") for t in xtick_texts]
+                if short_lbls != xtick_texts:
+                    ax.set_xticklabels(short_lbls)
+                if len(short_lbls) > 7 or any(len(t) > 11 for t in short_lbls):
+                    ax.tick_params(axis="x", rotation=28)
+                    for lbl in ax.get_xticklabels():
+                        lbl.set_horizontalalignment("right")
 
         for spine_name in ("top", "right"):
             if spine_name in ax.spines:
@@ -151,9 +174,13 @@ class BasePlotBuilder:
             char_w_title_in = (th.title_size * 0.58) / 72.0
             max_title_chars = max(24, int((fig_w_in * 0.90) // max(0.05, char_w_title_in)))
             wrapped_title = textwrap.fill(str(title), width=max_title_chars)
-            legend_row_h_in = (th.legend_size * 1.65) / 72.0
-            legend_gap_in = (legend_rows * legend_row_h_in + 0.10) if legend_rows > 0 else 0.04
+            title_lines = max(1, len(wrapped_title.splitlines()))
+            legend_row_h_in = (th.legend_size * 1.70) / 72.0
+            legend_gap_in = (legend_rows * legend_row_h_in + 0.12) if legend_rows > 0 else 0.05
             title_y = 1.02 + (legend_gap_in / ax_h_in)
+            if legend_rows >= 2 or title_lines >= 2:
+                extra_h = (max(0, legend_rows - 1) * 0.24) + (max(0, title_lines - 1) * 0.24)
+                fig.set_size_inches(fig_w_in, fig_h_in + extra_h, forward=True)
             t_obj = ax.set_title(
                 wrapped_title,
                 y=title_y,

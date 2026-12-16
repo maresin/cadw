@@ -41,7 +41,7 @@ def hist2d_plot(df, x: Any, y: Any, bins: int | tuple[int, int] = 40, *, ax=None
     builder.style_colorbar(fig.colorbar(mesh, ax=ax))
     return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], grid=False)
 
-def line_plot(df, by: Any, agg_col: Any, agg: str = "mean", max_points: int | None = 2000, *, ax=None, **kwargs) -> CadwFigure:
+def line_plot(df, by: Any, agg_col: Any, agg: str = "mean", max_points: int | None = 150, *, ax=None, **kwargs) -> CadwFigure:
     bc, bl = resolve_col_and_label(by)
     ac, al = resolve_col_and_label(agg_col)
     builder = BasePlotBuilder()
