@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Stage 1 Cross-Renderer Fixes: Title/Legend Separation, Blue-to-Red Diverging Scale & Unified Grid)
+
+### Fixed
+- **Cross-Renderer Visual Consistency (`cadw/viz/_theme.py`, `cadw/viz/_base.py`, `cadw/viz/echarts_adapter.py`, `cadw/viz/_jupyter.py`):**
+  - Strictly separated left-aligned title and horizontal top-left legend boxes across Matplotlib, Plotly, and ECharts so titles and legends never overlap.
+  - Corrected the diverging color scale to Blue (negative/cold) → Neutral → Coral Red (positive/hot), replaced `YlGnBu` in `missing_matrix` with the theme sequential blue scale, and unified dotted `0.8px` grid lines across all 3 engines (fixing white grid lines in ECharts).
+  - Removed dark bin outlines on histograms and outer borders on heatmaps and colorbars, and ensured `CADW_DARK` renders with a solid `#1E1E1E` canvas in PNG exports.
+
 ## — 2026-12-16 (Confusion Matrix Probability Thresholding & Dark Gallery Fixes)
 
 ### Fixed
