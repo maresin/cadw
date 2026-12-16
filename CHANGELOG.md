@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-16 (PNG Render Mode, ECharts Offline Bundle, CJK/Cyrillic Support & Light/Dark Galleries)
+
+### Added
+- **Render Mode Switch & Offline JS Bundle (`cadw/viz/_jupyter.py`, `cadw/viz/_base.py`, `cadw/viz/echarts_adapter.py`):**
+  - Added `set_render_mode("interactive" | "png")` (enabling compact Plotly PNG rendering via `kaleido`), `install_echarts_js()` local caching, Cyrillic + CJK font fallback stack, and dictionary column aliases in ECharts.
+- **Unified Light/Dark Galleries & Documentation (`examples/cadw_viz_gallery_light.ipynb`, `examples/cadw_viz_gallery_dark.ipynb`, `examples/cadw_viz_interactive_js.ipynb`, `docs/visualization.md`):**
+  - Created Light/Dark theme gallery notebooks, lightweight JS interactivity notebook, and visualization documentation.
+
 ## — 2026-12-15 (Theme-Aware Colorbars for Light & Dark Themes)
 
 ### Improved
