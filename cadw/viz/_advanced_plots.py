@@ -80,7 +80,7 @@ def missing_matrix_mpl(df, columns: Optional[Sequence[str]] = None, *, n_segment
         fig, ax = plt.subplots(figsize=meta["figsize"])
     else:
         fig = ax.figure
-    im = ax.imshow(mm["completeness"], aspect="auto", vmin=0.0, vmax=1.0, cmap="YlGnBu")
+    im = ax.imshow(mm["completeness"], aspect="auto", vmin=0.0, vmax=1.0, cmap=builder.theme.mpl_sequential_cmap())
     builder.style_colorbar(fig.colorbar(im, ax=ax), label="Completeness Ratio")
     x_lbls = [f"{c} ({mp:.1f}% null)" for c, mp in zip(mm["columns"], mm["missing_pct"])]
     ax.set_xticks(range(len(x_lbls)))
@@ -92,7 +92,7 @@ def missing_matrix_plotly(df, columns: Optional[Sequence[str]] = None, *, n_segm
     meta = builder.pop_common_kwargs(kwargs, default_title="Data Completeness Matrix (by Row Blocks)", default_xlabel="Columns", default_ylabel="Row Blocks")
     mm = prep.prepare_missing_matrix(df, columns=columns, n_segments=n_segments)
     go = _go()
-    fig = go.Figure(go.Heatmap(x=mm["columns"], y=mm["segments"], z=mm["completeness"], zmin=0.0, zmax=1.0, colorscale="YlGnBu"))
+    fig = go.Figure(go.Heatmap(x=mm["columns"], y=mm["segments"], z=mm["completeness"], zmin=0.0, zmax=1.0, colorscale=builder.theme.plotly_sequential_scale()))
     return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
 
 def missing_matrix_echarts(df, columns: Optional[Sequence[str]] = None, *, n_segments: int = 40, **kwargs) -> CadwFigure:

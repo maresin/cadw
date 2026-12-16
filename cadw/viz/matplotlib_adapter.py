@@ -26,7 +26,7 @@ def hist_plot(df, column: Any, bins: int = 50, *, ax=None, **kwargs) -> CadwFigu
     counts, edges = prep.prepare_hist(df, col, bins=bins)
     fig, ax = _ensure_ax(ax, meta["figsize"])
     widths = np.diff(edges)
-    ax.bar(edges[:-1], counts, width=widths, align="edge", color=meta["color"], edgecolor=builder.theme.bg_color, linewidth=0.5, **kwargs)
+    ax.bar(edges[:-1], counts, width=widths, align="edge", color=meta["color"], edgecolor="none", linewidth=0, **kwargs)
     return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
 
 def hist2d_plot(df, x: Any, y: Any, bins: int | tuple[int, int] = 40, *, ax=None, **kwargs) -> CadwFigure:

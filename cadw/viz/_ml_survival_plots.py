@@ -102,7 +102,7 @@ def confusion_matrix_mpl(
         fig = ax.figure
     vmax_v = 1.0 if normalize else (float(np.max(disp_mat)) if disp_mat.size else 1.0)
     im = ax.imshow(disp_mat, cmap=kwargs.pop("cmap", builder.theme.mpl_sequential_cmap()), vmin=0.0, vmax=vmax_v)
-    builder.style_colorbar(fig.colorbar(im, ax=ax))
+    builder.style_colorbar(builder.style_colorbar(fig.colorbar(im, ax=ax)))
     k = len(ordered)
     ax.set_xticks(range(k))
     ax.set_xticklabels(ordered)
@@ -112,7 +112,8 @@ def confusion_matrix_mpl(
     for i in range(k):
         for j in range(k):
             txt = f"{mat[i, j]}\n({100.0 * disp_mat[i, j]:.1f}%)" if normalize else f"{mat[i, j]}"
-            col_t = "white" if disp_mat[i, j] > thresh else builder.theme.text_color
+            is_dark_th = "dark" in builder.theme.name
+            col_t = ("#0F172A" if is_dark_th else "#FFFFFF") if disp_mat[i, j] > thresh else builder.theme.text_color
             ax.text(j, i, txt, ha="center", va="center", color=col_t, fontsize=builder.theme.tick_size)
     return builder.style_matplotlib(
         fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], grid=False

@@ -23,7 +23,7 @@ class CadwPlotTheme:
     grid_alpha: float = 0.70
     # Continuous color scales (Sequential & Diverging) aligned with discrete tokens
     sequential_stops: tuple[str, ...] = ("#F8FAFC", "#60A5FA", "#1E3A8A")
-    diverging_stops: tuple[str, ...] = ("#F43F5E", "#F8FAFC", "#3B82F6")
+    diverging_stops: tuple[str, ...] = ("#3B82F6", "#F8FAFC", "#F43F5E")
     # Typography
     font_family: str = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'DejaVu Sans', sans-serif"
     title_size: int = 13
@@ -78,14 +78,14 @@ CADW_DARK = CadwPlotTheme(
     danger="#F43F5E",
     muted="#64748B",
     bg_color="#1E1E1E",
-    transparent_bg=True,
+    transparent_bg=False,
     card_color="#1E293B",
-    text_color="#E2E8F0",
+    text_color="#F1F5F9",
     subtext_color="#94A3B8",
-    grid_color="#334155",
-    grid_alpha=0.40,
-    sequential_stops=("#1E293B", "#1D4ED8", "#38BDF8"),
-    diverging_stops=("#F43F5E", "#1E1E1E", "#3B82F6"),
+    grid_color="#475569",
+    grid_alpha=0.55,
+    sequential_stops=("#1E293B", "#2563EB", "#60A5FA"),
+    diverging_stops=("#3B82F6", "#1E1E1E", "#F43F5E"),
     plotly_template="plotly_dark",
 )
 
@@ -111,18 +111,22 @@ _ACTIVE_THEME: CadwPlotTheme = CADW_LIGHT
 def get_theme() -> CadwPlotTheme:
     return _ACTIVE_THEME
 
-def set_theme(theme: str | CadwPlotTheme) -> CadwPlotTheme:
+def set_theme(theme: str | CadwPlotTheme, *, transparent: Optional[bool] = None) -> CadwPlotTheme:
     global _ACTIVE_THEME
     if isinstance(theme, CadwPlotTheme):
-        _ACTIVE_THEME = theme
+        chosen = theme
     elif str(theme).lower() in ("light", "cadw_light"):
-        _ACTIVE_THEME = CADW_LIGHT
+        chosen = CADW_LIGHT
     elif str(theme).lower() in ("dark", "cadw_dark"):
-        _ACTIVE_THEME = CADW_DARK
+        chosen = CADW_DARK
     elif str(theme).lower() in ("scientific", "cadw_scientific", "okabe_ito"):
-        _ACTIVE_THEME = CADW_SCIENTIFIC
+        chosen = CADW_SCIENTIFIC
     else:
         raise ValueError(f"Unknown theme {theme!r}; expected 'light', 'dark', 'scientific', or CadwPlotTheme")
+    if transparent is not None:
+        from dataclasses import replace
+        chosen = replace(chosen, transparent_bg=bool(transparent))
+    _ACTIVE_THEME = chosen
     return _ACTIVE_THEME
 
 def format_label(col_or_text: Optional[str]) -> str:

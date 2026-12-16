@@ -48,21 +48,21 @@ def _base_option(
                 "restore": {"title": "Reset"},
             },
         },
-        "grid": {"left": "6%", "right": "5%", "top": 62, "bottom": 48, "containLabel": True},
+        "grid": {"left": "6%", "right": "5%", "top": 74, "bottom": 50, "containLabel": True},
         "xAxis": {
             "type": "category",
             "name": xlabel,
             "nameLocation": "middle",
             "nameGap": 28,
             "axisLine": {"lineStyle": {"color": th.grid_color}},
-            "axisLabel": {"color": th.subtext_color, "fontSize": 11},
+            "axisLabel": {"color": th.subtext_color, "fontSize": 12},
         },
         "yAxis": {
             "type": "value",
             "name": ylabel,
             "nameTextStyle": {"color": th.subtext_color},
-            "splitLine": {"lineStyle": {"color": th.grid_color, "type": "dashed"}},
-            "axisLabel": {"color": th.subtext_color, "fontSize": 11},
+            "splitLine": {"show": True, "lineStyle": {"color": th.grid_color, "width": th.grid_width, "type": [3, 3]}},
+            "axisLabel": {"color": th.subtext_color, "fontSize": 12},
         },
     }
     if legend:

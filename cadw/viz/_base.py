@@ -61,18 +61,14 @@ class BasePlotBuilder:
             fig.patch.set_facecolor(th.bg_color)
         ax.set_facecolor("none" if is_transparent else th.bg_color)
 
-        # Left-aligned title matching modern VS Code / Observable / ECharts aesthetic
-        if title:
-            t_obj = ax.set_title(title, fontsize=th.title_size, fontweight="bold", color=th.text_color, pad=18)
-            t_obj.set_x(0.0)
-            t_obj.set_horizontalalignment("left")
         if xlabel:
-            ax.set_xlabel(xlabel, fontsize=th.label_size, color=th.subtext_color, labelpad=6)
+            ax.set_xlabel(xlabel, fontsize=th.label_size, color=th.subtext_color, labelpad=8)
         if ylabel:
-            ax.set_ylabel(ylabel, fontsize=th.label_size, color=th.subtext_color, labelpad=6)
+            ax.set_ylabel(ylabel, fontsize=th.label_size, color=th.subtext_color, labelpad=8)
 
-        # Clean tick styling with zero-length tick marks
-        ax.tick_params(colors=th.subtext_color, labelsize=th.tick_size, pad=th.tick_pad, length=0)
+        # Clean tick styling with zero-length tick marks and balanced X/Y padding
+        ax.tick_params(axis="x", colors=th.subtext_color, labelsize=th.tick_size, pad=8, length=0)
+        ax.tick_params(axis="y", colors=th.subtext_color, labelsize=th.tick_size, pad=6, length=0)
         xtick_texts = [t.get_text() for t in ax.get_xticklabels() if t.get_text()]
         if len(xtick_texts) > 6 or any(len(t) > 10 for t in xtick_texts):
             ax.tick_params(axis="x", rotation=28)
@@ -89,15 +85,20 @@ class BasePlotBuilder:
                 ax.spines[spine_name].set_visible(False)
         for spine_name in ("bottom", "left"):
             if spine_name in ax.spines:
-                ax.spines[spine_name].set_color(th.grid_color)
-                ax.spines[spine_name].set_alpha(min(1.0, th.grid_alpha + 0.15))
-                ax.spines[spine_name].set_linewidth(th.grid_width)
+                if not grid:
+                    # Hide borders around heatmaps & matrices
+                    ax.spines[spine_name].set_visible(False)
+                else:
+                    ax.spines[spine_name].set_visible(True)
+                    ax.spines[spine_name].set_color(th.grid_color)
+                    ax.spines[spine_name].set_alpha(min(1.0, th.grid_alpha + 0.15))
+                    ax.spines[spine_name].set_linewidth(th.grid_width)
 
         if grid:
             ax.grid(
                 True,
                 axis=grid_axis,
-                linestyle="--",
+                linestyle=(0, (3, 3)),
                 linewidth=th.grid_width,
                 alpha=th.grid_alpha,
                 color=th.grid_color,
@@ -106,9 +107,10 @@ class BasePlotBuilder:
         else:
             ax.grid(False)
 
-        # Horizontal top-left legend below title (or hidden if only 1 series)
+        # Horizontal top-left legend below title (with strict vertical separation from title)
         handles, labels = ax.get_legend_handles_labels()
         leg = ax.get_legend()
+        has_top_legend = False
         if len(handles) <= 1 and leg is not None and not legend_outside:
             leg.remove()
         elif len(handles) > 1:
@@ -121,14 +123,24 @@ class BasePlotBuilder:
                     labelcolor=th.subtext_color,
                 )
             else:
+                has_top_legend = True
                 ax.legend(
                     loc="lower left",
-                    bbox_to_anchor=(0.0, 1.01),
+                    bbox_to_anchor=(0.0, 1.02),
                     ncol=min(len(handles), 4),
                     frameon=False,
                     fontsize=th.legend_size,
                     labelcolor=th.subtext_color,
+                    borderaxespad=0.0,
                 )
+
+        # Left-aligned title placed strictly above legend box so title & legend never collide
+        if title:
+            title_y = 1.13 if has_top_legend else 1.04
+            t_obj = ax.set_title(title, fontsize=th.title_size, fontweight="bold", color=th.text_color, pad=10)
+            t_obj.set_x(0.0)
+            t_obj.set_y(title_y)
+            t_obj.set_horizontalalignment("left")
 
         return CadwFigure(backend="matplotlib", fig=fig, ax=ax)
 
@@ -139,8 +151,7 @@ class BasePlotBuilder:
             cbar.set_label(label, fontsize=th.label_size, color=th.subtext_color, labelpad=8)
         cbar.ax.tick_params(colors=th.subtext_color, labelsize=th.tick_size, length=0, pad=4)
         if getattr(cbar, "outline", None) is not None:
-            cbar.outline.set_edgecolor(th.grid_color)
-            cbar.outline.set_linewidth(th.grid_width)
+            cbar.outline.set_visible(False)
         return cbar
 
     def style_plotly(
@@ -163,14 +174,15 @@ class BasePlotBuilder:
             "plot_bgcolor": bg_val,
             "title": {
                 "text": title,
-                "x": 0.01,
+                "xref": "paper",
+                "x": 0.0,
                 "xanchor": "left",
                 "font": {"size": th.title_size + 2, "family": th.font_family, "color": th.text_color},
             },
             "font": {"family": th.font_family, "size": th.label_size, "color": th.subtext_color},
             "xaxis": {"gridcolor": th.grid_color, "showgrid": False, "zeroline": False},
-            "yaxis": {"gridcolor": th.grid_color, "gridwidth": th.grid_width, "griddash": "dash", "zeroline": False},
-            "margin": {"l": 58, "r": 24, "t": 64, "b": 48},
+            "yaxis": {"gridcolor": th.grid_color, "gridwidth": th.grid_width, "griddash": "dot", "zeroline": False},
+            "margin": {"l": 58, "r": 24, "t": 78, "b": 52},
             "showlegend": n_traces > 1,
             "legend": {
                 "orientation": "h",
