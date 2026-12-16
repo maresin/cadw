@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-16 (Confusion Matrix Probability Thresholding & Dark Gallery Fixes)
+
+### Fixed
+- **Confusion Matrix & PNG Export (`cadw/viz/_ml_survival_plots.py`, `cadw/viz/_jupyter.py`):**
+  - Automatically threshold floating-point probability predictions (`threshold=0.5`) in `confusion_matrix_agg`, applied theme-matched sequential colormaps/colorbars, and silenced `choreographer` browser-kill log noise during Plotly PNG export.
+- **Gallery Notebooks (`examples/cadw_viz_gallery_dark.ipynb`, `examples/cadw_viz_gallery_light.ipynb`):**
+  - Fixed `set_theme("dark")` initialization in the Dark gallery notebook and included `"cohort"` in `OneHotEncoder(categorical_cols=...)`.
+
 ## — 2026-12-16 (PNG Render Mode, ECharts Offline Bundle, CJK/Cyrillic Support & Light/Dark Galleries)
 
 ### Added
