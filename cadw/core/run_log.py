@@ -71,11 +71,13 @@ class RunLog:
             if found is not None:
                 return found
 
-        # Pipeline with _step_names and _steps: merge step telemetry in execution order
+        # Pipeline with _step_names and _steps: merge step telemetry into cached obj.run_log_
         step_names = getattr(obj, "_step_names", None)
         steps_list = getattr(obj, "_steps", None)
         if isinstance(step_names, list) and isinstance(steps_list, list) and steps_list:
-            merged = cls(estimator_name=type(obj).__name__)
+            existing = getattr(obj, "run_log_", None)
+            merged = existing if isinstance(existing, cls) else cls(estimator_name=type(obj).__name__)
+            merged.steps.clear()
             for s_name, st in zip(step_names, steps_list):
                 st_rl = getattr(st, "run_log_", None)
                 if isinstance(st_rl, cls):
@@ -94,7 +96,11 @@ class RunLog:
                         merged.feature_importances = dict(st_rl.feature_importances)
                     if st_rl.iterations and not merged.iterations:
                         merged.iterations = list(st_rl.iterations)
-            if merged.steps:
+            if merged.steps or merged.iterations:
+                try:
+                    setattr(obj, "run_log_", merged)
+                except Exception:
+                    pass
                 return merged
 
         direct = getattr(obj, "run_log_", None)
