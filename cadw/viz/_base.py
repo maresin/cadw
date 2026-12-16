@@ -1,6 +1,9 @@
 """Base plot builder enforcing unified geometry, transparent canvas, left-aligned titles, and smart legends."""
 from __future__ import annotations
 
+import math
+import textwrap
+
 from typing import Any, Literal, Optional
 
 from cadw.viz._jupyter import CadwFigure
@@ -107,10 +110,14 @@ class BasePlotBuilder:
         else:
             ax.grid(False)
 
-        # Horizontal top-left legend below title (with strict vertical separation from title)
+        # Dynamic box sizing for multi-row horizontal legend + multi-line left-aligned title
+        fig_w_in, fig_h_in = fig.get_size_inches()
+        ax_h_in = max(1.8, fig_h_in * 0.72)
+        char_w_leg_in = (th.legend_size * 0.56) / 72.0
+
         handles, labels = ax.get_legend_handles_labels()
         leg = ax.get_legend()
-        has_top_legend = False
+        legend_rows = 0
         if len(handles) <= 1 and leg is not None and not legend_outside:
             leg.remove()
         elif len(handles) > 1:
@@ -123,23 +130,39 @@ class BasePlotBuilder:
                     labelcolor=th.subtext_color,
                 )
             else:
-                has_top_legend = True
+                avail_w_in = max(2.8, fig_w_in * 0.88)
+                max_item_chars = max(len(str(lbl)) for lbl in labels) + 5
+                item_w_in = max(0.85, max_item_chars * char_w_leg_in)
+                ncol = max(1, min(len(handles), int(avail_w_in // item_w_in)))
+                legend_rows = math.ceil(len(handles) / ncol)
                 ax.legend(
                     loc="lower left",
                     bbox_to_anchor=(0.0, 1.02),
-                    ncol=min(len(handles), 4),
+                    ncol=ncol,
                     frameon=False,
                     fontsize=th.legend_size,
                     labelcolor=th.subtext_color,
                     borderaxespad=0.0,
+                    columnspacing=1.2,
+                    handletextpad=0.5,
                 )
 
-        # Left-aligned title placed strictly above legend box so title & legend never collide
         if title:
-            title_y = 1.13 if has_top_legend else 1.04
-            t_obj = ax.set_title(title, fontsize=th.title_size, fontweight="bold", color=th.text_color, pad=10)
+            char_w_title_in = (th.title_size * 0.58) / 72.0
+            max_title_chars = max(24, int((fig_w_in * 0.90) // max(0.05, char_w_title_in)))
+            wrapped_title = textwrap.fill(str(title), width=max_title_chars)
+            legend_row_h_in = (th.legend_size * 1.65) / 72.0
+            legend_gap_in = (legend_rows * legend_row_h_in + 0.10) if legend_rows > 0 else 0.04
+            title_y = 1.02 + (legend_gap_in / ax_h_in)
+            t_obj = ax.set_title(
+                wrapped_title,
+                y=title_y,
+                pad=4,
+                fontsize=th.title_size,
+                fontweight="bold",
+                color=th.text_color,
+            )
             t_obj.set_x(0.0)
-            t_obj.set_y(title_y)
             t_obj.set_horizontalalignment("left")
 
         return CadwFigure(backend="matplotlib", fig=fig, ax=ax)
@@ -204,6 +227,10 @@ class BasePlotBuilder:
             if hasattr(tr, "colorbar"):
                 tr.update(colorbar=dict(outlinewidth=0, tickfont=dict(color=th.subtext_color, size=th.tick_size), title=dict(font=dict(color=th.subtext_color, size=th.label_size))))
         fig.update_layout(**layout_kw)
+        if not extra_layout or "xaxis" not in extra_layout:
+            fig.update_xaxes(showgrid=False, zeroline=False, gridcolor=th.grid_color)
+        if not extra_layout or "yaxis" not in extra_layout:
+            fig.update_yaxes(showgrid=True, gridcolor=th.grid_color, gridwidth=th.grid_width, griddash="dot", zeroline=False)
         return CadwFigure(backend="plotly", fig=fig)
 
 _PLOT_REGISTRY: dict[str, dict[str, Any]] = {}

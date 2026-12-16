@@ -17,8 +17,8 @@ window.__cadwRenderEChartsSVG = function(el, opt) {
   var bg = opt.backgroundColor || "#FFFFFF";
   var palette = opt.color || ["#3B82F6", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#06B6D4"];
   var txtCol = (opt.textStyle && opt.textStyle.color) || "#1E293B";
-  var subCol = "#64748B";
-  var gridCol = "#E2E8F0";
+  var subCol = (opt.xAxis && opt.xAxis.axisLabel && opt.xAxis.axisLabel.color) || "#94A3B8";
+  var gridCol = (opt.yAxis && opt.yAxis.splitLine && opt.yAxis.splitLine.lineStyle && opt.yAxis.splitLine.lineStyle.color) || "#475569";
   var titleText = (opt.title && opt.title.text) || "";
   var padL = 68, padR = 64, padT = 62, padB = 54;
   var plotW = W - padL - padR;
@@ -98,7 +98,7 @@ window.__cadwRenderEChartsSVG = function(el, opt) {
         var kh = remH * (Math.max(0, Number(ch.value) || 0) / kTot);
         if (kh > 14 && wNode > 36) {
           parts.push('<rect x="' + (curX + 5).toFixed(1) + '" y="' + curY.toFixed(1) + '" width="' + Math.max(2, wNode - 14).toFixed(1) + '" height="' + Math.max(2, kh - 3).toFixed(1) + '" rx="4" fill="#FFFFFF" fill-opacity="0.18" stroke="#FFFFFF" stroke-opacity="0.5"><title>' + esc(nd.name) + ' / ' + esc(ch.name) + ': ' + ch.value + '</title></rect>');
-          parts.push('<text x="' + (curX + 10).toFixed(1) + '" y="' + (curY + 14).toFixed(1) + '" fill="#FFFFFF" font-size="10">' + esc(ch.name) + '</text>');
+          parts.push('<text x="' + (curX + 10).toFixed(1) + '" y="' + (curY + 14).toFixed(1) + '" fill="#FFFFFF" font-size="11.5">' + esc(ch.name) + '</text>');
         }
         curY += kh;
       });
@@ -214,11 +214,11 @@ _OFFLINE_SVG_PART2 = r"""
   for (var g = 0; g <= 4; g++) {
     var gy = padT + plotH * (1 - g / 4);
     var gv = minY0 + (maxY0 - minY0) * (g / 4);
-    parts.push('<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (padL + plotW) + '" y2="' + gy.toFixed(1) + '" stroke="' + gridCol + '" stroke-dasharray="4,4"/>');
-    parts.push('<text x="' + (padL - 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" fill="' + subCol + '" font-size="10">' + gv.toFixed(1) + '</text>');
+    parts.push('<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (padL + plotW) + '" y2="' + gy.toFixed(1) + '" stroke="' + gridCol + '" stroke-width="0.8" stroke-dasharray="3,3"/>');
+    parts.push('<text x="' + (padL - 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" fill="' + subCol + '" font-size="11.5">' + gv.toFixed(1) + '</text>');
     if (yAxes.length > 1) {
       var gv2 = (yAxes[1].max || 100) * (g / 4);
-      parts.push('<text x="' + (padL + plotW + 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="start" fill="' + subCol + '" font-size="10">' + gv2.toFixed(0) + '%</text>');
+      parts.push('<text x="' + (padL + plotW + 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="start" fill="' + subCol + '" font-size="11.5">' + gv2.toFixed(0) + '%</text>');
     }
   }
 
@@ -262,7 +262,7 @@ _OFFLINE_SVG_PART2 = r"""
         pts.push(px.toFixed(1) + "," + py.toFixed(1));
         if (s.label && s.label.show) {
           parts.push('<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="4" fill="' + sCol + '"/>');
-          parts.push('<text x="' + px.toFixed(1) + '" y="' + (py - 8).toFixed(1) + '" text-anchor="middle" fill="' + txtCol + '" font-size="10" font-weight="600">' + yv + '%</text>');
+          parts.push('<text x="' + px.toFixed(1) + '" y="' + (py - 8).toFixed(1) + '" text-anchor="middle" fill="' + txtCol + '" font-size="11.5" font-weight="600">' + yv + '%</text>');
         }
       });
       if (pts.length > 1) {
