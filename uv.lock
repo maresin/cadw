@@ -64,7 +64,7 @@ sdist = { url = "https://files.pythonhosted.org/packages/85/ae/7f2031ea76140444b
 
 [[package]]
 name = "cadw-framework"
-version = "0.9.333"
+version = "0.9.334"
 source = { virtual = "." }
 dependencies = [
     { name = "kaleido" },

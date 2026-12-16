@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Title/Legend Dynamic Box Separation, Kaplan-Meier Grid & ECharts Grid Fix)
+
+### Fixed
+- **Layout & Grid Consistency (`cadw/viz/_base.py`, `cadw/viz/echarts_adapter.py`, `cadw/viz/_jupyter.py`):**
+  - Replaced static title `y` override with dynamic line-wrapped title + multi-row legend height calculation (`ax.set_title(..., y=title_y, pad=4)` with `x=0.0, ha="left"`) so title and legend boxes never overlap.
+  - Enforced `0.8px` dotted `yaxis` grid across all Plotly plots including `kaplan_meier_plotly`, and fixed ECharts `splitLine` dotted style and offline SVG `gridCol`/`subCol` inheritance.
+
 ## — 2026-12-17 (Stage 1 Cross-Renderer Fixes: Title/Legend Separation, Blue-to-Red Diverging Scale & Unified Grid)
 
 ### Fixed
