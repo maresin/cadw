@@ -94,7 +94,7 @@ def dispatch_matplotlib_passthrough(df, method_name: str, *args: Any, **kwargs: 
         grid = build_pivot_grid(df, specs["x"][0], specs["y"][0], specs["z"][0] if specs["z"] else None, bins=int(kwargs.pop("bins", 24)))
         fn = getattr(ax, method_name)
         cs = fn(grid["x"], grid["y"], grid["z"], cmap=kwargs.pop("cmap", "viridis"), **kwargs)
-        fig.colorbar(cs, ax=ax)
+        builder.style_colorbar(fig.colorbar(cs, ax=ax))
         xl = meta["xlabel"] or aliases.get(specs["x"][0], specs["x"][0])
         yl = meta["ylabel"] or aliases.get(specs["y"][0], specs["y"][0])
         return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=str(xl or ""), ylabel=str(yl or ""), grid=False)

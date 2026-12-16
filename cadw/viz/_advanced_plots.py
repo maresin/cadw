@@ -81,7 +81,7 @@ def missing_matrix_mpl(df, columns: Optional[Sequence[str]] = None, *, n_segment
     else:
         fig = ax.figure
     im = ax.imshow(mm["completeness"], aspect="auto", vmin=0.0, vmax=1.0, cmap="YlGnBu")
-    fig.colorbar(im, ax=ax, label="Completeness Ratio")
+    builder.style_colorbar(fig.colorbar(im, ax=ax), label="Completeness Ratio")
     x_lbls = [f"{c} ({mp:.1f}% null)" for c, mp in zip(mm["columns"], mm["missing_pct"])]
     ax.set_xticks(range(len(x_lbls)))
     ax.set_xticklabels(x_lbls, rotation=28, ha="right")
@@ -117,7 +117,7 @@ def cohort_heatmap_mpl(df, cohort_col: Any, period_col: Any, value_col: Any = No
     else:
         fig = ax.figure
     im = ax.imshow(ch["matrix"], aspect="auto", cmap=builder.theme.mpl_sequential_cmap())
-    fig.colorbar(im, ax=ax)
+    builder.style_colorbar(fig.colorbar(im, ax=ax))
     ax.set_xticks(range(len(ch["periods"])))
     ax.set_xticklabels(ch["periods"])
     ax.set_yticks(range(len(ch["cohorts"])))

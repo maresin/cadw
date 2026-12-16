@@ -38,7 +38,7 @@ def hist2d_plot(df, x: Any, y: Any, bins: int | tuple[int, int] = 40, *, ax=None
     H, xe, ye = prep.prepare_hist2d(df, xc, yc, bins=b_tup)
     fig, ax = _ensure_ax(ax, meta["figsize"])
     mesh = ax.imshow(H.T, origin="lower", aspect="auto", extent=(float(xe[0]), float(xe[-1]), float(ye[0]), float(ye[-1])), cmap=kwargs.pop("cmap", builder.theme.mpl_sequential_cmap()), **kwargs)
-    fig.colorbar(mesh, ax=ax)
+    builder.style_colorbar(fig.colorbar(mesh, ax=ax))
     return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], grid=False)
 
 def line_plot(df, by: Any, agg_col: Any, agg: str = "mean", max_points: int | None = 2000, *, ax=None, **kwargs) -> CadwFigure:
@@ -112,7 +112,7 @@ def corr_plot(df, columns: Any = None, *, ax=None, **kwargs) -> CadwFigure:
     disp_cols = [aliases.get(c, c) for c in cols]
     fig, ax = _ensure_ax(ax, meta["figsize"])
     im = ax.imshow(mat, vmin=-1.0, vmax=1.0, cmap=kwargs.pop("cmap", builder.theme.mpl_diverging_cmap()), **kwargs)
-    fig.colorbar(im, ax=ax)
+    builder.style_colorbar(fig.colorbar(im, ax=ax))
     ax.set_xticks(range(len(disp_cols)))
     ax.set_xticklabels(disp_cols, rotation=30, ha="right")
     ax.set_yticks(range(len(disp_cols)))
@@ -159,7 +159,7 @@ def hexbin_plot(df, x: Any, y: Any, gridsize: int = 30, n: int = 20000, *, ax=No
                 ys.append(float(vy))
     fig, ax = _ensure_ax(ax, meta["figsize"])
     hb = ax.hexbin(xs, ys, gridsize=gridsize, cmap=kwargs.pop("cmap", builder.theme.mpl_sequential_cmap()), mincnt=1, **kwargs)
-    fig.colorbar(hb, ax=ax)
+    builder.style_colorbar(fig.colorbar(hb, ax=ax))
     t_hex = meta["title"] if "(Hexbin)" not in meta["title"] else f"{yl} vs {xl} (Hexbin, n={len(xs)})"
     return builder.style_matplotlib(fig, ax, title=t_hex, xlabel=meta["xlabel"], ylabel=meta["ylabel"], grid=False)
 

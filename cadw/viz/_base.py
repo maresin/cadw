@@ -125,6 +125,17 @@ class BasePlotBuilder:
 
         return CadwFigure(backend="matplotlib", fig=fig, ax=ax)
 
+
+    def style_colorbar(self, cbar: Any, *, label: str = "") -> Any:
+        th = self.theme
+        if label:
+            cbar.set_label(label, fontsize=th.label_size, color=th.subtext_color, labelpad=8)
+        cbar.ax.tick_params(colors=th.subtext_color, labelsize=th.tick_size, length=0, pad=4)
+        if getattr(cbar, "outline", None) is not None:
+            cbar.outline.set_edgecolor(th.grid_color)
+            cbar.outline.set_linewidth(th.grid_width)
+        return cbar
+
     def style_plotly(
         self,
         fig: Any,
@@ -170,6 +181,9 @@ class BasePlotBuilder:
             layout_kw["yaxis_title"] = ylabel
         if extra_layout:
             layout_kw.update(extra_layout)
+        for tr in getattr(fig, "data", []):
+            if hasattr(tr, "colorbar"):
+                tr.update(colorbar=dict(outlinewidth=0, tickfont=dict(color=th.subtext_color, size=th.tick_size), title=dict(font=dict(color=th.subtext_color, size=th.label_size))))
         fig.update_layout(**layout_kw)
         return CadwFigure(backend="plotly", fig=fig)
 
