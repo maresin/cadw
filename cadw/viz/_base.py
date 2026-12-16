@@ -45,7 +45,14 @@ class BasePlotBuilder:
         grid_axis: Literal["y", "x", "both"] = "y",
         legend_outside: bool = False,
     ) -> CadwFigure:
+        import matplotlib as mpl
         from matplotlib.ticker import FuncFormatter
+
+        mpl.rcParams["font.sans-serif"] = [
+            "Noto Sans CJK SC", "Noto Sans CJK JP", "WenQuanYi Zen Hei",
+            "SimHei", "Microsoft YaHei", "Arial Unicode MS", "DejaVu Sans",
+        ]
+        mpl.rcParams["axes.unicode_minus"] = False
 
         th = self.theme
         is_transparent = bool(th.transparent_bg) or str(th.bg_color).lower() in ("transparent", "none", "rgba(0,0,0,0)")

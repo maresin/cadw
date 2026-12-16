@@ -5,9 +5,11 @@ description = "Out-of-core Arrow-native tabular and time-series ML framework wit
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "kaleido>=1.5.2",
     "numpy>=2.4.4",
     "psutil>=7.2.2",
     "pyarrow>=26.0.0",
+    "pyecharts>=2.1.0",
     "xxhash>=3.4.1",
 ]
 

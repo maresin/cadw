@@ -303,6 +303,38 @@ _OFFLINE_SVG_PART2 = r"""
 };
 """
 
+_RENDER_MODE: str = "interactive"  # "interactive" | "png"
+
+def set_render_mode(mode: str) -> str:
+    """Switch Jupyter output mode between 'interactive' (HTML/JS) and 'png' (compact static images)."""
+    global _RENDER_MODE
+    m = str(mode).lower().strip()
+    if m not in ("interactive", "png"):
+        raise ValueError(f"Unknown render mode {mode!r}; expected 'interactive' or 'png'")
+    _RENDER_MODE = m
+    return _RENDER_MODE
+
+def get_render_mode() -> str:
+    return _RENDER_MODE
+
+def install_echarts_js(url: str = "https://jsdelivr.net") -> Path:
+    """Download and cache echarts.min.js locally (~1 MB) for 100% offline interactive ECharts in Jupyter/VS Code."""
+    import urllib.request
+    cache_dir = Path.home() / ".cache" / "cadw"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    target = cache_dir / "echarts.min.js"
+    urllib.request.urlretrieve(url, target)
+    return target
+
+def _load_local_echarts_js() -> str | None:
+    for p in (
+        Path(__file__).resolve().parent / "_assets" / "echarts.min.js",
+        Path.home() / ".cache" / "cadw" / "echarts.min.js",
+    ):
+        if p.is_file() and p.stat().st_size > 100_000:
+            return p.read_text(encoding="utf-8")
+    return None
+
 class CadwFigure:
     """Unified Jupyter-ready figure wrapper supporting _repr_png_, _repr_html_, and tuple unpacking."""
 
@@ -351,7 +383,9 @@ class CadwFigure:
     def _render_echarts_html(self, *, full_html: bool = False) -> str:
         dom_id = f"cadw_ec_{uuid.uuid4().hex[:12]}"
         opt_json = json.dumps(self.fig, ensure_ascii=False)
-        snippet = f"""<div id="{dom_id}" style="width:100%;min-width:520px;height:{self.height}px;border-radius:10px;overflow:hidden;"></div>
+        local_ec = _load_local_echarts_js()
+        local_tag = f"<script>{local_ec}</script>\n" if local_ec else ""
+        snippet = f"""{local_tag}<div id="{dom_id}" style="width:100%;min-width:520px;height:{self.height}px;border-radius:10px;overflow:hidden;"></div>
 <script>
 (function() {{
   var opt = {opt_json};
@@ -392,11 +426,17 @@ class CadwFigure:
         return f'<img src="data:image/png;base64,{b64}" />'
 
     def _repr_png_(self) -> Optional[bytes]:
-        if self.backend == "matplotlib":
+        if self.backend in ("matplotlib", "plotly"):
             return self.to_png_bytes()
         return None
 
     def _repr_html_(self) -> Optional[str]:
+        if _RENDER_MODE == "png" and self.backend == "plotly":
+            try:
+                if self.to_png_bytes() is not None:
+                    return None
+            except Exception:
+                pass
         if self.backend in ("plotly", "echarts"):
             return self.to_html(include_plotlyjs=True)
         return None

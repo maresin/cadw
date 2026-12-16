@@ -7,6 +7,7 @@ import numpy as np
 
 from cadw.viz import _aggregate
 from cadw.viz._base import BasePlotBuilder
+from cadw.viz._theme import resolve_col_and_label
 from cadw.viz._business_ts_plots import _prepare_forecast_arrays
 from cadw.viz._eda_plots import ecdf_agg, kde_agg
 from cadw.viz._jupyter import CadwFigure
@@ -68,10 +69,11 @@ def _base_option(
         opt["legend"] = {"top": 36, "textStyle": {"color": th.subtext_color}}
     return opt
 
-def hist_plot(df, column: str, bins: int = 50, **kwargs) -> CadwFigure:
+def hist_plot(df, column: Any, bins: int = 50, **kwargs) -> CadwFigure:
+    col, col_lbl = resolve_col_and_label(column)
     builder = BasePlotBuilder()
-    meta = builder.pop_common_kwargs(kwargs, default_title=f"Distribution: {column}", default_xlabel=column, default_ylabel="Count")
-    counts, edges = _aggregate.hist(df, column, bins=bins)
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"Distribution: {col_lbl}", default_xlabel=col_lbl, default_ylabel="Count")
+    counts, edges = _aggregate.hist(df, col, bins=bins)
     labels = [f"{0.5 * (edges[i] + edges[i + 1]):.2f}" for i in range(len(counts))]
     opt = _base_option(builder, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
     opt["xAxis"]["data"] = labels
@@ -84,10 +86,12 @@ def hist_plot(df, column: str, bins: int = 50, **kwargs) -> CadwFigure:
     }]
     return CadwFigure(backend="echarts", fig=opt)
 
-def bar_plot(df, category_col: str, value_col: str | None = None, agg: str = "count", *, top_n: int = 25, **kwargs) -> CadwFigure:
+def bar_plot(df, category_col: Any, value_col: Any = None, agg: str = "count", *, top_n: int = 25, **kwargs) -> CadwFigure:
+    cc, cl = resolve_col_and_label(category_col)
+    vc, vl = resolve_col_and_label(value_col) if value_col is not None else (None, "Count")
     builder = BasePlotBuilder()
-    meta = builder.pop_common_kwargs(kwargs, default_title=f"{agg.capitalize()} by {category_col}", default_xlabel=category_col, default_ylabel=value_col or "Count")
-    labels, vals = _aggregate.bar_agg(df, category_col, value_col=value_col, agg=agg, top_n=top_n)
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"{agg.capitalize()} by {cl}", default_xlabel=cl, default_ylabel=vl)
+    labels, vals = _aggregate.bar_agg(df, cc, value_col=vc, agg=agg, top_n=top_n)
     opt = _base_option(builder, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
     opt["xAxis"]["data"] = labels
     opt["series"] = [{
@@ -99,12 +103,14 @@ def bar_plot(df, category_col: str, value_col: str | None = None, agg: str = "co
     }]
     return CadwFigure(backend="echarts", fig=opt)
 
-def line_plot(df, by: str, agg_col: str, agg: str = "mean", max_points: int | None = 2000, **kwargs) -> CadwFigure:
+def line_plot(df, by: Any, agg_col: Any, agg: str = "mean", max_points: int | None = 2000, **kwargs) -> CadwFigure:
+    bc, bl = resolve_col_and_label(by)
+    ac, al = resolve_col_and_label(agg_col)
     builder = BasePlotBuilder()
-    meta = builder.pop_common_kwargs(kwargs, default_title=f"{agg.capitalize()}({agg_col}) over {by}", default_xlabel=by, default_ylabel=agg_col)
-    tbl = _aggregate.line_agg(df, by, agg_col, agg=agg, max_points=max_points)
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"{agg.capitalize()}({al}) over {bl}", default_xlabel=bl, default_ylabel=al)
+    tbl = _aggregate.line_agg(df, bc, ac, agg=agg, max_points=max_points)
     val_col = tbl.column_names[-1]
-    xs = [str(v) for v in tbl.column(by).to_pylist()]
+    xs = [str(v) for v in tbl.column(bc).to_pylist()]
     ys = [round(float(v), 4) if v is not None else 0.0 for v in tbl.column(val_col).to_pylist()]
     opt = _base_option(builder, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
     opt["xAxis"]["data"] = xs
@@ -182,10 +188,12 @@ def ecdf_plot(df, column: str, *, by: Optional[str] = None, n_quantiles: int = 1
         })
     return CadwFigure(backend="echarts", fig=opt)
 
-def grouped_box_plot(df, category_col: str, value_col: str, *, top_n: int = 12, **kwargs) -> CadwFigure:
+def grouped_box_plot(df, category_col: Any, value_col: Any, *, top_n: int = 12, **kwargs) -> CadwFigure:
+    cc, cl = resolve_col_and_label(category_col)
+    vc, vl = resolve_col_and_label(value_col)
     builder = BasePlotBuilder()
-    meta = builder.pop_common_kwargs(kwargs, default_title=f"{value_col} by {category_col}", default_xlabel=category_col, default_ylabel=value_col)
-    groups = _aggregate.grouped_box_agg(df, category_col, value_col, top_n=top_n)
+    meta = builder.pop_common_kwargs(kwargs, default_title=f"{vl} by {cl}", default_xlabel=cl, default_ylabel=vl)
+    groups = _aggregate.grouped_box_agg(df, cc, vc, top_n=top_n)
     opt = _base_option(builder, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
     opt["tooltip"]["trigger"] = "item"
     opt["xAxis"]["data"] = [g["label"] for g in groups]

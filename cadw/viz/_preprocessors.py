@@ -180,29 +180,51 @@ def prepare_cohort(
     max_cohorts: int = 12,
     max_periods: int = 12,
 ) -> dict[str, Any]:
-    """Aggregate cohort x period matrix via streaming groupby."""
-    import pyarrow as pa
-    if value_col is None:
-        res_df = df.groupby([cohort_col, period_col]).agg(cohort_col, "count")
-    else:
-        res_df = df.groupby([cohort_col, period_col]).agg(value_col, agg)
-    tbl = pa.Table.from_batches(list(res_df._iter_filtered_batches()))
-    if tbl.num_rows == 0:
+    """Aggregate cohort x period matrix in O(cohorts * periods) memory for any column dtypes."""
+    cols = [cohort_col, period_col] + ([value_col] if value_col is not None else [])
+    for c in cols:
+        if c not in df.columns:
+            raise KeyError(f"cohort_heatmap: column {c!r} not in df")
+
+    sums: dict[tuple[str, str], float] = {}
+    cnts: dict[tuple[str, str], int] = {}
+    cohorts_set: set[str] = set()
+    periods_set: set[str] = set()
+
+    for b in df.select(cols)._iter_filtered_batches():
+        if b.num_rows == 0:
+            continue
+        c_list = b.column(cohort_col).to_pylist()
+        p_list = b.column(period_col).to_pylist()
+        v_list = b.column(value_col).to_pylist() if value_col is not None else [1.0] * b.num_rows
+        for cv, pv, vv in zip(c_list, p_list, v_list):
+            if cv is None or pv is None:
+                continue
+            cs, ps_str = str(cv), str(pv)
+            cohorts_set.add(cs)
+            periods_set.add(ps_str)
+            key = (cs, ps_str)
+            cnts[key] = cnts.get(key, 0) + 1
+            if vv is not None and np.isfinite(float(vv)):
+                sums[key] = sums.get(key, 0.0) + float(vv)
+
+    if not cohorts_set or not periods_set:
         return {"cohorts": [], "periods": [], "matrix": np.zeros((0, 0))}
 
-    cs = [str(v) for v in tbl.column(cohort_col).to_pylist()]
-    ps = [str(v) for v in tbl.column(period_col).to_pylist()]
-    vs = [float(v) if v is not None else np.nan for v in tbl.column(tbl.column_names[-1]).to_pylist()]
-
-    cohorts = sorted(set(cs))[:max_cohorts]
-    periods = sorted(set(ps), key=lambda s: (0, float(s)) if s.replace(".", "", 1).isdigit() else (1, s))[:max_periods]
-    c_idx = {c: i for i, c in enumerate(cohorts)}
-    p_idx = {p: j for j, p in enumerate(periods)}
-
+    cohorts = sorted(cohorts_set)[:max_cohorts]
+    periods = sorted(periods_set, key=lambda s: (0, float(s)) if s.replace(".", "", 1).isdigit() else (1, s))[:max_periods]
     mat = np.full((len(cohorts), len(periods)), np.nan, dtype=np.float64)
-    for c_v, p_v, val in zip(cs, ps, vs):
-        if c_v in c_idx and p_v in p_idx:
-            mat[c_idx[c_v], p_idx[p_v]] = val
+    for i, c_v in enumerate(cohorts):
+        for j, p_v in enumerate(periods):
+            key = (c_v, p_v)
+            n_obs = cnts.get(key, 0)
+            if n_obs > 0:
+                if agg == "count" or value_col is None:
+                    mat[i, j] = float(n_obs)
+                elif agg == "sum":
+                    mat[i, j] = sums.get(key, 0.0)
+                else:
+                    mat[i, j] = sums.get(key, 0.0) / float(n_obs)
     return {"cohorts": cohorts, "periods": periods, "matrix": mat}
 
 def prepare_qq(df, column: str, *, n_quantiles: int = 100) -> dict[str, Any]:
