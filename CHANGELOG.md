@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Stage 2 Automations: Multi-Line Title/Legend Layout, Smart Axis Formatting & Edge-Cases Notebook)
+
+### Added & Improved
+- **Smart Axis & Layout Automations (`cadw/viz/_base.py`, `cadw/viz/_jupyter.py`, `cadw/pipeline.py`):**
+  - Added automatic figure height expansion for multi-line wrapped titles and multi-row legends, horizontal numeric tick formatting (`10K`/`1M`/`1B`) with `MaxNLocator(nbins=6)`, `ConciseDateFormatter` for intra-day/date axes, category label truncation (`14` chars), and numeric X-axis tick labels in ECharts offline SVG (`ecdf`, `scatter`, `qq_plot`).
+  - Reduced default `line` `max_points` from `2000` to `150` for clean curves, automatically attached `Pipeline` `RunLog` onto `predict()` output frames, and created `examples/cadw_viz_edge_cases.ipynb`.
+
 ## — 2026-12-17 (Title/Legend Dynamic Box Separation, Kaplan-Meier Grid & ECharts Grid Fix)
 
 ### Fixed
