@@ -30,33 +30,49 @@ def confusion_matrix_agg(
     y_pred_col: str,
     *,
     labels: Optional[Sequence[Any]] = None,
+    threshold: float = 0.5,
 ) -> tuple[list[str], np.ndarray]:
-    for c in (y_true_col, y_pred_col):
-        if c not in df.columns:
-            raise KeyError(f"confusion_matrix: column {c!r} not in df")
+    """Streaming confusion matrix aggregation in O(K^2) memory; auto-thresholds float probabilities."""
+    import pyarrow as pa
+
+    for col in (y_true_col, y_pred_col):
+        if col not in df.columns:
+            raise KeyError(f"confusion_matrix: column {col!r} not in df")
+
+    pred_type = df._dataset.schema.field(y_pred_col).type
+    is_float_pred = pa.types.is_floating(pred_type)
+
     pair_counts: dict[tuple[str, str], int] = {}
-    seen_labels: set[str] = set()
+    seen: list[str] = []
+    seen_set: set[str] = set()
+
     for b in df.select([y_true_col, y_pred_col])._iter_filtered_batches():
         if b.num_rows == 0:
             continue
-        yt = b.column(y_true_col).to_pylist()
-        yp = b.column(y_pred_col).to_pylist()
-        for t_v, p_v in zip(yt, yp):
-            if t_v is None or p_v is None:
+        t_list = b.column(y_true_col).to_pylist()
+        p_list = b.column(y_pred_col).to_pylist()
+        for tv, pv in zip(t_list, p_list):
+            if tv is None or pv is None:
                 continue
-            ts, ps = str(t_v), str(p_v)
-            seen_labels.add(ts)
-            seen_labels.add(ps)
+            ts = str(int(tv)) if isinstance(tv, (bool, np.bool_)) else str(tv)
+            if is_float_pred and isinstance(pv, (float, np.floating)) and not float(pv).is_integer():
+                ps = "1" if float(pv) >= float(threshold) else "0"
+            else:
+                ps = str(int(pv)) if isinstance(pv, (bool, np.bool_)) else str(pv)
             pair_counts[(ts, ps)] = pair_counts.get((ts, ps), 0) + 1
-    ordered = [str(x) for x in labels] if labels is not None else sorted(seen_labels)
+            for lbl in (ts, ps):
+                if lbl not in seen_set:
+                    seen_set.add(lbl)
+                    seen.append(lbl)
+
+    ordered = [str(l) for l in labels] if labels is not None else sorted(seen)
     k = len(ordered)
-    mat = np.zeros((k, k), dtype=np.int64)
     idx_map = {lbl: i for i, lbl in enumerate(ordered)}
+    mat = np.zeros((k, k), dtype=np.int64)
     for (ts, ps), cnt in pair_counts.items():
         if ts in idx_map and ps in idx_map:
             mat[idx_map[ts], idx_map[ps]] += cnt
     return ordered, mat
-
 
 def confusion_matrix_mpl(
     df,
@@ -85,8 +101,8 @@ def confusion_matrix_mpl(
     else:
         fig = ax.figure
     vmax_v = 1.0 if normalize else (float(np.max(disp_mat)) if disp_mat.size else 1.0)
-    im = ax.imshow(disp_mat, cmap=kwargs.pop("cmap", "Blues"), vmin=0.0, vmax=vmax_v)
-    fig.colorbar(im, ax=ax)
+    im = ax.imshow(disp_mat, cmap=kwargs.pop("cmap", builder.theme.mpl_sequential_cmap()), vmin=0.0, vmax=vmax_v)
+    builder.style_colorbar(fig.colorbar(im, ax=ax))
     k = len(ordered)
     ax.set_xticks(range(k))
     ax.set_xticklabels(ordered)
@@ -137,7 +153,7 @@ def confusion_matrix_plotly(
             y=ordered,
             text=text_grid,
             texttemplate="%{text}",
-            colorscale=kwargs.pop("colorscale", "Blues"),
+            colorscale=kwargs.pop("colorscale", builder.theme.plotly_sequential_scale()),
         )
     )
     fig.update_yaxes(autorange="reversed")

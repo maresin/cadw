@@ -377,6 +377,9 @@ class CadwFigure:
             self.fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight")
             return buf.getvalue()
         if hasattr(self.fig, "to_image"):
+            import logging
+            for lg_name in ("choreographer", "kaleido"):
+                logging.getLogger(lg_name).setLevel(logging.CRITICAL)
             return bytes(self.fig.to_image(format="png"))
         raise TypeError(f"to_png_bytes is not supported for backend={self.backend!r}")
 
