@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Light/Dark Grid Parity, Plotly Theme Unification & Float Tail Cleanup)
+
+### Fixed & Improved
+- **Grid Parity & Floating-Point Cleanup (`cadw/viz/_theme.py`, `cadw/viz/_base.py`):**
+  - Updated `CADW_LIGHT` grid color (`#CBD5E1`, `alpha=0.70`, `width=0.8`) and Plotly RGBA dotted grid lines so Light and Dark grids share identical dash geometry and visual prominence.
+  - Added global `clean_float_values()` before rendering across Matplotlib and Plotly to eliminate IEEE-754 decimal tails (e.g., `0.600000000001` → `0.6`).
+- **Cross-Theme Plot Parity (`cadw/viz/_business_ts_plots.py`, `cadw/viz/_passthrough.py`, `cadw/viz/matplotlib_adapter.py`):**
+  - Styled `waterfall_plotly`, `sankey_plotly`, and `polar_radar` explicitly from active theme tokens and upgraded `box_plot` / `grouped_box_plot` with multi-color palette fills (`alpha=0.28`) and dashed median lines.
+
 ## — 2026-12-17 (Two-State Category Labels & Pure English Defaults)
 
 ### Fixed & Improved
