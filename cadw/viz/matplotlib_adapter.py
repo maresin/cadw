@@ -58,7 +58,6 @@ def line_plot(
     meta = builder.pop_common_kwargs(kwargs, default_title=f"{agg.capitalize()}({al}) over {bl}", default_xlabel=bl, default_ylabel=al)
     fig, ax = _ensure_ax(ax, meta["figsize"])
     if group_col is not None:
-        import pyarrow.compute as pc
         seen_g: set[str] = set()
         for b in df.select([group_col])._iter_filtered_batches():
             for v in b.column(group_col).to_pylist():
@@ -66,7 +65,7 @@ def line_plot(
                     seen_g.add(str(v))
         g_vals = sorted(seen_g)
         for idx, gv in enumerate(g_vals):
-            sub_df = df.filter(pc.equal(pc.field(group_col), pc.scalar(gv)))
+            sub_df = df[df[group_col] == gv]
             xs, ys = prep.prepare_line(sub_df, bc, ac, agg=agg, max_points=max_points)
             col = builder.theme.palette[idx % len(builder.theme.palette)]
             ax.plot(xs, ys, color=col, linewidth=builder.theme.line_width, label=gv, **kwargs)
