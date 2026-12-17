@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Uniqueness-Preserving Category Label Compression)
+
+### Improved
+- **Smart Category Label Compression (`cadw/viz/_base.py`, `examples/cadw_viz_edge_cases.ipynb`):**
+  - Added `compress_category_labels()` which first strips shared boilerplate prefixes/suffixes (preserving distinguishing IDs/words), only truncates tails when uniqueness is preserved, and automatically tilts labels at `28°` whenever horizontal labels would exceed the bar slot width.
+  - Added base (4 short categories), templated (25 categories with common prefix/suffix + `"Прочие"`), and distinct-long-name (9 categories) examples to `examples/cadw_viz_edge_cases.ipynb`.
+
 ## — 2026-12-17 (Horizontal Category Slot Budgeting & Stage 3 Custom Plot Polish)
 
 ### Improved
