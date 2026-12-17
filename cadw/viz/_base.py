@@ -17,23 +17,29 @@ def compress_category_labels(
     tick_size: int = 9,
     *,
     truncate: bool = False,
-    preserve_labels: tuple[str, ...] = ("Other", "Прочие"),
+    preserve_labels: tuple[str, ...] = ("Other",),
 ) -> tuple[list[str], bool]:
-    """Compress category labels while preserving uniqueness; returns (final_labels, fits_horizontally)."""
+    """Format category labels into one of two states:
+    1) truncate=True: strip shared boilerplate / truncate to slot width -> ALWAYS horizontal (no rotation).
+    2) truncate=False: keep full names -> horizontal if they fit, otherwise rotated 32 deg.
+    """
     raw = [str(l) for l in labels]
     if not raw:
         return raw, True
 
-    # Conservative glyph width (handles wide Cyrillic/CJK glyphs) + mandatory inter-label gap (0.16 in)
-    char_w_in = (tick_size * 0.68) / 72.0
-    gap_in = 0.16
-    avail_in = max(0.24, slot_w_in - gap_in)
-    max_chars = max(3, int(avail_in // max(0.04, char_w_in)))
+    char_w_in = (tick_size * 0.56) / 72.0
+    gap_in = 0.12
+    avail_in = max(0.28, slot_w_in - gap_in)
+    max_chars = max(5, int(avail_in // max(0.04, char_w_in)))
 
     if max(len(s) for s in raw) <= max_chars:
         return raw, True
 
-    # 1. Always strip shared boilerplate prefix/suffix across non-preserved categories (non-destructive)
+    if not truncate:
+        # State B: keep full original names and rotate cleanly
+        return raw, False
+
+    # State A: strip shared boilerplate prefix/suffix first, then truncate to slot width -> strictly horizontal
     work = list(raw)
     elig_idx = [i for i, s in enumerate(work) if s not in preserve_labels]
     if len(elig_idx) >= 3:
@@ -77,21 +83,14 @@ def compress_category_labels(
             if len(set(cand2)) == len(set(work)):
                 work = cand2
 
-    if max(len(s) for s in work) <= max_chars:
-        return work, True
-
-    # 2. Optional tail truncation ONLY when explicitly enabled (truncate=True) and uniqueness is preserved
-    if truncate and max_chars >= 6:
-        trunc_cap = min(16, max_chars)
-        truncated = [
-            s if (s in preserve_labels or len(s) <= trunc_cap) else (s[: trunc_cap - 1].rstrip("_- ") + "…")
-            for s in work
-        ]
-        if len(set(truncated)) == len(set(work)):
-            work = truncated
-
-    fits_horiz = max(len(s) for s in work) <= max_chars
-    return work, fits_horiz
+    trunc_cap = max(5, min(16, max_chars))
+    truncated = [
+        s if (s in preserve_labels or len(s) <= trunc_cap) else (s[: trunc_cap - 1].rstrip("_- ") + "…")
+        for s in work
+    ]
+    if len(set(truncated)) == len(set(work)):
+        work = truncated
+    return work, True
 
 def compute_auto_top_n(figsize: tuple[float, float] = (7.4, 4.0), tick_size: int = 9) -> int:
     """Compute optimal max category count from figure width, min bar slot width, and font size."""
