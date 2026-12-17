@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Date32 GroupBy Support & Automatic 'Other' Tail Aggregation)
+
+### Fixed
+- **Date32 Hashing & Auto Top-N Bar Aggregation (`cadw/ops/shuffle.py`, `cadw/viz/_base.py`, `cadw/viz/_aggregate.py`, `cadw/viz/matplotlib_adapter.py`):**
+  - Enabled `pa.date32()` column hashing in `hash_shuffle` via `int32 -> int64` cast so `groupby` and `line` plots work natively on `date32` columns.
+  - Added `compute_auto_top_n()` and `other_label` tail aggregation directly inside `bar_agg` and `bar_plot`.
+
 ## — 2026-12-17 (Automatic 'Other' Category Grouping, Temporal Date Formatting & Dense Tick Thinning)
 
 ### Added & Improved
