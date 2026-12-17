@@ -242,8 +242,8 @@ class BasePlotBuilder:
                     ax.spines[spine_name].set_visible(False)
                 else:
                     ax.spines[spine_name].set_visible(True)
-                    ax.spines[spine_name].set_color(th.grid_color)
-                    ax.spines[spine_name].set_alpha(min(1.0, th.grid_alpha + 0.40))
+                    ax.spines[spine_name].set_color("#64748B")
+                    ax.spines[spine_name].set_alpha(0.88)
                     ax.spines[spine_name].set_linewidth(th.grid_width)
 
         if grid:
@@ -373,7 +373,7 @@ class BasePlotBuilder:
             },
             "font": {"family": th.font_family, "size": th.label_size, "color": th.subtext_color},
             "xaxis": {"gridcolor": th.grid_color, "showgrid": False, "zeroline": False, "tickformatstops": __import__("cadw.viz._date_format", fromlist=["plotly_date_tickformatstops"]).plotly_date_tickformatstops()},
-            "yaxis": {"gridcolor": th.grid_color, "gridwidth": th.grid_width, "griddash": "dot", "zeroline": False},
+            "yaxis": {"gridcolor": th.grid_color, "gridwidth": th.grid_width, "griddash": "3px,3px", "zeroline": False},
             "margin": {"l": 58, "r": 24, "t": 78, "b": 52},
             "showlegend": n_traces > 1,
             "legend": {
@@ -406,11 +406,12 @@ class BasePlotBuilder:
                         pass
         r_g, g_g, b_g, _ = to_rgba(th.grid_color)
         rgba_grid = f"rgba({int(r_g*255)}, {int(g_g*255)}, {int(b_g*255)}, {th.grid_alpha:.2f})"
+        rgba_axis = "rgba(100, 116, 139, 0.88)"
         fig.update_layout(**layout_kw)
         if not extra_layout or "xaxis" not in extra_layout:
-            fig.update_xaxes(showgrid=False, zeroline=False, gridcolor=rgba_grid)
+            fig.update_xaxes(showgrid=False, zeroline=False, showline=True, linecolor=rgba_axis, linewidth=th.grid_width, gridcolor=rgba_grid)
         if not extra_layout or "yaxis" not in extra_layout:
-            fig.update_yaxes(showgrid=True, gridcolor=rgba_grid, gridwidth=th.grid_width, griddash="dot", zeroline=False)
+            fig.update_yaxes(showgrid=True, gridcolor=rgba_grid, gridwidth=th.grid_width, griddash="3px,3px", zeroline=False, showline=True, linecolor=rgba_axis, linewidth=th.grid_width)
         return CadwFigure(backend="plotly", fig=fig)
 
 _PLOT_REGISTRY: dict[str, dict[str, Any]] = {}

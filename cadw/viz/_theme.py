@@ -20,7 +20,7 @@ class CadwPlotTheme:
     text_color: str = "#0F172A"
     subtext_color: str = "#475569"
     grid_color: str = "#94A3B8"
-    grid_alpha: float = 0.45
+    grid_alpha: float = 0.65
     # Continuous color scales (Sequential & Diverging) aligned with discrete tokens
     sequential_stops: tuple[str, ...] = ("#F8FAFC", "#60A5FA", "#1E3A8A")
     diverging_stops: tuple[str, ...] = ("#3B82F6", "#F8FAFC", "#F43F5E")
@@ -34,7 +34,7 @@ class CadwPlotTheme:
     figsize: tuple[float, float] = (7.4, 4.0)
     dpi: int = 130
     line_width: float = 2.0
-    grid_width: float = 0.8
+    grid_width: float = 0.9
     marker_size: float = 5.5
     fill_alpha: float = 0.28
     bar_width: float = 0.60
@@ -83,9 +83,9 @@ CADW_DARK = CadwPlotTheme(
     transparent_bg=False,
     card_color="#1E293B",
     text_color="#F1F5F9",
-    subtext_color="#94A3B8",
+    subtext_color="#CBD5E1",
     grid_color="#475569",
-    grid_alpha=0.55,
+    grid_alpha=0.72,
     sequential_stops=("#1E293B", "#2563EB", "#60A5FA"),
     diverging_stops=("#3B82F6", "#1E1E1E", "#F43F5E"),
     plotly_template="plotly_dark",
