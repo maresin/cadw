@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Exact Legend BBox Title Offset & Multi-Series Line Adapter)
+
+### Fixed & Added
+- **Universal Title-to-Legend Spacing (`cadw/viz/_base.py`):**
+  - Replaced heuristic title height multiplier with exact rendered legend bounding-box measurement (`leg.get_window_extent()` via `FigureCanvasAgg`) across all Matplotlib charts so multi-line titles sit cleanly above multi-row legends.
+- **Multi-Series `line_plot` (`cadw/viz/matplotlib_adapter.py`, `cadw/plot_accessor.py`, `examples/cadw_viz_edge_cases.ipynb`):**
+  - Added `group_col` parameter to `df.plot.line(...)` and migrated all edge-case demos to native `CadwDataFrame.plot` calls.
+
 ## — 2026-12-17 (Stage 2 Automations: Multi-Line Title/Legend Layout, Smart Axis Formatting & Edge-Cases Notebook)
 
 ### Added & Improved
