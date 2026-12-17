@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Crisp Light Theme Axes & Cross-Renderer Grid Visibility)
+
+### Fixed
+- **Light Theme Axes & Grid Visibility (`cadw/viz/_theme.py`, `cadw/viz/_base.py`, `cadw/viz/echarts_adapter.py`, `cadw/viz/_jupyter.py`):**
+  - Updated `CADW_LIGHT` `grid_color` to `#94A3B8` (`grid_alpha=0.55`, axis spine `alpha=0.90`) so Light theme axes and `0.8px` dotted grid lines are clearly visible with the same visual weight as Dark mode across Matplotlib, Plotly, and ECharts.
+
 ## — 2026-12-17 (Light/Dark Grid Parity, Plotly Theme Unification & Float Tail Cleanup)
 
 ### Fixed & Improved
