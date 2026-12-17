@@ -61,12 +61,13 @@ def _base_option(
             "type": "value",
             "name": ylabel,
             "nameTextStyle": {"color": th.subtext_color},
+            "axisLine": {"show": True, "lineStyle": {"color": th.grid_color, "width": th.grid_width}},
             "splitLine": {"show": True, "lineStyle": {"color": th.grid_color, "width": th.grid_width, "type": [3, 3]}},
             "axisLabel": {"color": th.subtext_color, "fontSize": 12},
         },
     }
     if legend:
-        opt["legend"] = {"top": 36, "textStyle": {"color": th.subtext_color}}
+        opt["legend"] = {"orient": "horizontal", "left": "3%", "top": 38, "textStyle": {"color": th.subtext_color, "fontSize": 12}}
     return opt
 
 def hist_plot(df, column: Any, bins: int = 50, **kwargs) -> CadwFigure:

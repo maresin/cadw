@@ -243,7 +243,7 @@ class BasePlotBuilder:
                 else:
                     ax.spines[spine_name].set_visible(True)
                     ax.spines[spine_name].set_color(th.grid_color)
-                    ax.spines[spine_name].set_alpha(min(1.0, th.grid_alpha + 0.15))
+                    ax.spines[spine_name].set_alpha(min(1.0, th.grid_alpha + 0.35))
                     ax.spines[spine_name].set_linewidth(th.grid_width)
 
         if grid:

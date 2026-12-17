@@ -18,7 +18,8 @@ window.__cadwRenderEChartsSVG = function(el, opt) {
   var palette = opt.color || ["#3B82F6", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#06B6D4"];
   var txtCol = (opt.textStyle && opt.textStyle.color) || "#1E293B";
   var subCol = (opt.xAxis && opt.xAxis.axisLabel && opt.xAxis.axisLabel.color) || "#94A3B8";
-  var gridCol = (opt.yAxis && opt.yAxis.splitLine && opt.yAxis.splitLine.lineStyle && opt.yAxis.splitLine.lineStyle.color) || "#475569";
+  var y0Obj = Array.isArray(opt.yAxis) ? opt.yAxis[0] : opt.yAxis;
+  var gridCol = (y0Obj && y0Obj.splitLine && y0Obj.splitLine.lineStyle && y0Obj.splitLine.lineStyle.color) || "#94A3B8";
   var titleText = (opt.title && opt.title.text) || "";
   var padL = 68, padR = 64, padT = 62, padB = 54;
   var plotW = W - padL - padR;
@@ -214,7 +215,7 @@ _OFFLINE_SVG_PART2 = r"""
   for (var g = 0; g <= 4; g++) {
     var gy = padT + plotH * (1 - g / 4);
     var gv = minY0 + (maxY0 - minY0) * (g / 4);
-    parts.push('<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (padL + plotW) + '" y2="' + gy.toFixed(1) + '" stroke="' + gridCol + '" stroke-width="0.8" stroke-dasharray="3,3"/>');
+    parts.push('<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (padL + plotW) + '" y2="' + gy.toFixed(1) + '" stroke="' + gridCol + '" stroke-width="0.8" stroke-opacity="0.65" stroke-dasharray="3,3"/>');
     parts.push('<text x="' + (padL - 8) + '" y="' + (gy + 4).toFixed(1) + '" text-anchor="end" fill="' + subCol + '" font-size="11.5">' + gv.toFixed(1) + '</text>');
     if (yAxes.length > 1) {
       var gv2 = (yAxes[1].max || 100) * (g / 4);
