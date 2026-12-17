@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Two-State Category Labels & Pure English Defaults)
+
+### Fixed & Improved
+- **Category Label Formatting (`cadw/viz/_base.py`, `examples/cadw_viz_edge_cases.ipynb`):**
+  - Standardized pure English defaults (`preserve_labels=("Other",)`, standard `0.56 * tick_size` glyph metrics) with zero Russian-specific logic in `cadw/viz/`.
+  - Simplified category label formatting into two deterministic states: `truncate=True` (boilerplate stripping / tail truncation + strictly horizontal placement with zero rotation) vs `truncate=False` (full names + automatic `32°` rotation when labels exceed slot width).
+
 ## — 2026-12-17 (Optional Category Truncation & 32° Rotation for Distinct Long Labels)
 
 ### Fixed & Improved
