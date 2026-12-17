@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Unified Labels -> Axes -> Grid Contrast Hierarchy Across All 3 Renderers)
+
+### Fixed
+- **Cross-Renderer Grid & Axis Parity (`cadw/viz/_theme.py`, `cadw/viz/_base.py`, `cadw/viz/echarts_adapter.py`, `cadw/viz/_jupyter.py`):**
+  - Standardized intensity hierarchy (`Labels -> Axes -> Grid`) across both `CADW_LIGHT` and `CADW_DARK`, replaced faint 1px `griddash="dot"` in Plotly with `griddash="3px,3px"` + visible `showline=True` axes (`#64748B`), and raised grid alpha (`0.65` Light / `0.72` Dark) so grid lines are immediately legible without straining while remaining softer than axis spines and tick labels.
+
 ## — 2026-12-17 (Crisp Light Theme Axes & Cross-Renderer Grid Visibility)
 
 ### Fixed
