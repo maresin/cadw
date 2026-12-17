@@ -41,6 +41,7 @@ class CadwPlotTheme:
     bar_radius: int = 5
     tick_pad: int = 5
     plotly_template: str = "plotly_white"
+    date_locale: str = "en"
     palette: tuple[str, ...] = field(
         default=(
             "#3B82F6",  # 1. Bright Blue

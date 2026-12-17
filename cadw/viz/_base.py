@@ -92,10 +92,9 @@ class BasePlotBuilder:
                 t.replace("−", "-").replace(".", "", 1).replace("e+", "").replace("e-", "").lstrip("-").isdigit()
                 for t in xtick_texts
             ) if xtick_texts else True
-            if isinstance(ax.xaxis.get_major_formatter(), mdates.DateFormatter):
-                locator = mdates.AutoDateLocator(minticks=4, maxticks=7)
-                ax.xaxis.set_major_locator(locator)
-                ax.xaxis.set_major_formatter(mdates.ConciseDateFormatter(locator))
+            from cadw.viz._date_format import apply_cadw_date_axis
+            if apply_cadw_date_axis(ax, th, figsize=fig.get_size_inches()):
+                pass
             elif is_numeric_x and ax.get_xscale() == "linear":
                 ax.xaxis.set_major_locator(MaxNLocator(nbins=6))
                 xmin, xmax = ax.get_xlim()
@@ -243,7 +242,7 @@ class BasePlotBuilder:
                 "font": {"size": th.title_size + 2, "family": th.font_family, "color": th.text_color},
             },
             "font": {"family": th.font_family, "size": th.label_size, "color": th.subtext_color},
-            "xaxis": {"gridcolor": th.grid_color, "showgrid": False, "zeroline": False},
+            "xaxis": {"gridcolor": th.grid_color, "showgrid": False, "zeroline": False, "tickformatstops": __import__("cadw.viz._date_format", fromlist=["plotly_date_tickformatstops"]).plotly_date_tickformatstops()},
             "yaxis": {"gridcolor": th.grid_color, "gridwidth": th.grid_width, "griddash": "dot", "zeroline": False},
             "margin": {"l": 58, "r": 24, "t": 78, "b": 52},
             "showlegend": n_traces > 1,
