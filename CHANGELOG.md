@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Optional Category Truncation & 32° Rotation for Distinct Long Labels)
+
+### Fixed & Improved
+- **Category Label Layout (`cadw/viz/_theme.py`, `cadw/viz/_base.py`, `examples/cadw_viz_edge_cases.ipynb`):**
+  - Added `truncate_labels: bool = False` option to `CadwPlotTheme` and `set_theme()`. By default, distinct long category names are rotated cleanly at `32°` without chopping words; when `truncate_labels=True` is enabled, a conservative Cyrillic character width (`0.68 * tick_size`) + `0.16 in` inter-label gap prevents adjacent label collisions.
+
 ## — 2026-12-17 (Uniqueness-Preserving Category Label Compression)
 
 ### Improved
