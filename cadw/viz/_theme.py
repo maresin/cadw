@@ -19,8 +19,8 @@ class CadwPlotTheme:
     card_color: str = "#F8FAFC"
     text_color: str = "#0F172A"
     subtext_color: str = "#475569"
-    grid_color: str = "#E2E8F0"
-    grid_alpha: float = 0.70
+    grid_color: str = "#94A3B8"
+    grid_alpha: float = 0.45
     # Continuous color scales (Sequential & Diverging) aligned with discrete tokens
     sequential_stops: tuple[str, ...] = ("#F8FAFC", "#60A5FA", "#1E3A8A")
     diverging_stops: tuple[str, ...] = ("#3B82F6", "#F8FAFC", "#F43F5E")
