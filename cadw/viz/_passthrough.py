@@ -199,13 +199,32 @@ def dispatch_plotly_passthrough(df, method_name: str, *args: Any, **kwargs: Any)
             agg=agg or "sum",
             top_n=int(kwargs.pop("top_n", 40)),
         )
+        from matplotlib.colors import to_rgba
+        node_cols = [builder.theme.palette[i % len(builder.theme.palette)] for i in range(len(fg["nodes"]))]
+        link_cols = []
+        for s_i in fg["sources"]:
+            r_c, g_c, b_c, _ = to_rgba(node_cols[int(s_i) % len(node_cols)])
+            link_cols.append(f"rgba({int(r_c*255)}, {int(g_c*255)}, {int(b_c*255)}, 0.34)")
         fig = go.Figure(
             go.Sankey(
-                node=dict(pad=16, thickness=18, label=fg["nodes"], color=list(builder.theme.palette)),
-                link=dict(source=fg["sources"], target=fg["targets"], value=fg["values"]),
+                node=dict(
+                    pad=16,
+                    thickness=18,
+                    line=dict(color=builder.theme.grid_color, width=0.6),
+                    label=fg["nodes"],
+                    color=node_cols,
+                ),
+                link=dict(source=fg["sources"], target=fg["targets"], value=fg["values"], color=link_cols),
             )
         )
-        return builder.style_plotly(fig, title=meta["title"])
+        polar_layout = {
+            "polar": {
+                "bgcolor": "rgba(0,0,0,0)",
+                "radialaxis": {"gridcolor": builder.theme.grid_color, "linecolor": builder.theme.grid_color, "tickfont": {"color": builder.theme.subtext_color}},
+                "angularaxis": {"gridcolor": builder.theme.grid_color, "linecolor": builder.theme.grid_color, "tickfont": {"color": builder.theme.text_color}},
+            }
+        }
+        return builder.style_plotly(fig, title=meta["title"], extra_layout=polar_layout)
 
     if shape == "pivot_grid" and specs["x"] and specs["y"]:
         grid = build_pivot_grid(df, specs["x"][0], specs["y"][0], specs["z"][0] if specs["z"] else None, bins=int(kwargs.pop("bins", 24)))

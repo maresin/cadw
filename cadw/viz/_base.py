@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import os
+import numpy as np
 from collections.abc import Sequence
 import textwrap
 
@@ -10,6 +11,37 @@ from typing import Any, Literal, Optional
 
 from cadw.viz._jupyter import CadwFigure
 from cadw.viz._theme import CadwPlotTheme, format_label, format_number, get_theme
+
+def clean_float_values(vals: Any, decimals: int = 6) -> Any:
+    """Strip IEEE-754 floating-point tails (e.g., 0.600000000001 -> 0.6) before plotting."""
+    if vals is None:
+        return None
+    if isinstance(vals, np.ndarray):
+        if np.issubdtype(vals.dtype, np.floating):
+            out = np.round(vals, decimals)
+            out[out == 0.0] = 0.0
+            return out
+        return vals
+    if isinstance(vals, (list, tuple)):
+        cleaned = []
+        changed = False
+        for v in vals:
+            if isinstance(v, (float, np.floating)) and np.isfinite(float(v)):
+                rv = round(float(v), decimals)
+                if rv == 0.0:
+                    rv = 0.0
+                cleaned.append(rv)
+                changed = True
+            elif isinstance(v, (list, tuple, np.ndarray)):
+                cleaned.append(clean_float_values(v, decimals=decimals))
+                changed = True
+            else:
+                cleaned.append(v)
+        return type(vals)(cleaned) if changed else vals
+    if isinstance(vals, (float, np.floating)) and np.isfinite(float(vals)):
+        rv = round(float(vals), decimals)
+        return 0.0 if rv == 0.0 else rv
+    return vals
 
 def compress_category_labels(
     labels: Sequence[str],
@@ -292,6 +324,16 @@ class BasePlotBuilder:
             t_obj.set_x(0.0)
             t_obj.set_horizontalalignment("left")
 
+        for ln in ax.get_lines():
+            try:
+                xd = ln.get_xdata(orig=True)
+                yd = ln.get_ydata(orig=True)
+                if isinstance(xd, np.ndarray) and np.issubdtype(xd.dtype, np.floating):
+                    ln.set_xdata(clean_float_values(xd))
+                if isinstance(yd, np.ndarray) and np.issubdtype(yd.dtype, np.floating):
+                    ln.set_ydata(clean_float_values(yd))
+            except Exception:
+                pass
         return CadwFigure(backend="matplotlib", fig=fig, ax=ax)
 
 
@@ -353,11 +395,22 @@ class BasePlotBuilder:
         for tr in getattr(fig, "data", []):
             if hasattr(tr, "colorbar"):
                 tr.update(colorbar=dict(outlinewidth=0, tickfont=dict(color=th.subtext_color, size=th.tick_size), title=dict(font=dict(color=th.subtext_color, size=th.label_size))))
+        from matplotlib.colors import to_rgba
+        for trace in getattr(fig, "data", ()):
+            for attr in ("x", "y", "z"):
+                val_seq = getattr(trace, attr, None)
+                if val_seq is not None:
+                    try:
+                        setattr(trace, attr, clean_float_values(val_seq))
+                    except Exception:
+                        pass
+        r_g, g_g, b_g, _ = to_rgba(th.grid_color)
+        rgba_grid = f"rgba({int(r_g*255)}, {int(g_g*255)}, {int(b_g*255)}, {th.grid_alpha:.2f})"
         fig.update_layout(**layout_kw)
         if not extra_layout or "xaxis" not in extra_layout:
-            fig.update_xaxes(showgrid=False, zeroline=False, gridcolor=th.grid_color)
+            fig.update_xaxes(showgrid=False, zeroline=False, gridcolor=rgba_grid)
         if not extra_layout or "yaxis" not in extra_layout:
-            fig.update_yaxes(showgrid=True, gridcolor=th.grid_color, gridwidth=th.grid_width, griddash="dot", zeroline=False)
+            fig.update_yaxes(showgrid=True, gridcolor=rgba_grid, gridwidth=th.grid_width, griddash="dot", zeroline=False)
         return CadwFigure(backend="plotly", fig=fig)
 
 _PLOT_REGISTRY: dict[str, dict[str, Any]] = {}

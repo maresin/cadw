@@ -64,6 +64,8 @@ def waterfall_plotly(df, category_col: str, value_col: str, *, agg: str = "sum",
         increasing={"marker": {"color": builder.theme.secondary}},
         decreasing={"marker": {"color": builder.theme.danger}},
         totals={"marker": {"color": builder.theme.primary}},
+        connector={"line": {"color": builder.theme.grid_color, "width": 1.0, "dash": "dot"}},
+        textfont={"color": builder.theme.text_color},
     ))
     return builder.style_plotly(fig, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], extra_layout=kwargs)
 

@@ -91,7 +91,26 @@ def box_plot(df, columns: Any = None, *, ax=None, **kwargs) -> CadwFigure:
         {"label": aliases.get(s["col"], s["col"]), "whislo": s["min"], "q1": s["q1"], "med": s["median"], "q3": s["q3"], "whishi": s["max"], "fliers": []}
         for s in stats
     ]
-    ax.bxp(bxp_stats, showfliers=False, patch_artist=True, boxprops={"facecolor": meta["color"], "alpha": 0.45})
+    from matplotlib.colors import to_rgba
+    bxp_artists = ax.bxp(
+        bxp_stats,
+        showfliers=False,
+        patch_artist=True,
+        widths=0.52,
+        whiskerprops={"color": builder.theme.subtext_color, "linewidth": 1.1},
+        capprops={"color": builder.theme.subtext_color, "linewidth": 1.1},
+    )
+    pal = builder.theme.palette
+    for idx_b, patch in enumerate(bxp_artists["boxes"]):
+        g_col = pal[idx_b % len(pal)]
+        patch.set_facecolor(to_rgba(g_col, alpha=0.28))
+        patch.set_edgecolor(g_col)
+        patch.set_linewidth(1.5)
+    for idx_m, med in enumerate(bxp_artists["medians"]):
+        g_col = pal[idx_m % len(pal)]
+        med.set_color(g_col)
+        med.set_linestyle("--")
+        med.set_linewidth(2.0)
     return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
 
 def grouped_box_plot(df, category_col: Any, value_col: Any, *, top_n: int = 12, ax=None, **kwargs) -> CadwFigure:
@@ -105,7 +124,26 @@ def grouped_box_plot(df, category_col: Any, value_col: Any, *, top_n: int = 12, 
         {"label": g["label"], "whislo": g["min"], "q1": g["q1"], "med": g["median"], "q3": g["q3"], "whishi": g["max"], "fliers": []}
         for g in groups
     ]
-    ax.bxp(bxp_stats, showfliers=False, patch_artist=True, boxprops={"facecolor": meta["color"], "alpha": 0.45})
+    from matplotlib.colors import to_rgba
+    bxp_artists = ax.bxp(
+        bxp_stats,
+        showfliers=False,
+        patch_artist=True,
+        widths=0.52,
+        whiskerprops={"color": builder.theme.subtext_color, "linewidth": 1.1},
+        capprops={"color": builder.theme.subtext_color, "linewidth": 1.1},
+    )
+    pal = builder.theme.palette
+    for idx_b, patch in enumerate(bxp_artists["boxes"]):
+        g_col = pal[idx_b % len(pal)]
+        patch.set_facecolor(to_rgba(g_col, alpha=0.28))
+        patch.set_edgecolor(g_col)
+        patch.set_linewidth(1.5)
+    for idx_m, med in enumerate(bxp_artists["medians"]):
+        g_col = pal[idx_m % len(pal)]
+        med.set_color(g_col)
+        med.set_linestyle("--")
+        med.set_linewidth(2.0)
     return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
 
 def bar_plot(
