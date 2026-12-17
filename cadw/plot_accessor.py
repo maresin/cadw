@@ -31,9 +31,9 @@ class _MatplotlibAccessor:
         from cadw.viz.matplotlib_adapter import hist2d_plot
         return hist2d_plot(self._df, x, y, bins=bins, **kw)
 
-    def line(self, by: str, agg_col: str, agg: str = "mean", **kw):
+    def line(self, by, agg_col, agg: str = "mean", max_points: int | None = 150, *, group_col: str | None = None, **kw):
         from cadw.viz.matplotlib_adapter import line_plot
-        return line_plot(self._df, by, agg_col, agg=agg, **kw)
+        return line_plot(self._df, by, agg_col, agg=agg, max_points=max_points, group_col=group_col, **kw)
 
     def box(self, column: str, **kw):
         from cadw.viz.matplotlib_adapter import box_plot

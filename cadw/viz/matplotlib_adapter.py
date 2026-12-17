@@ -41,17 +41,33 @@ def hist2d_plot(df, x: Any, y: Any, bins: int | tuple[int, int] = 40, *, ax=None
     builder.style_colorbar(fig.colorbar(mesh, ax=ax))
     return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"], grid=False)
 
-def line_plot(df, by: Any, agg_col: Any, agg: str = "mean", max_points: int | None = 150, *, ax=None, **kwargs) -> CadwFigure:
+def line_plot(
+    df,
+    by: Any,
+    agg_col: Any,
+    agg: str = "mean",
+    max_points: int | None = 150,
+    *,
+    group_col: Optional[str] = None,
+    ax=None,
+    **kwargs,
+) -> CadwFigure:
     bc, bl = resolve_col_and_label(by)
     ac, al = resolve_col_and_label(agg_col)
     builder = BasePlotBuilder()
     meta = builder.pop_common_kwargs(kwargs, default_title=f"{agg.capitalize()}({al}) over {bl}", default_xlabel=bl, default_ylabel=al)
-    tbl = prep.prepare_line(df, bc, ac, agg=agg, max_points=max_points)
-    val_col = tbl.column_names[-1]
-    xs = tbl.column(bc).to_numpy(zero_copy_only=False)
-    ys = tbl.column(val_col).to_numpy(zero_copy_only=False)
     fig, ax = _ensure_ax(ax, meta["figsize"])
-    ax.plot(xs, ys, color=meta["color"], linewidth=builder.theme.line_width, **kwargs)
+    if group_col is not None:
+        import pyarrow.compute as pc
+        g_vals = sorted(set(str(v) for v in df.select([group_col]).to_table().column(group_col).to_pylist() if v is not None))
+        for idx, gv in enumerate(g_vals):
+            sub_df = df.filter(pc.equal(pc.field(group_col), pc.scalar(gv)))
+            xs, ys = prep.prepare_line(sub_df, bc, ac, agg=agg, max_points=max_points)
+            col = builder.theme.palette[idx % len(builder.theme.palette)]
+            ax.plot(xs, ys, color=col, linewidth=builder.theme.line_width, label=gv, **kwargs)
+    else:
+        xs, ys = prep.prepare_line(df, bc, ac, agg=agg, max_points=max_points)
+        ax.plot(xs, ys, color=meta["color"], linewidth=builder.theme.line_width, **kwargs)
     return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
 
 def box_plot(df, columns: Any = None, *, ax=None, **kwargs) -> CadwFigure:
