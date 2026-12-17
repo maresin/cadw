@@ -59,7 +59,12 @@ def line_plot(
     fig, ax = _ensure_ax(ax, meta["figsize"])
     if group_col is not None:
         import pyarrow.compute as pc
-        g_vals = sorted(set(str(v) for v in df.select([group_col]).to_table().column(group_col).to_pylist() if v is not None))
+        seen_g: set[str] = set()
+        for b in df.select([group_col])._iter_filtered_batches():
+            for v in b.column(group_col).to_pylist():
+                if v is not None:
+                    seen_g.add(str(v))
+        g_vals = sorted(seen_g)
         for idx, gv in enumerate(g_vals):
             sub_df = df.filter(pc.equal(pc.field(group_col), pc.scalar(gv)))
             xs, ys = prep.prepare_line(sub_df, bc, ac, agg=agg, max_points=max_points)
