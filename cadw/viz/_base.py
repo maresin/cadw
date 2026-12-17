@@ -197,10 +197,17 @@ class BasePlotBuilder:
         is_polar = getattr(ax, "name", "") == "polar"
         if not is_polar:
             # Format large numbers (>= 10,000 -> 10K / 1.5M / 1B) & limit tick count so numbers stay horizontal
+            def _clean_num_tick(v: float, _pos=None) -> str:
+                rv = round(float(v), 6)
+                if rv == 0.0:
+                    rv = 0.0
+                if abs(rv) >= 10_000:
+                    return format_number(rv)
+                return f"{rv:g}"
+
             if ax.get_yscale() == "linear":
-                ymin, ymax = ax.get_ylim()
-                if max(abs(ymin), abs(ymax)) >= 10_000:
-                    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _pos: format_number(v)))
+                ax.yaxis.set_major_locator(MaxNLocator(nbins=6))
+                ax.yaxis.set_major_formatter(FuncFormatter(_clean_num_tick))
             # Detect categorical vs numeric/date X-axis
             xtick_texts = [t.get_text() for t in ax.get_xticklabels() if t.get_text()]
             is_numeric_x = all(
@@ -212,9 +219,7 @@ class BasePlotBuilder:
                 pass
             elif is_numeric_x and ax.get_xscale() == "linear":
                 ax.xaxis.set_major_locator(MaxNLocator(nbins=6))
-                xmin, xmax = ax.get_xlim()
-                if max(abs(xmin), abs(xmax)) >= 10_000:
-                    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _pos: format_number(v)))
+                ax.xaxis.set_major_formatter(FuncFormatter(_clean_num_tick))
                 ax.tick_params(axis="x", rotation=0)
             elif xtick_texts:
                 w_in = float(fig.get_size_inches()[0])
@@ -408,10 +413,31 @@ class BasePlotBuilder:
         rgba_grid = f"rgba({int(r_g*255)}, {int(g_g*255)}, {int(b_g*255)}, {th.grid_alpha:.2f})"
         rgba_axis = "rgba(100, 116, 139, 0.88)"
         fig.update_layout(**layout_kw)
-        if not extra_layout or "xaxis" not in extra_layout:
-            fig.update_xaxes(showgrid=False, zeroline=False, showline=True, linecolor=rgba_axis, linewidth=th.grid_width, gridcolor=rgba_grid)
-        if not extra_layout or "yaxis" not in extra_layout:
-            fig.update_yaxes(showgrid=True, gridcolor=rgba_grid, gridwidth=th.grid_width, griddash="3px,3px", zeroline=False, showline=True, linecolor=rgba_axis, linewidth=th.grid_width)
+        x_upd: dict[str, Any] = {
+            "showgrid": False,
+            "zeroline": False,
+            "showline": True,
+            "linecolor": rgba_axis,
+            "linewidth": th.grid_width,
+            "gridcolor": rgba_grid,
+        }
+        if not extra_layout or "xaxis" not in extra_layout or "tickformat" not in extra_layout.get("xaxis", {}):
+            x_upd["tickformat"] = ".6~g"
+        fig.update_xaxes(**x_upd)
+
+        y_upd: dict[str, Any] = {
+            "showgrid": True,
+            "gridcolor": rgba_grid,
+            "gridwidth": th.grid_width,
+            "griddash": "3px,3px",
+            "zeroline": False,
+            "showline": True,
+            "linecolor": rgba_axis,
+            "linewidth": th.grid_width,
+        }
+        if not extra_layout or "yaxis" not in extra_layout or "tickformat" not in extra_layout.get("yaxis", {}):
+            y_upd["tickformat"] = ".6~g"
+        fig.update_yaxes(**y_upd)
         return CadwFigure(backend="plotly", fig=fig)
 
 _PLOT_REGISTRY: dict[str, dict[str, Any]] = {}
