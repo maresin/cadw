@@ -155,11 +155,15 @@ class BasePlotBuilder:
                 )
             else:
                 avail_w_in = max(2.8, fig_w_in * 0.88)
-                max_item_chars = max(len(str(lbl)) for lbl in labels) + 5
-                item_w_in = max(0.85, max_item_chars * char_w_leg_in)
+                max_leg_chars = max(24, int((avail_w_in - 0.45) // max(0.04, char_w_leg_in)))
+                wrapped_labels = [textwrap.fill(str(lbl), width=max_leg_chars) for lbl in labels]
+                longest_line = max(max(len(ln) for ln in wl.splitlines()) for wl in wrapped_labels)
+                item_w_in = max(0.85, (longest_line + 5) * char_w_leg_in)
                 ncol = max(1, min(len(handles), int(avail_w_in // item_w_in)))
-                legend_rows = math.ceil(len(handles) / ncol)
+                legend_rows = sum(len(wl.splitlines()) for wl in wrapped_labels) if ncol == 1 else math.ceil(len(handles) / ncol)
                 ax.legend(
+                    handles,
+                    wrapped_labels,
                     loc="lower left",
                     bbox_to_anchor=(0.0, 1.02),
                     ncol=ncol,
