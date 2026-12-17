@@ -2,12 +2,92 @@
 from __future__ import annotations
 
 import math
+import os
+from collections.abc import Sequence
 import textwrap
 
 from typing import Any, Literal, Optional
 
 from cadw.viz._jupyter import CadwFigure
 from cadw.viz._theme import CadwPlotTheme, format_label, format_number, get_theme
+
+def compress_category_labels(
+    labels: Sequence[str],
+    slot_w_in: float,
+    tick_size: int = 9,
+    *,
+    preserve_labels: tuple[str, ...] = ("Other", "Прочие"),
+) -> tuple[list[str], bool]:
+    """Compress category labels while preserving uniqueness; returns (final_labels, fits_horizontally)."""
+    raw = [str(l) for l in labels]
+    if not raw:
+        return raw, True
+    char_w_in = (tick_size * 0.58) / 72.0
+    avail_in = max(0.32, slot_w_in * 0.86)
+    max_chars = max(4, int(avail_in // max(0.04, char_w_in)))
+
+    if max(len(s) for s in raw) <= max_chars:
+        return raw, True
+
+    # 1. Strip shared boilerplate prefix/suffix across non-preserved categories
+    work = list(raw)
+    elig_idx = [i for i, s in enumerate(work) if s not in preserve_labels]
+    if len(elig_idx) >= 3:
+        elig = [work[i] for i in elig_idx]
+        pref = os.path.commonprefix(elig)
+        # Snap prefix back to last separator so words aren't cut mid-root
+        for sep in ("_", "-", " ", ".", ":"):
+            pos = pref.rfind(sep)
+            if pos >= 3:
+                pref = pref[: pos + 1]
+                break
+        else:
+            if len(pref) < 5:
+                pref = ""
+        if len(pref) >= 4:
+            cand = list(work)
+            for i in elig_idx:
+                stripped = cand[i][len(pref) :].strip("_- .:")
+                if stripped:
+                    cand[i] = stripped
+            if len(set(cand)) == len(set(work)):
+                work = cand
+
+        elig2 = [work[i] for i in elig_idx]
+        rev_pref = os.path.commonprefix([s[::-1] for s in elig2])
+        suff = rev_pref[::-1]
+        for sep in ("_", "-", " ", ".", ":"):
+            pos = suff.find(sep)
+            if pos != -1 and (len(suff) - pos) >= 4:
+                suff = suff[pos:]
+                break
+        else:
+            if len(suff) < 5:
+                suff = ""
+        if len(suff) >= 4:
+            cand2 = list(work)
+            for i in elig_idx:
+                if cand2[i].endswith(suff):
+                    stripped = cand2[i][: -len(suff)].strip("_- .:")
+                    if stripped:
+                        cand2[i] = stripped
+            if len(set(cand2)) == len(set(work)):
+                work = cand2
+
+    if max(len(s) for s in work) <= max_chars:
+        return work, True
+
+    # 2. Try tail truncation ONLY if all labels remain strictly unique
+    trunc_cap = max(8, min(16, max_chars))
+    truncated = [
+        s if (s in preserve_labels or len(s) <= trunc_cap) else (s[: trunc_cap - 1].rstrip("_- ") + "…")
+        for s in work
+    ]
+    if len(set(truncated)) == len(set(work)):
+        work = truncated
+
+    fits_horiz = max(len(s) for s in work) <= max_chars
+    return work, fits_horiz
 
 def compute_auto_top_n(figsize: tuple[float, float] = (7.4, 4.0), tick_size: int = 9) -> int:
     """Compute optimal max category count from figure width, min bar slot width, and font size."""
@@ -102,16 +182,13 @@ class BasePlotBuilder:
                     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _pos: format_number(v)))
                 ax.tick_params(axis="x", rotation=0)
             elif xtick_texts:
-                # Fit category labels horizontally inside each bar slot by truncating to slot char budget
                 w_in = float(fig.get_size_inches()[0])
-                char_w_in = (th.tick_size * 0.56) / 72.0
                 slot_w_in = (w_in * 0.86) / max(1, len(xtick_texts))
-                max_cat_chars = max(8, min(14, int((slot_w_in - 0.10) // max(0.04, char_w_in))))
-                short_lbls = [t if len(t) <= max_cat_chars else (t[: max_cat_chars - 1] + "…") for t in xtick_texts]
+                short_lbls, fits_horiz = compress_category_labels(xtick_texts, slot_w_in, th.tick_size)
                 if short_lbls != xtick_texts:
                     ax.xaxis.set_major_locator(FixedLocator(list(ax.get_xticks())))
                     ax.set_xticklabels(short_lbls)
-                if slot_w_in < 0.48:
+                if not fits_horiz:
                     ax.tick_params(axis="x", rotation=28)
                     for lbl in ax.get_xticklabels():
                         lbl.set_horizontalalignment("right")
