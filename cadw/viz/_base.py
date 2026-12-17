@@ -50,7 +50,7 @@ class BasePlotBuilder:
     ) -> CadwFigure:
         import matplotlib as mpl
         import matplotlib.dates as mdates
-        from matplotlib.ticker import FuncFormatter, MaxNLocator
+        from matplotlib.ticker import FixedLocator, FuncFormatter, MaxNLocator
 
         mpl.rcParams["font.sans-serif"] = [
             "Noto Sans CJK SC", "Noto Sans CJK JP", "WenQuanYi Zen Hei",
@@ -100,6 +100,7 @@ class BasePlotBuilder:
                 # Truncate overly long category names to 14 chars so horizontal labels fit cleanly
                 short_lbls = [t if len(t) <= 14 else (t[:13] + "…") for t in xtick_texts]
                 if short_lbls != xtick_texts:
+                    ax.xaxis.set_major_locator(FixedLocator(list(ax.get_xticks())))
                     ax.set_xticklabels(short_lbls)
                 if len(short_lbls) > 7 or any(len(t) > 11 for t in short_lbls):
                     ax.tick_params(axis="x", rotation=28)
@@ -172,15 +173,17 @@ class BasePlotBuilder:
 
         if title:
             char_w_title_in = (th.title_size * 0.58) / 72.0
-            max_title_chars = max(24, int((fig_w_in * 0.90) // max(0.05, char_w_title_in)))
+            max_title_chars = max(24, int((fig_w_in * 0.92) // max(0.05, char_w_title_in)))
             wrapped_title = textwrap.fill(str(title), width=max_title_chars)
-            title_lines = max(1, len(wrapped_title.splitlines()))
-            legend_row_h_in = (th.legend_size * 1.70) / 72.0
-            legend_gap_in = (legend_rows * legend_row_h_in + 0.12) if legend_rows > 0 else 0.05
-            title_y = 1.02 + (legend_gap_in / ax_h_in)
-            if legend_rows >= 2 or title_lines >= 2:
-                extra_h = (max(0, legend_rows - 1) * 0.24) + (max(0, title_lines - 1) * 0.24)
-                fig.set_size_inches(fig_w_in, fig_h_in + extra_h, forward=True)
+            title_y = 1.03
+            active_leg = ax.get_legend()
+            if legend_rows > 0 and active_leg is not None:
+                from matplotlib.backends.backend_agg import FigureCanvasAgg
+                canvas = fig.canvas if hasattr(fig.canvas, "get_renderer") else FigureCanvasAgg(fig)
+                canvas.draw()
+                renderer = canvas.get_renderer()
+                leg_bbox = active_leg.get_window_extent(renderer).transformed(ax.transAxes.inverted())
+                title_y = max(1.04, float(leg_bbox.y1) + 0.035)
             t_obj = ax.set_title(
                 wrapped_title,
                 y=title_y,
