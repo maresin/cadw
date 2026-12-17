@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Automatic 'Other' Category Grouping, Temporal Date Formatting & Dense Tick Thinning)
+
+### Added & Improved
+- **Smart Tick Thinning & Auto Category Limit (`cadw/viz/_base.py`, `cadw/viz/_preprocessors.py`, `cadw/viz/matplotlib_adapter.py`):**
+  - Added `compute_auto_top_n()` based on figure width and font size with automatic tail aggregation into `other_label`, `color="palette"` multi-color bar support, `MaxNLocator(nbins=6)` on both X and Y axes, and `ConciseDateFormatter` for temporal columns (`timestamp` / `date`).
+  - Updated `examples/cadw_viz_edge_cases.ipynb` with pure `df.plot.*` calls covering intra-day midnight crossover, multi-month dates, billion-scale numbers, and 25-category tail grouping.
+
 ## — 2026-12-17 (Exact Legend BBox Title Offset & Multi-Series Line Adapter)
 
 ### Fixed & Added
