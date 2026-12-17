@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Horizontal Category Slot Budgeting & Stage 3 Custom Plot Polish)
+
+### Improved
+- **Horizontal Category Labels & Custom Plot Styling (`cadw/viz/_base.py`, `cadw/viz/matplotlib_adapter.py`, `cadw/viz/_ml_survival_plots.py`):**
+  - Calculated horizontal category label char budgets from bar slot width (`slot_w_in`) so category ticks remain horizontal whenever bar slots fit.
+  - Styled `grouped_box` with per-group palette colors, translucent fills (`alpha=0.28`), and dashed median lines, increased confidence band `fill_alpha` to `0.28`, and added bottom baseline margin on PR/ROC plots.
+
 ## — 2026-12-17 (Smart Multi-Scale Date Formatting & Period Boundary Dividers)
 
 ### Added
