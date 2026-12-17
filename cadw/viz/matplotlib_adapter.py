@@ -108,14 +108,30 @@ def grouped_box_plot(df, category_col: Any, value_col: Any, *, top_n: int = 12, 
     ax.bxp(bxp_stats, showfliers=False, patch_artist=True, boxprops={"facecolor": meta["color"], "alpha": 0.45})
     return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
 
-def bar_plot(df, category_col: Any, value_col: Any = None, agg: str = "count", *, top_n: int = 25, ax=None, **kwargs) -> CadwFigure:
+def bar_plot(
+    df,
+    category_col: Any,
+    value_col: Any = None,
+    agg: str = "count",
+    *,
+    top_n: int | str = "auto",
+    other_label: Optional[str] = "Other",
+    ax=None,
+    **kwargs,
+) -> CadwFigure:
+    from cadw.viz._base import compute_auto_top_n
     cc, cl = resolve_col_and_label(category_col)
     vc, vl = resolve_col_and_label(value_col) if value_col is not None else (None, "Count")
     builder = BasePlotBuilder()
     meta = builder.pop_common_kwargs(kwargs, default_title=f"{agg.capitalize()} by {cl}", default_xlabel=cl, default_ylabel=vl)
-    labels, vals = prep.prepare_bar(df, cc, value_col=vc, agg=agg, top_n=top_n)
+    eff_top_n = compute_auto_top_n(meta["figsize"], builder.theme.tick_size) if top_n == "auto" else int(top_n)
+    labels, vals = prep.prepare_bar(df, cc, value_col=vc, agg=agg, top_n=eff_top_n, other_label=other_label)
     fig, ax = _ensure_ax(ax, meta["figsize"])
-    ax.bar(labels, vals, color=meta["color"], width=builder.theme.bar_width, **kwargs)
+    bar_colors = meta["color"]
+    if bar_colors == "palette":
+        pal = builder.theme.palette
+        bar_colors = [pal[i % len(pal)] for i in range(len(labels))]
+    ax.bar(labels, vals, color=bar_colors, width=builder.theme.bar_width, **kwargs)
     return builder.style_matplotlib(fig, ax, title=meta["title"], xlabel=meta["xlabel"], ylabel=meta["ylabel"])
 
 def corr_plot(df, columns: Any = None, *, ax=None, **kwargs) -> CadwFigure:

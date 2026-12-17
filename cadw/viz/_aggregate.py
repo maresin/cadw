@@ -206,7 +206,8 @@ def bar_agg(
     value_col: str | None = None,
     agg: str = "count",
     *,
-    top_n: int = 25,
+    top_n: int | str = "auto",
+    other_label: str | None = None,
     memory_guard: MemoryGuard | None = None,
 ) -> tuple[list[str], np.ndarray]:
     """Streaming categorical bar aggregation returning top_n (labels, values)."""
@@ -230,10 +231,22 @@ def bar_agg(
         return [], np.empty(0, dtype=np.float64)
     tbl = pa.Table.from_batches(batches)
     mg.check_state(tbl.num_rows * 32 + 1024, name="viz.bar_agg")
-    tbl_sorted = tbl.sort_by([(val_name, "descending")]).slice(0, max(1, int(top_n)))
-    labels = [str(v) for v in tbl_sorted.column(category_col).to_pylist()]
-    vals = tbl_sorted.column(val_name).to_numpy(zero_copy_only=False).astype(np.float64)
-    return labels, vals
+    if top_n == "auto":
+        from cadw.viz._base import compute_auto_top_n
+        k_top = compute_auto_top_n()
+    else:
+        k_top = max(1, int(top_n))
+    tbl_sorted = tbl.sort_by([(val_name, "descending")])
+    all_labels = [str(v) for v in tbl_sorted.column(category_col).to_pylist()]
+    all_vals = tbl_sorted.column(val_name).to_numpy(zero_copy_only=False).astype(np.float64)
+    if other_label is not None and len(all_labels) > k_top:
+        keep_n = max(1, k_top - 1)
+        head_labels = all_labels[:keep_n] + [str(other_label)]
+        tail_vals = all_vals[keep_n:]
+        tail_agg = float(np.mean(tail_vals)) if agg == "mean" else (float(np.min(tail_vals)) if agg == "min" else (float(np.max(tail_vals)) if agg == "max" else float(np.sum(tail_vals))))
+        head_vals = np.append(all_vals[:keep_n], tail_agg)
+        return head_labels, head_vals
+    return all_labels[:k_top], all_vals[:k_top]
 
 def corr_matrix(
     df,

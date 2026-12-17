@@ -48,9 +48,9 @@ class _MatplotlibAccessor:
         from cadw.viz.matplotlib_adapter import hexbin_plot
         return hexbin_plot(self._df, x, y, gridsize=gridsize, n=n, **kw)
 
-    def bar(self, category_col: str, value_col: str | None = None, agg: str = "count", *, top_n: int = 25, **kw):
+    def bar(self, category_col, value_col=None, agg: str = "count", *, top_n: int | str = "auto", other_label: str | None = "Other", **kw):
         from cadw.viz.matplotlib_adapter import bar_plot
-        return bar_plot(self._df, category_col, value_col=value_col, agg=agg, top_n=top_n, **kw)
+        return bar_plot(self._df, category_col, value_col=value_col, agg=agg, top_n=top_n, other_label=other_label, **kw)
 
     def corr(self, columns=None, **kw):
         from cadw.viz.matplotlib_adapter import corr_plot

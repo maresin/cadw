@@ -9,6 +9,12 @@ from typing import Any, Literal, Optional
 from cadw.viz._jupyter import CadwFigure
 from cadw.viz._theme import CadwPlotTheme, format_label, format_number, get_theme
 
+def compute_auto_top_n(figsize: tuple[float, float] = (7.4, 4.0), tick_size: int = 9) -> int:
+    """Compute optimal max category count from figure width, min bar slot width, and font size."""
+    w_in = float(figsize[0])
+    min_slot_in = max(0.52, (tick_size * 4.5) / 72.0)
+    return max(5, min(14, int((w_in * 0.86) // min_slot_in)))
+
 class BasePlotBuilder:
     """Shared styling, axis formatting, and legend controller for Matplotlib, Plotly, and ECharts."""
 

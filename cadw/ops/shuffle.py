@@ -85,6 +85,8 @@ def _vectorized_hash_numeric(arr: pa.Array) -> np.ndarray:
     else:
         if pa.types.is_boolean(t):
             int_arr = pc.cast(arr, pa.int64())
+        elif pa.types.is_date32(t):
+            int_arr = pc.cast(pc.cast(arr, pa.int32()), pa.int64())
         elif (pa.types.is_timestamp(t) or pa.types.is_date(t)
               or pa.types.is_time(t)):
             int_arr = pc.cast(arr, pa.int64())
