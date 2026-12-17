@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Smart Multi-Scale Date Formatting & Period Boundary Dividers)
+
+### Added
+- **Date Axis Formatter Module (`cadw/viz/_date_format.py`, `cadw/viz/_base.py`, `cadw/viz/_theme.py`):**
+  - Added dedicated `apply_cadw_date_axis` and `plotly_date_tickformatstops` using horizontal letter-month formatting (`17 Dec` at midnight crossover, `Jan 2026` at year/month boundaries, `show_offset=False`), width-aware tick budgeting (`compute_date_tick_budget`), bold period boundary ticks, and subtle dotted period divider lines.
+
 ## — 2026-12-17 (Date32 GroupBy Support & Automatic 'Other' Tail Aggregation)
 
 ### Fixed
