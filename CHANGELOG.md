@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Universal Custom Plot Grid, Float Tick Tail Cleanup & 20x3 Custom Charts Notebook)
+
+### Fixed & Added
+- **Universal Custom Grid & Float Tick Cleanup (`cadw/viz/_base.py`, `examples/cadw_viz_edge_cases.ipynb`, `examples/cadw_viz_custom_3x2.ipynb`):**
+  - Applied unified `3px,3px` dotted `yaxis` grid and `showline=True` axes across all Plotly custom charts (including `kaplan_meier_plotly` where `extra_layout["yaxis"]` is passed).
+  - Enforced `tickformat=".6~g"` in Plotly and `_clean_num_tick` (`f"{round(v, 6):g}"`) in Matplotlib so computed floating-point ticks never render IEEE-754 tails like `0.60000000000001`.
+  - Created `examples/cadw_viz_custom_3x2.ipynb` covering all 20 custom analytical charts across Matplotlib, Plotly, and ECharts with a single `THEME_MODE` switch.
+
 ## — 2026-12-17 (Unified Labels -> Axes -> Grid Contrast Hierarchy Across All 3 Renderers)
 
 ### Fixed
