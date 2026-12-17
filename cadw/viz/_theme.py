@@ -42,6 +42,7 @@ class CadwPlotTheme:
     tick_pad: int = 5
     plotly_template: str = "plotly_white"
     date_locale: str = "en"
+    truncate_labels: bool = False
     palette: tuple[str, ...] = field(
         default=(
             "#3B82F6",  # 1. Bright Blue
@@ -112,7 +113,7 @@ _ACTIVE_THEME: CadwPlotTheme = CADW_LIGHT
 def get_theme() -> CadwPlotTheme:
     return _ACTIVE_THEME
 
-def set_theme(theme: str | CadwPlotTheme, *, transparent: Optional[bool] = None) -> CadwPlotTheme:
+def set_theme(theme: str | CadwPlotTheme, *, transparent: Optional[bool] = None, truncate_labels: Optional[bool] = None) -> CadwPlotTheme:
     global _ACTIVE_THEME
     if isinstance(theme, CadwPlotTheme):
         chosen = theme
@@ -124,9 +125,14 @@ def set_theme(theme: str | CadwPlotTheme, *, transparent: Optional[bool] = None)
         chosen = CADW_SCIENTIFIC
     else:
         raise ValueError(f"Unknown theme {theme!r}; expected 'light', 'dark', 'scientific', or CadwPlotTheme")
-    if transparent is not None:
+    if transparent is not None or truncate_labels is not None:
         from dataclasses import replace
-        chosen = replace(chosen, transparent_bg=bool(transparent))
+        kw_rep: dict[str, Any] = {}
+        if transparent is not None:
+            kw_rep["transparent_bg"] = bool(transparent)
+        if truncate_labels is not None:
+            kw_rep["truncate_labels"] = bool(truncate_labels)
+        chosen = replace(chosen, **kw_rep)
     _ACTIVE_THEME = chosen
     return _ACTIVE_THEME
 

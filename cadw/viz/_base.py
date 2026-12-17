@@ -16,26 +16,29 @@ def compress_category_labels(
     slot_w_in: float,
     tick_size: int = 9,
     *,
+    truncate: bool = False,
     preserve_labels: tuple[str, ...] = ("Other", "Прочие"),
 ) -> tuple[list[str], bool]:
     """Compress category labels while preserving uniqueness; returns (final_labels, fits_horizontally)."""
     raw = [str(l) for l in labels]
     if not raw:
         return raw, True
-    char_w_in = (tick_size * 0.58) / 72.0
-    avail_in = max(0.32, slot_w_in * 0.86)
-    max_chars = max(4, int(avail_in // max(0.04, char_w_in)))
+
+    # Conservative glyph width (handles wide Cyrillic/CJK glyphs) + mandatory inter-label gap (0.16 in)
+    char_w_in = (tick_size * 0.68) / 72.0
+    gap_in = 0.16
+    avail_in = max(0.24, slot_w_in - gap_in)
+    max_chars = max(3, int(avail_in // max(0.04, char_w_in)))
 
     if max(len(s) for s in raw) <= max_chars:
         return raw, True
 
-    # 1. Strip shared boilerplate prefix/suffix across non-preserved categories
+    # 1. Always strip shared boilerplate prefix/suffix across non-preserved categories (non-destructive)
     work = list(raw)
     elig_idx = [i for i, s in enumerate(work) if s not in preserve_labels]
     if len(elig_idx) >= 3:
         elig = [work[i] for i in elig_idx]
         pref = os.path.commonprefix(elig)
-        # Snap prefix back to last separator so words aren't cut mid-root
         for sep in ("_", "-", " ", ".", ":"):
             pos = pref.rfind(sep)
             if pos >= 3:
@@ -77,14 +80,15 @@ def compress_category_labels(
     if max(len(s) for s in work) <= max_chars:
         return work, True
 
-    # 2. Try tail truncation ONLY if all labels remain strictly unique
-    trunc_cap = max(8, min(16, max_chars))
-    truncated = [
-        s if (s in preserve_labels or len(s) <= trunc_cap) else (s[: trunc_cap - 1].rstrip("_- ") + "…")
-        for s in work
-    ]
-    if len(set(truncated)) == len(set(work)):
-        work = truncated
+    # 2. Optional tail truncation ONLY when explicitly enabled (truncate=True) and uniqueness is preserved
+    if truncate and max_chars >= 6:
+        trunc_cap = min(16, max_chars)
+        truncated = [
+            s if (s in preserve_labels or len(s) <= trunc_cap) else (s[: trunc_cap - 1].rstrip("_- ") + "…")
+            for s in work
+        ]
+        if len(set(truncated)) == len(set(work)):
+            work = truncated
 
     fits_horiz = max(len(s) for s in work) <= max_chars
     return work, fits_horiz
@@ -184,12 +188,12 @@ class BasePlotBuilder:
             elif xtick_texts:
                 w_in = float(fig.get_size_inches()[0])
                 slot_w_in = (w_in * 0.86) / max(1, len(xtick_texts))
-                short_lbls, fits_horiz = compress_category_labels(xtick_texts, slot_w_in, th.tick_size)
+                short_lbls, fits_horiz = compress_category_labels(xtick_texts, slot_w_in, th.tick_size, truncate=bool(getattr(th, "truncate_labels", False)))
                 if short_lbls != xtick_texts:
                     ax.xaxis.set_major_locator(FixedLocator(list(ax.get_xticks())))
                     ax.set_xticklabels(short_lbls)
                 if not fits_horiz:
-                    ax.tick_params(axis="x", rotation=28)
+                    ax.tick_params(axis="x", rotation=32)
                     for lbl in ax.get_xticklabels():
                         lbl.set_horizontalalignment("right")
                 else:
