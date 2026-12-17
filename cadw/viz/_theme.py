@@ -36,7 +36,7 @@ class CadwPlotTheme:
     line_width: float = 2.0
     grid_width: float = 0.8
     marker_size: float = 5.5
-    fill_alpha: float = 0.20
+    fill_alpha: float = 0.28
     bar_width: float = 0.60
     bar_radius: int = 5
     tick_pad: int = 5

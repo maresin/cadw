@@ -102,15 +102,23 @@ class BasePlotBuilder:
                     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _pos: format_number(v)))
                 ax.tick_params(axis="x", rotation=0)
             elif xtick_texts:
-                # Truncate overly long category names to 14 chars so horizontal labels fit cleanly
-                short_lbls = [t if len(t) <= 14 else (t[:13] + "…") for t in xtick_texts]
+                # Fit category labels horizontally inside each bar slot by truncating to slot char budget
+                w_in = float(fig.get_size_inches()[0])
+                char_w_in = (th.tick_size * 0.56) / 72.0
+                slot_w_in = (w_in * 0.86) / max(1, len(xtick_texts))
+                max_cat_chars = max(8, min(14, int((slot_w_in - 0.10) // max(0.04, char_w_in))))
+                short_lbls = [t if len(t) <= max_cat_chars else (t[: max_cat_chars - 1] + "…") for t in xtick_texts]
                 if short_lbls != xtick_texts:
                     ax.xaxis.set_major_locator(FixedLocator(list(ax.get_xticks())))
                     ax.set_xticklabels(short_lbls)
-                if len(short_lbls) > 7 or any(len(t) > 11 for t in short_lbls):
+                if slot_w_in < 0.48:
                     ax.tick_params(axis="x", rotation=28)
                     for lbl in ax.get_xticklabels():
                         lbl.set_horizontalalignment("right")
+                else:
+                    ax.tick_params(axis="x", rotation=0)
+                    for lbl in ax.get_xticklabels():
+                        lbl.set_horizontalalignment("center")
 
         for spine_name in ("top", "right"):
             if spine_name in ax.spines:
