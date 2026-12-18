@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+## — 2026-12-17 (Theme-Aware Seaborn Adapter, Universal Passthrough & Refined Heatmap Palettes)
+
+### Added & Improved
+- **Seaborn Adapter & Universal Passthrough (`cadw/viz/seaborn_adapter.py`, `cadw/plot_accessor.py`):**
+  - Migrated `hist`, `bar`, `heatmap`, `corr`, `line`, `box`, `grouped_box`, and `scatter` in `seaborn_adapter.py` to `BasePlotBuilder` and `CadwFigure` with full `CADW_LIGHT` / `CADW_DARK` parity and borderless styled colorbars.
+  - Added `passthrough_seaborn` + `__getattr__` on `_SeabornAccessor` so any Seaborn method (`violinplot`, `kdeplot`, `ecdfplot`, `boxenplot`, `regplot`, `jointplot`, `clustermap`, etc.) works out-of-core with automatic theme palette/cmap injection and column alias dictionaries.
+- **Refined Heatmap Color Scales (`cadw/viz/_theme.py`, `examples/cadw_viz_seaborn_gallery.ipynb`):**
+  - Tuned `sequential_stops` (`#DBEAFE -> #3B82F6 -> #1E3A8A` Light / `#1E293B -> #2563EB -> #38BDF8` Dark), `diverging_stops`, and added perceptual `density_stops` (`Blue -> Teal -> Violet`) for 2D density heatmaps, plus created `examples/cadw_viz_seaborn_gallery.ipynb`.
+
 ## — 2026-12-17 (Universal Custom Plot Grid, Float Tick Tail Cleanup & 20x3 Custom Charts Notebook)
 
 ### Fixed & Added
