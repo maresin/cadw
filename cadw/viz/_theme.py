@@ -22,8 +22,9 @@ class CadwPlotTheme:
     grid_color: str = "#94A3B8"
     grid_alpha: float = 0.65
     # Continuous color scales (Sequential & Diverging) aligned with discrete tokens
-    sequential_stops: tuple[str, ...] = ("#F8FAFC", "#60A5FA", "#1E3A8A")
-    diverging_stops: tuple[str, ...] = ("#3B82F6", "#F8FAFC", "#F43F5E")
+    sequential_stops: tuple[str, ...] = ("#DBEAFE", "#3B82F6", "#1E3A8A")
+    diverging_stops: tuple[str, ...] = ("#2563EB", "#F8FAFC", "#E11D48")
+    density_stops: tuple[str, ...] = ("#EFF6FF", "#3B82F6", "#14B8A6", "#7C3AED")
     # Typography
     font_family: str = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'DejaVu Sans', sans-serif"
     title_size: int = 13
@@ -53,6 +54,14 @@ class CadwPlotTheme:
             "#64748B",  # 6. Slate Gray
         )
     )
+
+    def mpl_density_cmap(self) -> Any:
+        from matplotlib.colors import LinearSegmentedColormap
+        return LinearSegmentedColormap.from_list(f"{self.name}_density", list(self.density_stops), N=256)
+
+    def plotly_density_scale(self) -> list[list[Any]]:
+        n = len(self.density_stops)
+        return [[round(i / max(1, n - 1), 4), c] for i, c in enumerate(self.density_stops)]
 
     def mpl_sequential_cmap(self):
         from matplotlib.colors import LinearSegmentedColormap
@@ -86,8 +95,9 @@ CADW_DARK = CadwPlotTheme(
     subtext_color="#CBD5E1",
     grid_color="#475569",
     grid_alpha=0.72,
-    sequential_stops=("#1E293B", "#2563EB", "#60A5FA"),
-    diverging_stops=("#3B82F6", "#1E1E1E", "#F43F5E"),
+    sequential_stops=("#1E293B", "#2563EB", "#38BDF8"),
+    diverging_stops=("#3B82F6", "#1E293B", "#F43F5E"),
+    density_stops=("#1E293B", "#2563EB", "#14B8A6", "#C084FC"),
     plotly_template="plotly_dark",
 )
 

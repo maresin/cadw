@@ -305,32 +305,53 @@ class _PlotlyAccessor:
 
 
 class _SeabornAccessor:
-    """`df.plot.seaborn.*` — seaborn backend."""
+    """`df.plot.seaborn.*` — theme-aware seaborn backend with universal passthrough."""
 
     __slots__ = ("_df",)
 
     def __init__(self, df: "CadwDataFrame") -> None:
         self._df = df
 
-    def hist(self, column: str, bins: int = 50, **kw):
+    def hist(self, column, bins: int = 50, **kw):
         from cadw.viz.seaborn_adapter import hist_plot
         return hist_plot(self._df, column, bins=bins, **kw)
 
-    def heatmap(self, x: str, y: str, bins=(50, 50), **kw):
+    def bar(self, category_col, value_col=None, agg: str = "count", *, top_n: int | str = "auto", other_label: str | None = "Other", **kw):
+        from cadw.viz.seaborn_adapter import bar_plot
+        return bar_plot(self._df, category_col, value_col=value_col, agg=agg, top_n=top_n, other_label=other_label, **kw)
+
+    def heatmap(self, x, y, bins=(40, 40), **kw):
         from cadw.viz.seaborn_adapter import heatmap_plot
         return heatmap_plot(self._df, x, y, bins=bins, **kw)
 
-    def line(self, by: str, agg_col: str, agg: str = "mean", **kw):
-        from cadw.viz.seaborn_adapter import line_plot
-        return line_plot(self._df, by, agg_col, agg=agg, **kw)
+    def corr(self, columns=None, *, annot: bool = True, **kw):
+        from cadw.viz.seaborn_adapter import corr_plot
+        return corr_plot(self._df, columns=columns, annot=annot, **kw)
 
-    def box(self, column: str, n: int = 1000, **kw):
+    def line(self, by, agg_col, agg: str = "mean", max_points: int | None = 150, **kw):
+        from cadw.viz.seaborn_adapter import line_plot
+        return line_plot(self._df, by, agg_col, agg=agg, max_points=max_points, **kw)
+
+    def box(self, column, n: int = 2000, **kw):
         from cadw.viz.seaborn_adapter import box_plot
         return box_plot(self._df, column, n=n, **kw)
 
-    def scatter(self, x: str, y: str, n: int = 1000, **kw):
+    def grouped_box(self, category_col, value_col, n: int = 3000, **kw):
+        from cadw.viz.seaborn_adapter import grouped_box_plot
+        return grouped_box_plot(self._df, category_col, value_col, n=n, **kw)
+
+    def scatter(self, x, y, *, by=None, n: int = 2000, **kw):
         from cadw.viz.seaborn_adapter import scatter
-        return scatter(self._df, x, y, n=n, **kw)
+        return scatter(self._df, x, y, by=by, n=n, **kw)
+
+    def __getattr__(self, name: str):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        from cadw.viz.seaborn_adapter import passthrough_seaborn
+        def _method(*args, **kwargs):
+            return passthrough_seaborn(self._df, name, *args, **kwargs)
+        _method.__name__ = name
+        return _method
 
 
 class _EChartsAccessor:
