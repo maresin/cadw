@@ -49,3 +49,4 @@ docs/SESSION_BRIEF_v*.md
 .gigacode/
 .gigacode_vsc/
 docs/benches/
+examples/
